@@ -4,7 +4,7 @@
 # KDE Plasma desktop
 task-kde-desktop
 
-# Graphical installer (tested in Phase 3, not Phase 1)
+# Graphical installer (tested in Phase 3)
 calamares
 calamares-settings-debian
 
@@ -16,6 +16,9 @@ wine
 wine64
 winetricks
 
-# Flatpak, used later for Bottles
+# Flatpak and Bottles (Bottles is installed from Flathub by a build hook)
 flatpak
 plasma-discover-backend-flatpak
+
+# Small KDE dialog tool, used by the Vanta Look and Vanta Windows Apps helpers
+kdialog
