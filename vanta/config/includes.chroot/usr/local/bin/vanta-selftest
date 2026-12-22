@@ -310,6 +310,14 @@ else
   fail "splash-config" "KSplash Theme='${ksp:-missing}'"
 fi
 
+# The lock screen keeps its own wallpaper in kscreenlockerrc. Vanta Look sets
+# it to the same Vanta picture as the desktop wallpaper.
+lockwp=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+case "$lockwp" in
+  *vanta-wallpaper.png) pass "lockscreen-wallpaper" "kscreenlockerrc Image=$lockwp" ;;
+  *) fail "lockscreen-wallpaper" "kscreenlockerrc Image='${lockwp:-missing}'" ;;
+esac
+
 # ---------- screenshots and Vanta Look window ----------
 if [ "$DESKTOP" = 1 ]; then
   sleep 3
@@ -541,15 +549,20 @@ if [ "$DESKTOP" = 1 ]; then
     i=$((i + 1))
   done
   if [ "$LOCKED" = 1 ]; then
-    # The lock screen QML can take a while to draw on software rendering.
+    # The lock screen QML can take a while to draw on software rendering, and
+    # it hides the password box after 10 s. Move the mouse (like a user would)
+    # to show the password box again before the screenshot.
     sleep 16
     pass "lock-screen" "kscreenlocker greeter is running after the lock request"
+    asrun xdotool mousemove_relative 6 0 >/dev/null 2>&1 || true
+    sleep 3
     if req_shot lock; then
       info "screenshot-lock" "host saved req-lock.png"
     else
       fail "screenshot-lock" "host did not take the lock screen screenshot"
     fi
-    sleep 5
+    asrun xdotool mousemove_relative -6 0 >/dev/null 2>&1 || true
+    sleep 2
     req_shot lock2 && info "screenshot-lock2" "host saved req-lock2.png"
   else
     fail "lock-screen" "kscreenlocker greeter did not start within 25 s"
