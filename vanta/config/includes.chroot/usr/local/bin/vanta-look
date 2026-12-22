@@ -51,6 +51,21 @@ set_scheme() {
   return 1
 }
 
+# Sets the lock screen wallpaper to the same picture as the desktop wallpaper.
+# The lock screen keeps its own wallpaper in kscreenlockerrc (Plasma 6).
+set_lock_wallpaper() {
+  wall="$1"
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kscreenlockerrc \
+      --group Greeter --group Wallpaper --group org.kde.image --group General \
+      --key Image "file://$wall" >/dev/null 2>&1 || true
+  elif command -v kwriteconfig5 >/dev/null 2>&1; then
+    kwriteconfig5 --file kscreenlockerrc \
+      --group Greeter --group Wallpaper --group org.kde.image --group General \
+      --key Image "file://$wall" >/dev/null 2>&1 || true
+  fi
+}
+
 # Sets the desktop wallpaper. Tries a few times while the desktop settles.
 set_wallpaper() {
   wall="$1"
@@ -60,7 +75,10 @@ set_wallpaper() {
   fi
   i=0
   while [ "$i" -lt 4 ]; do
-    timeout 20 plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 && [ -s "$wall" ] && return 0
+    if timeout 20 plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 && [ -s "$wall" ]; then
+      set_lock_wallpaper "$wall"
+      return 0
+    fi
     sleep 2
     i=$((i + 1))
   done

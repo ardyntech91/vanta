@@ -25,3 +25,7 @@ plasma-discover-backend-flatpak
 
 # Small KDE dialog tool, used by the Vanta Look and Vanta Windows Apps helpers
 kdialog
+
+# Small X11 automation tool, used by the Vanta self-test to move the mouse
+# on the lock screen (it wakes the password box, like a real user would)
+xdotool

@@ -185,12 +185,12 @@ new_clock = """        // Vanta clock: Archivo Black time, Barlow Condensed date
             source: "vanta-logo.png"
             sourceSize.width: 128
             sourceSize.height: 128
-            width: 72
-            height: 72
+            width: 56
+            height: 56
             fillMode: Image.PreserveAspectFit
             smooth: true
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(24, clock.y - height - 20)
+            y: Math.max(10, clock.y - height - 16)
             visible: clock.visible
         }
 """
