@@ -47,7 +47,7 @@ if [ "$FW" = "uefi" ]; then
   FIRMWARE_ARGS="-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$OUT/OVMF_VARS.fd"
 fi
 
-VIDEO_ARGS="-vga std"
+VIDEO_ARGS="-device VGA,xres=1024,yres=768"
 if [ "$VID" = "1920" ]; then
   VIDEO_ARGS="-device virtio-vga,xres=1920,yres=1080"
 fi

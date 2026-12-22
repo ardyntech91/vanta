@@ -6,4 +6,6 @@ Copyright=(c) Vanta Project
 License=GPL-3.0-or-later
 Type=sddm-theme
 Version=1.0
+# SDDM 0.21 on Debian 13 has only the Qt 6 greeter (sddm-greeter-qt6).
+QtVersion=6
 Website=https://github.com/ardyntech91/vanta

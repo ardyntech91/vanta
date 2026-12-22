@@ -1,6 +1,6 @@
 #!/bin/sh
 # Renders the Vanta SVG artwork to the PNG files the desktop, installer,
-# login screen, boot splash and lock screen use.
+# login screen, boot splash, startup splash and lock screen use.
 # The SVG files are the editable sources. The PNG files are build output.
 # Needs rsvg-convert: sudo apt install -y librsvg2-bin fonts-dejavu-core
 set -eu
@@ -12,7 +12,7 @@ pix="$chroot/usr/share/pixmaps"
 cal="$chroot/etc/calamares/branding/vanta"
 
 if ! command -v rsvg-convert >/dev/null 2>&1; then
-  echo "rsvg-convert is missing. Install it with: sudo apt install -y librsvg2-bin"
+  echo "rsvg-convert is missing. Install it with: sudo apt install -y rsvg-convert librsvg2-bin"
   exit 1
 fi
 
@@ -53,9 +53,15 @@ if [ -d "$ply" ]; then
   done
 fi
 
+# Vanta startup splash (inside the Vanta Dark global theme).
+splash="$chroot/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/images"
+mkdir -p "$splash"
+rsvg-convert -w 1920 -h 1080 "$bg/vanta-boot-bg.svg" -o "$splash/bg.png"
+rsvg-convert -w 256 -h 256 "$pix/vanta-logo.svg" -o "$splash/vanta-logo.png"
+
 # Vanta lock screen: logo shown above the clock.
 lock="$chroot/usr/share/vanta/lockscreen"
 mkdir -p "$lock"
 rsvg-convert -w 128 -h 128 "$pix/vanta-logo.svg" -o "$lock/vanta-logo.png"
 
-echo "Rendered Vanta wallpaper, logo, login, boot splash and installer PNG files."
+echo "Rendered Vanta wallpaper, logo, login, boot splash, startup splash and installer PNG files."

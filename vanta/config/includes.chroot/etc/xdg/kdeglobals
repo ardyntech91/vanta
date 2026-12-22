@@ -1,0 +1,5 @@
+# Vanta: make the Vanta Dark global theme the default for every user.
+# org.vanta.dark.desktop brings the Vanta Dark colour scheme, wallpaper,
+# panel layout and the Vanta startup splash screen.
+[KDE]
+LookAndFeelPackage=org.vanta.dark.desktop

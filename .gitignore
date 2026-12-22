@@ -31,6 +31,7 @@ vanta/config/includes.chroot/usr/share/plasma/look-and-feel/org.vanta.dark.deskt
 vanta/config/includes.chroot/usr/share/sddm/themes/vanta/*.png
 vanta/config/includes.chroot/usr/share/plymouth/themes/vanta/*.png
 vanta/config/includes.chroot/usr/share/vanta/lockscreen/vanta-logo.png
+vanta/config/includes.chroot/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/images/*.png
 
 # Vanta fonts downloaded by tools/fetch-fonts.sh (Google Fonts, OFL)
 vanta/config/includes.chroot/usr/share/fonts/truetype/vanta/
