@@ -116,9 +116,9 @@ asrun() {
 }
 
 APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
-if [ "$DESKTOP" = 1 ]; then
-  info "plasmashell" "$(asrun timeout 10 plasmashell --version 2>&1 | head -n 1)"
-fi
+# Do not run "plasmashell --version" while the desktop is running: it starts
+# a second plasmashell that can crash the real one. Read the package version.
+info "plasmashell" "$(dpkg-query -W -f='${Version}' plasmashell 2>/dev/null || echo unknown)"
 scheme_now() {
   s=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
   [ -n "$s" ] || s=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE ColorScheme)
@@ -276,7 +276,7 @@ check_preset vanta-amethyst VantaAmethyst vanta-amethyst.png
 check_preset vanta-light VantaLight vanta-light.png
 [ "$DESKTOP" = 1 ] && shot guest-preset-light.png
 
-# Reset: panel layout, colours and wallpaper back to Vanta Dark.
+# Reset: colours and wallpaper back to Vanta Dark.
 out=$(asrun /usr/local/bin/vanta-look reset 2>&1)
 rc=$?
 sleep 6
@@ -404,6 +404,15 @@ elif [ -n "$brand_lines" ]; then
 else
   info "calamares-branding-load" "no branding line in log; log tail: $(tail -n 3 /tmp/calamares-test.log 2>/dev/null | tr '\n' '|')"
 fi
+
+# ---------- is the desktop still alive at the end? ----------
+if pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  pass "desktop-end" "plasmashell is still running at the end of the test"
+else
+  fail "desktop-end" "plasmashell is not running at the end: $(loginctl list-sessions --no-legend 2>/dev/null | tr '\n' ' ')"
+fi
+journalctl -b --no-pager 2>/dev/null | grep -iE 'plasmashell|sddm|kwin|segfault|signal|crash|coredump|logged out|session|plasma_session|startplasma' | tail -150 > "$HOST/session.log" 2>/dev/null || true
+cp /var/log/syslog "$HOST/syslog.txt" 2>/dev/null || true
 
 # ---------- copy logs and finish ----------
 cp /tmp/vanta-selftest.log "$HOST/" 2>/dev/null || true
