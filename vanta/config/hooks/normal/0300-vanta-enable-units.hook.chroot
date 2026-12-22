@@ -10,4 +10,11 @@ ln -sf /etc/systemd/system/vanta-live-session.service \
 ln -sf /etc/systemd/system/vanta-selftest.service \
   /etc/systemd/system/multi-user.target.wants/vanta-selftest.service
 
-echo "Vanta: live session and self-test units are enabled."
+# Vanta has no crash-report window. Crashes are still saved in the system
+# journal (coredumpctl) and a crashed desktop still restarts.
+mkdir -p /etc/systemd/user
+for unit in drkonqi-coredump-pickup.service drkonqi-coredump-launcher.socket drkonqi-coredump-launcher@.service; do
+  ln -sf /dev/null "/etc/systemd/user/$unit"
+done
+
+echo "Vanta: live session and self-test units are enabled; crash-report windows are off."

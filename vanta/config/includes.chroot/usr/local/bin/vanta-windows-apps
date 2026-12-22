@@ -9,21 +9,34 @@ STATE="$HOME/.config/vanta"
 BOTTLES_ID="com.usebottles.bottles"
 FLATHUB_REPO="https://flathub.org/repo/flathub.flatpakrepo"
 
+# Run a command with no display connection. Wine setup needs no window,
+# and a window would open on top of the desktop or disturb it.
+headless() {
+  env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY "$@"
+}
+
 setup_wine() {
   mkdir -p "$STATE"
   if [ ! -d "$WINEPREFIX/drive_c" ]; then
     echo "Setting up the Wine prefix. This takes a minute or more..."
     # The empty overrides skip the Wine Mono and Gecko installer windows.
-    if ! WINEDLLOVERRIDES="mscoree,mshtml=" timeout 300 wineboot --init >/dev/null 2>&1; then
-      # Do not leave a half-started helper behind for the next try.
-      wineserver -k >/dev/null 2>&1 || true
-    fi
+    # On a slow machine the first start can stop halfway, so try twice.
+    attempt=1
+    while [ "$attempt" -le 2 ] && [ ! -d "$WINEPREFIX/drive_c" ]; do
+      WINEDLLOVERRIDES="mscoree,mshtml=" timeout 300 headless wineboot --init >/dev/null 2>&1 || true
+      if [ ! -d "$WINEPREFIX/drive_c" ]; then
+        # Do not leave a half-started helper behind for the next try.
+        wineserver -k >/dev/null 2>&1 || true
+      fi
+      attempt=$((attempt + 1))
+    done
+    wineserver -w >/dev/null 2>&1 || true
   fi
   if [ ! -e "$STATE/wine-defaults-done" ] && command -v wine >/dev/null 2>&1; then
     echo "Setting Wine to Windows 10 mode..."
     # This is the same registry value that "winetricks win10" writes.
     # It needs no downloads and never opens a window.
-    if WINEDLLOVERRIDES="mscoree,mshtml=" timeout 240 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1; then
+    if WINEDLLOVERRIDES="mscoree,mshtml=" timeout 240 headless wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1; then
       touch "$STATE/wine-defaults-done" 2>/dev/null || true
     fi
   fi
