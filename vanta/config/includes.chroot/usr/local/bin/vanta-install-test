@@ -1,0 +1,398 @@
+#!/bin/sh
+# Vanta install test: runs only in the live system, and only when the test
+# host puts a file named "install-mode" in the host share (QEMU 9p).
+# It drives the real Vanta (Calamares) installer with xdotool, on a virtual
+# disk, writes a short report and asks the host for screenshots.
+#
+# The self-test (vanta-selftest) stays out of the way when "install-mode"
+# exists. A normal boot has no host share, so this script does nothing.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+REPORT=$HOST/install-report.txt
+LOG=/tmp/vanta-install-test.log
+
+mkdir -p "$HOST"
+modprobe 9p 2>/dev/null || true
+modprobe 9pnet_virtio 2>/dev/null || true
+if ! mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
+  exit 0
+fi
+if [ ! -e "$HOST/install-mode" ]; then
+  umount "$HOST" 2>/dev/null || true
+  exit 0
+fi
+
+: > "$LOG"
+: > "$REPORT"
+
+say() {
+  echo "$*"
+  echo "$*" >> "$LOG"
+  echo "$*" >> "$REPORT"
+  if [ -e /dev/ttyS0 ]; then
+    echo "VANTA-INSTALL|$*" >> /dev/ttyS0 2>/dev/null || true
+  fi
+}
+
+finish() {
+  cp "$LOG" "$HOST/" 2>/dev/null || true
+  say "$1"
+  exit 0
+}
+
+say "START|vanta-install-test $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# ---------- wait for the live desktop ----------
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+if [ -z "$LIVE_USER" ]; then
+  finish "DONE|ok=0|no live user"
+fi
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+
+i=0
+while [ "$i" -lt 90 ]; do
+  pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && break
+  sleep 3
+  i=$((i + 1))
+done
+if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  finish "DONE|ok=0|desktop did not start"
+fi
+
+# Wait for the first-login look to finish so nothing moves the screen.
+i=0
+while [ "$i" -lt 90 ] && [ ! -e "$LIVE_HOME/.config/vanta-first-run-done" ]; do
+  sleep 2
+  i=$((i + 1))
+done
+sleep 3
+
+# Copy the session environment from plasmashell (we run as root).
+PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+for v in DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+  val=""
+  if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+    val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+  fi
+  export "$v=$val"
+done
+export XDG_RUNTIME_DIR=/tmp/vanta-install-runtime
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+export HOME=/root
+export LANG=C.UTF-8
+export XDG_CURRENT_DESKTOP=KDE
+export QT_AUTO_SCREEN_SCALE_FACTOR=1
+
+say "INFO|display=${DISPLAY:-none} xauthority=${XAUTHORITY:-none}"
+
+if ! command -v xdotool >/dev/null 2>&1; then
+  finish "DONE|ok=0|xdotool is missing"
+fi
+
+# Allow root to use the live session's X display.
+if command -v xhost >/dev/null 2>&1; then
+  runuser -u "$LIVE_USER" -- env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    xhost +si:localuser:root >/dev/null 2>&1 || true
+fi
+
+# ---------- host screenshot + OCR helpers ----------
+# Ask the host for a screenshot. The host saves req-<name>.png and writes
+# the OCR text to shot-ocr.txt and shot-ocr.tsv in the share folder.
+shot_ocr() {
+  rm -f "$HOST/shot-ack" "$HOST/shot-ocr.txt" "$HOST/shot-ocr.tsv"
+  printf '%s\n' "$1" > "$HOST/shot-request"
+  i=0
+  while [ "$i" -lt 30 ]; do
+    if [ -e "$HOST/shot-ack" ]; then
+      rm -f "$HOST/shot-ack" "$HOST/shot-request"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  rm -f "$HOST/shot-request"
+  return 1
+}
+
+# Print all OCR text as one line.
+ocr_line() {
+  [ -f "$HOST/shot-ocr.txt" ] && tr '\n' ' ' < "$HOST/shot-ocr.txt"
+}
+
+# Print "x y" centre of the first OCR word that matches the given regex.
+ocr_find() {
+  [ -f "$HOST/shot-ocr.tsv" ] || return 1
+  python3 - "$HOST/shot-ocr.tsv" "$1" <<'PY'
+import csv, re, sys
+path, pat = sys.argv[1], sys.argv[2]
+rx = re.compile(pat, re.IGNORECASE)
+try:
+    with open(path, newline='', encoding='utf-8', errors='replace') as f:
+        r = csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
+        for row in r:
+            try:
+                conf = float(row.get('conf', -1))
+            except Exception:
+                continue
+            text = (row.get('text') or '').strip()
+            if conf < 25 or not text:
+                continue
+            if rx.search(text):
+                left = int(row['left']); top = int(row['top'])
+                w = int(row['width']); h = int(row['height'])
+                print(left + w // 2, top + h // 2)
+                sys.exit(0)
+except Exception:
+    pass
+sys.exit(1)
+PY
+}
+
+xdo() {
+  xdotool "$@"
+}
+
+# Wait until the OCR text of a fresh screenshot matches the regex.
+wait_for() {
+  pat=$1
+  tries=$2
+  n=0
+  while [ "$n" -lt "$tries" ]; do
+    shot_ocr "install-wait" >/dev/null 2>&1 || true
+    if ocr_line | grep -qiE "$pat"; then
+      return 0
+    fi
+    sleep 2
+    n=$((n + 1))
+  done
+  return 1
+}
+
+# Click the centre of the first OCR word matching the regex.
+click_word() {
+  pat=$1
+  shot_ocr "install-find" >/dev/null 2>&1 || true
+  xy=$(ocr_find "$pat" 2>/dev/null) || return 1
+  x=${xy% *}
+  y=${xy#* }
+  say "INFO|click $pat at $x,$y"
+  xdo mousemove --sync "$x" "$y"
+  sleep 1
+  xdo click 1
+  sleep 1
+  return 0
+}
+
+# ---------- prepare the test answers (test only, not the ISO defaults) ----------
+# Pre-fill the user name and login name and make sure automatic login is on,
+# so the installed system can run the full self-test on its first boot.
+cp -f /etc/calamares/modules/users.conf /tmp/users.conf.orig 2>/dev/null || true
+if ! grep -q '^presets:' /etc/calamares/modules/users.conf; then
+  cat >> /etc/calamares/modules/users.conf <<'EOF'
+doAutologin: true
+doReusePassword: true
+presets:
+    fullName:
+        value: "Vanta User"
+        editable: true
+    loginName:
+        value: "vanta"
+        editable: true
+EOF
+fi
+# Do not reboot inside the install VM; the test host boots the disk itself.
+sed -i 's/^restartNowChecked:.*/restartNowChecked: false/' \
+  /etc/calamares/modules/finished.conf 2>/dev/null || true
+
+# Calamares needs to start from the installer wrapper's clean state.
+[ -f /etc/fstab ] && mv /etc/fstab /etc/fstab.orig.calamares 2>/dev/null || true
+
+# ---------- start Calamares ----------
+say "INFO|starting Calamares"
+calamares >/tmp/vanta-calamares.out 2>&1 &
+CALPID=$!
+
+# Wait until the Calamares window is mapped.
+i=0
+WIN=""
+while [ "$i" -lt 60 ]; do
+  for s in "--class calamares" "--class Calamares" "--classname calamares" "--name Vanta" "--name Calamares"; do
+    WIN=$(xdo search --onlyvisible $s 2>/dev/null | head -n 1)
+    [ -n "$WIN" ] && break
+  done
+  [ -n "$WIN" ] && break
+  kill -0 "$CALPID" 2>/dev/null || break
+  sleep 2
+  i=$((i + 1))
+done
+if [ -z "$WIN" ]; then
+  say "FAIL|calamares-window|Calamares window not found: $(tail -n 3 /tmp/vanta-calamares.out 2>/dev/null | tr '\n' ' ')"
+  cp /tmp/vanta-calamares.out "$HOST/calamares-stdout.log" 2>/dev/null || true
+  finish "DONE|ok=0|calamares did not open"
+fi
+say "INFO|calamares window found: $WIN"
+sleep 6
+shot_ocr "install-01-welcome" >/dev/null 2>&1 || true
+say "INFO|step welcome ocr=$(ocr_line | cut -c1-200)"
+
+# Welcome -> Locale -> Keyboard -> Partition. Next has the Alt+N mnemonic.
+xdo key --clearmodifiers alt+n
+sleep 5
+shot_ocr "install-02-after-welcome" >/dev/null 2>&1 || true
+say "INFO|step after-welcome ocr=$(ocr_line | cut -c1-200)"
+
+xdo key --clearmodifiers alt+n
+sleep 5
+shot_ocr "install-03-after-locale" >/dev/null 2>&1 || true
+say "INFO|step after-locale ocr=$(ocr_line | cut -c1-200)"
+
+xdo key --clearmodifiers alt+n
+sleep 6
+shot_ocr "install-04-partition" >/dev/null 2>&1 || true
+say "INFO|step partition ocr=$(ocr_line | cut -c1-200)"
+
+# Partition: choose the "Erase disk" option (click its label).
+if click_word '^Erase$|^erase$'; then
+  sleep 3
+else
+  # Fallback: click in the erase option area of the right panel.
+  geom=$(xdo getwindowgeometry --shell "$WIN" 2>/dev/null)
+  WX=$(echo "$geom" | sed -n 's/^X=//p')
+  WY=$(echo "$geom" | sed -n 's/^Y=//p')
+  WW=$(echo "$geom" | sed -n 's/^WIDTH=//p')
+  WH=$(echo "$geom" | sed -n 's/^HEIGHT=//p')
+  CX=$(( ${WX:-0} + ${WW:-860} * 58 / 100 ))
+  CY=$(( ${WY:-0} + ${WH:-600} * 45 / 100 ))
+  say "INFO|erase fallback click at $CX,$CY"
+  xdo mousemove --sync "$CX" "$CY"
+  sleep 1
+  xdo click 1
+  sleep 3
+fi
+shot_ocr "install-05-erase-disk" >/dev/null 2>&1 || true
+say "INFO|step erase-disk ocr=$(ocr_line | cut -c1-200)"
+
+# Next to the users page.
+xdo key --clearmodifiers alt+n
+sleep 6
+shot_ocr "install-06-users" >/dev/null 2>&1 || true
+say "INFO|step users ocr=$(ocr_line | cut -c1-240)"
+
+# Users: full name is focused and pre-filled. Tab to the password boxes.
+PASSWORD="Vanta2026Linux"
+xdo key --clearmodifiers Tab
+sleep 1
+xdo key --clearmodifiers Tab
+sleep 1
+xdo key --clearmodifiers Tab
+sleep 1
+xdo type --delay 60 "$PASSWORD"
+sleep 1
+xdo key --clearmodifiers Tab
+sleep 1
+xdo type --delay 60 "$PASSWORD"
+sleep 2
+shot_ocr "install-07-users-filled" >/dev/null 2>&1 || true
+say "INFO|step users-filled ocr=$(ocr_line | cut -c1-240)"
+
+xdo key --clearmodifiers alt+n
+sleep 6
+shot_ocr "install-08-summary" >/dev/null 2>&1 || true
+say "INFO|step summary ocr=$(ocr_line | cut -c1-240)"
+
+# If the users page is still shown (focus or password problem), click the
+# password placeholders directly and type again.
+if ocr_line | grep -qiE 'Repeat Password|Choose a password'; then
+  say "INFO|users page still open: using OCR click fallback"
+  if click_word '^Password$'; then
+    xdo type --delay 60 "$PASSWORD"
+    sleep 1
+  fi
+  if click_word '^Repeat$'; then
+    xdo type --delay 60 "$PASSWORD"
+    sleep 1
+  elif click_word '^Repeat Password$'; then
+    xdo type --delay 60 "$PASSWORD"
+    sleep 1
+  fi
+  sleep 2
+  xdo key --clearmodifiers alt+n
+  sleep 6
+  shot_ocr "install-09-summary-retry" >/dev/null 2>&1 || true
+  say "INFO|step summary-retry ocr=$(ocr_line | cut -c1-240)"
+fi
+
+# Summary: start the installation with Alt+I ("&Install").
+say "INFO|starting installation"
+xdo key --clearmodifiers alt+i
+sleep 10
+shot_ocr "install-10-progress" >/dev/null 2>&1 || true
+say "INFO|step progress ocr=$(ocr_line | cut -c1-200)"
+
+# Wait for the finished page. The install can take 10-25 minutes.
+i=0
+FINISHED=0
+while [ "$i" -lt 90 ]; do
+  kill -0 "$CALPID" 2>/dev/null || { FINISHED=1; break; }
+  sleep 10
+  if [ $((i % 4)) -eq 0 ]; then
+    shot_ocr "install-progress-$i" >/dev/null 2>&1 || true
+    if ocr_line | grep -qiE 'Finished|finished|installation is complete|All done|restart now|Restart now'; then
+      FINISHED=1
+      break
+    fi
+  fi
+  i=$((i + 1))
+done
+
+if [ "$FINISHED" = 1 ] && kill -0 "$CALPID" 2>/dev/null; then
+  shot_ocr "install-11-finished" >/dev/null 2>&1 || true
+  say "INFO|finished page ocr=$(ocr_line | cut -c1-240)"
+  # Close Calamares with the Done button (Alt+D or click).
+  xdo key --clearmodifiers alt+d
+  n=0
+  while [ "$n" -lt 20 ] && kill -0 "$CALPID" 2>/dev/null; do
+    sleep 2
+    n=$((n + 2))
+  done
+  if kill -0 "$CALPID" 2>/dev/null; then
+    click_word '^Done$' >/dev/null 2>&1 || true
+    sleep 4
+  fi
+fi
+
+RC=1
+if ! kill -0 "$CALPID" 2>/dev/null; then
+  wait "$CALPID" 2>/dev/null
+  RC=$?
+fi
+say "INFO|calamares exit code=$RC finished=$FINISHED"
+
+# Collect the Calamares log and the installer state.
+for f in /root/.cache/calamares/session.log /root/.cache/calamares.log; do
+  [ -f "$f" ] && cp "$f" "$HOST/calamares-session.log" 2>/dev/null || true
+done
+cp /tmp/vanta-calamares.out "$HOST/calamares-stdout.log" 2>/dev/null || true
+
+if [ "$FINISHED" = 1 ] && [ "$RC" = 0 ]; then
+  # Mark the disk as installed: check that a Linux partition exists.
+  OK=1
+  if command -v lsblk >/dev/null 2>&1 && ! lsblk -no FSTYPE 2>/dev/null | grep -qE 'ext4|xfs|btrfs'; then
+    OK=0
+    say "FAIL|installed-partition|no Linux filesystem found on the virtual disk"
+  fi
+  if [ "$OK" = 1 ]; then
+    finish "DONE|ok=1|installed"
+  else
+    finish "DONE|ok=0|install finished but no Linux filesystem on disk"
+  fi
+else
+  finish "DONE|ok=0|install did not finish (finished=$FINISHED rc=$RC)"
+fi
