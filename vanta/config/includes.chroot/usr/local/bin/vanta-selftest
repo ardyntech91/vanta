@@ -29,6 +29,11 @@ else
   exit 0
 fi
 
+# The install test (vanta-install-test) drives the installer in this boot.
+if [ -e "$HOST/install-mode" ]; then
+  exit 0
+fi
+
 : > "$LOG"
 : > "$REPORT"
 
@@ -63,6 +68,12 @@ PY
 say "START|vanta-selftest $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 info "kernel" "$(uname -r)"
 info "os-release" "$(. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME")"
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
+  MODE=live
+else
+  MODE=installed
+fi
+info "mode" "$MODE"
 
 # ---------- live user and desktop session ----------
 LIVE_USER=vanta
@@ -225,16 +236,25 @@ else
   pass "welcome-center" "KDE Welcome Center did not open"
 fi
 
-# The installer icon on the desktop must say Vanta.
-i=0
-while [ "$i" -lt 15 ] && [ ! -f "$LIVE_HOME/Desktop/calamares-install-debian.desktop" ]; do
-  sleep 1
-  i=$((i + 1))
-done
-if grep -q '^Name=Install Vanta$' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null; then
-  pass "desktop-icon" "desktop shows the Install Vanta icon"
+# The installer icon on the desktop must say Vanta. An installed system must
+# not show the live installer icon.
+if [ "$MODE" = live ]; then
+  i=0
+  while [ "$i" -lt 15 ] && [ ! -f "$LIVE_HOME/Desktop/calamares-install-debian.desktop" ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if grep -q '^Name=Install Vanta$' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null; then
+    pass "desktop-icon" "desktop shows the Install Vanta icon"
+  else
+    fail "desktop-icon" "files=$(ls "$LIVE_HOME/Desktop" 2>/dev/null | tr '\n' ' ') name=$(grep -m1 '^Name=' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null)"
+  fi
 else
-  fail "desktop-icon" "files=$(ls "$LIVE_HOME/Desktop" 2>/dev/null | tr '\n' ' ') name=$(grep -m1 '^Name=' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null)"
+  if [ ! -e "$LIVE_HOME/Desktop/calamares-install-debian.desktop" ] && [ ! -e /etc/xdg/autostart/calamares-desktop-icon.desktop ]; then
+    pass "desktop-icon" "installed system has no live installer icon on the desktop"
+  else
+    fail "desktop-icon" "live installer desktop icon found on the installed system"
+  fi
 fi
 
 # ---------- Vanta themes: login screen, boot splash, lock screen, fonts ----------
@@ -296,6 +316,18 @@ else
   fail "lockscreen-files" "lock screen files missing or not Vanta in $LOCKDIR"
 fi
 
+LOCKQML="$LOCKDIR/LockScreenUi.qml"
+if grep -q 'Vanta: no Sleep, Hibernate or Switch User' "$LOCKQML" 2>/dev/null && grep -q 'actionItems: \[\]' "$LOCKQML" 2>/dev/null && grep -q 'Vanta: no Virtual Keyboard button' "$LOCKQML" 2>/dev/null && grep -q 'visible: false // Vanta: no Virtual Keyboard' "$LOCKQML" 2>/dev/null && ! grep -q 'Switch &User' "$LOCKQML" 2>/dev/null; then
+  pass "lockscreen-hide-actions" "Sleep, Hibernate, Switch User and Virtual Keyboard are hidden in LockScreenUi.qml"
+else
+  fail "lockscreen-hide-actions" "LockScreenUi.qml is missing the Vanta hide patch"
+fi
+if grep -q 'onPasswordResult: password =>' "$LOCKQML" 2>/dev/null && grep -q 'authenticator.respond(password)' "$LOCKQML" 2>/dev/null && grep -q 'id: mainBlock' "$LOCKQML" 2>/dev/null; then
+  pass "lockscreen-password-box" "password box and unlock handler are still in LockScreenUi.qml"
+else
+  fail "lockscreen-password-box" "password box or unlock handler missing in LockScreenUi.qml"
+fi
+
 SPLASHDIR=/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash
 if [ -s "$SPLASHDIR/Splash.qml" ] && [ -s "$SPLASHDIR/images/bg.png" ] && [ -s "$SPLASHDIR/images/vanta-logo.png" ] && grep -q 'property int stage' "$SPLASHDIR/Splash.qml"; then
   pass "splash-files" "Vanta Plasma startup splash files are installed in org.vanta.dark.desktop"
@@ -310,6 +342,104 @@ else
   fail "splash-config" "KSplash Theme='${ksp:-missing}'"
 fi
 
+# ---------- Vanta boot menu theme and installed-system checks ----------
+if [ "$MODE" = live ]; then
+  MED=/run/live/medium
+  missg=""
+  for f in boot/grub/live-theme/theme.txt boot/grub/live-theme/vanta-bg.png boot/grub/live-theme/vanta-display.pf2 boot/grub/live-theme/vanta-menu.pf2 boot/grub/live-theme/vanta-small.pf2 boot/grub/splash.png; do
+    [ -s "$MED/$f" ] || missg="$missg $f"
+  done
+  if [ -z "$missg" ] && grep -q 'Vanta Linux' "$MED/boot/grub/live-theme/theme.txt" 2>/dev/null && grep -q 'boot_menu' "$MED/boot/grub/live-theme/theme.txt" 2>/dev/null; then
+    pass "grub-theme-files" "Vanta GRUB theme files are on the live ISO (/boot/grub/live-theme)"
+  else
+    fail "grub-theme-files" "missing or incomplete:$missg"
+  fi
+  missc=""
+  grep -q '^set default=0' "$MED/boot/grub/config.cfg" 2>/dev/null || missc="$missc default"
+  grep -q '^set timeout=5' "$MED/boot/grub/config.cfg" 2>/dev/null || missc="$missc timeout"
+  grep -q 'set gfxmode=1920x1080,1024x768,auto' "$MED/boot/grub/config.cfg" 2>/dev/null || missc="$missc gfxmode"
+  grep -q 'loadfont /boot/grub/live-theme/vanta-menu.pf2' "$MED/boot/grub/config.cfg" 2>/dev/null || missc="$missc loadfont"
+  grep -q '/boot/grub/live-theme/theme.txt' "$MED/boot/grub/theme.cfg" 2>/dev/null || missc="$missc theme"
+  if [ -z "$missc" ]; then
+    pass "grub-theme-config" "live GRUB config: default entry 0, timeout 5, Vanta theme and fonts"
+  else
+    fail "grub-theme-config" "missing in live GRUB config:$missc"
+  fi
+  missi=""
+  for f in isolinux/isolinux.cfg isolinux/menu.cfg isolinux/stdmenu.cfg isolinux/live.cfg isolinux/splash.png; do
+    [ -s "$MED/$f" ] || missi="$missi $f"
+  done
+  if [ -z "$missi" ] && grep -q 'Boot Vanta Linux' "$MED/isolinux/live.cfg" 2>/dev/null && grep -q 'Vanta Linux' "$MED/isolinux/menu.cfg" 2>/dev/null; then
+    pass "isolinux-theme-files" "Vanta ISOLINUX menu files and background are on the live ISO"
+  else
+    fail "isolinux-theme-files" "missing or incomplete:$missi"
+  fi
+  missc=""
+  grep -q '^timeout 50' "$MED/isolinux/isolinux.cfg" 2>/dev/null || missc="$missc timeout"
+  grep -q '^menu resolution 1024 768' "$MED/isolinux/stdmenu.cfg" 2>/dev/null || missc="$missc resolution"
+  grep -q '^menu background splash.png' "$MED/isolinux/stdmenu.cfg" 2>/dev/null || missc="$missc background"
+  grep -q 'menu default' "$MED/isolinux/live.cfg" 2>/dev/null || missc="$missc default"
+  if [ -z "$missc" ]; then
+    pass "isolinux-theme-config" "ISOLINUX config: 1024x768 Vanta background, default entry is normal boot"
+  else
+    fail "isolinux-theme-config" "missing in ISOLINUX config:$missc"
+  fi
+else
+  missg=""
+  for f in /boot/grub/themes/vanta/theme.txt /boot/grub/themes/vanta/vanta-bg.png /boot/grub/themes/vanta/vanta-display.pf2 /boot/grub/themes/vanta/vanta-menu.pf2 /boot/grub/themes/vanta/vanta-small.pf2; do
+    [ -s "$f" ] || missg="$missg $f"
+  done
+  if [ -z "$missg" ] && grep -q 'Vanta Linux' /boot/grub/themes/vanta/theme.txt 2>/dev/null; then
+    pass "grub-theme-files" "Vanta GRUB theme files are installed in /boot/grub/themes/vanta"
+  else
+    fail "grub-theme-files" "missing or incomplete:$missg"
+  fi
+  missc=""
+  grep -q '^GRUB_THEME="/boot/grub/themes/vanta/theme.txt"' /etc/default/grub 2>/dev/null || missc="$missc GRUB_THEME"
+  grep -q '^GRUB_DEFAULT=0' /etc/default/grub 2>/dev/null || missc="$missc GRUB_DEFAULT"
+  grep -q '^GRUB_TIMEOUT=5' /etc/default/grub 2>/dev/null || missc="$missc GRUB_TIMEOUT"
+  grep -q '^GRUB_GFXMODE="1920x1080,1024x768,auto"' /etc/default/grub 2>/dev/null || missc="$missc GRUB_GFXMODE"
+  grep -q '^GRUB_TERMINAL_OUTPUT="gfxterm"' /etc/default/grub 2>/dev/null || missc="$missc GRUB_TERMINAL_OUTPUT"
+  grep -q 'set theme=.*/boot/grub/themes/vanta/theme.txt' /boot/grub/grub.cfg 2>/dev/null || missc="$missc grub.cfg-theme"
+  grep -q 'loadfont .*vanta-menu.pf2' /boot/grub/grub.cfg 2>/dev/null || missc="$missc grub.cfg-font"
+  if [ -z "$missc" ]; then
+    pass "grub-theme-config" "installed GRUB config uses the Vanta theme, fonts, default entry 0, timeout 5"
+  else
+    fail "grub-theme-config" "missing in installed GRUB config:$missc"
+  fi
+  info "isolinux-theme-files" "not on an installed system (live ISO only)"
+  info "isolinux-theme-config" "not on an installed system (live ISO only)"
+
+  rootfs=$(findmnt -n -o FSTYPE / 2>/dev/null)
+  if [ -n "$rootfs" ] && [ "$rootfs" != "overlay" ] && [ "$rootfs" != "tmpfs" ] && [ ! -d /run/live/medium ]; then
+    pass "installed-root" "/ is $rootfs on the virtual disk (no live overlay)"
+  else
+    fail "installed-root" "/ is '${rootfs:-unknown}' live-medium=$([ -d /run/live/medium ] && echo yes || echo no)"
+  fi
+  if grep -q 'boot=live' /proc/cmdline 2>/dev/null || ! grep -q 'root=' /proc/cmdline 2>/dev/null; then
+    fail "installed-cmdline" "kernel cmdline still looks live: $(cat /proc/cmdline)"
+  else
+    pass "installed-cmdline" "kernel boots from disk ($(tr ' ' '\n' < /proc/cmdline | grep '^root=' | head -n 1))"
+  fi
+  groups=$(id -nG "$LIVE_USER" 2>/dev/null)
+  if getent passwd "$LIVE_USER" >/dev/null 2>&1 && [ -d "$LIVE_HOME" ] && echo " $groups " | grep -q ' sudo '; then
+    pass "installed-user" "$LIVE_USER has home $LIVE_HOME and is in sudo"
+  else
+    fail "installed-user" "user $LIVE_USER home=$LIVE_HOME groups=$groups"
+  fi
+  if ! dpkg-query -W -f='${Status}' live-boot 2>/dev/null | grep -q 'install ok installed' && ! systemctl is-active --quiet vanta-live-session.service 2>/dev/null; then
+    pass "installed-live-removed" "live-boot is not installed and the live-session unit is not active"
+  else
+    fail "installed-live-removed" "live-boot status=$(dpkg-query -W -f='${Status}' live-boot 2>/dev/null) unit=$(systemctl is-active vanta-live-session.service 2>/dev/null)"
+  fi
+  ss=$(cfg /etc/sddm.conf.d/zz-vanta.conf Autologin Session)
+  if [ "$ss" = "plasmax11.desktop" ]; then
+    pass "installed-sddm-session" "zz-vanta.conf selects Session=plasmax11.desktop for the installed system"
+  else
+    fail "installed-sddm-session" "Session='${ss:-missing}'"
+  fi
+fi
+
 # The lock screen keeps its own wallpaper in kscreenlockerrc. Vanta Look sets
 # it to the same Vanta picture as the desktop wallpaper.
 lockwp=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
@@ -322,6 +452,11 @@ esac
 if [ "$DESKTOP" = 1 ]; then
   sleep 3
   shot guest-desktop.png && pass "screenshot-desktop" "guest-desktop.png" || info "screenshot-desktop" "spectacle did not save a file"
+  if req_shot desktop; then
+    info "screenshot-desktop-host" "host saved req-desktop.png"
+  else
+    fail "screenshot-desktop-host" "host did not take the desktop screenshot"
+  fi
 
   ( asrun /usr/local/bin/vanta-look gui >/tmp/vanta-look-gui.log 2>&1 & )
   sleep 6
@@ -329,6 +464,11 @@ if [ "$DESKTOP" = 1 ]; then
     pass "look-window" "Vanta Look dialog opened (kdialog is running)"
   else
     fail "look-window" "Vanta Look dialog did not open: $(head -n 2 /tmp/vanta-look-gui.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  if req_shot look; then
+    info "screenshot-look-host" "host saved req-look.png"
+  else
+    fail "screenshot-look-host" "host did not take the Vanta Look screenshot"
   fi
   shot guest-vanta-look.png && info "screenshot-look" "guest-vanta-look.png"
   pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1
@@ -342,6 +482,7 @@ if [ "$DESKTOP" = 1 ]; then
     fail "winapps-window" "Vanta Windows Apps dialog did not open: $(head -n 2 /tmp/vanta-win-gui.log 2>/dev/null | tr '\n' ' ')"
   fi
   shot guest-vanta-windows-apps.png && info "screenshot-winapps" "guest-vanta-windows-apps.png"
+  req_shot winapps && info "screenshot-winapps-host" "host saved req-winapps.png"
   pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1
   sleep 1
 else
@@ -494,7 +635,16 @@ fi
 info "flatpak-remotes" "$(asrun flatpak remotes 2>&1 | head -n 3 | tr '\n' ' ')"
 
 # ---------- Calamares installer ----------
-if grep -qx 'branding: vanta' /etc/calamares/settings.conf 2>/dev/null; then
+if [ "$MODE" = installed ]; then
+  # The live installer package is removed from the installed system, together
+  # with its settings.conf. The Vanta branding files are not owned by that
+  # package, so they stay.
+  if [ ! -e /etc/calamares/settings.conf ] && [ -s /etc/calamares/branding/vanta/branding.desc ]; then
+    pass "calamares-config" "live installer settings removed from the installed system; Vanta branding kept"
+  else
+    fail "calamares-config" "settings.conf present=$([ -e /etc/calamares/settings.conf ] && echo yes || echo no) branding.desc=$([ -s /etc/calamares/branding/vanta/branding.desc ] && echo yes || echo no)"
+  fi
+elif grep -qx 'branding: vanta' /etc/calamares/settings.conf 2>/dev/null; then
   pass "calamares-config" "settings.conf uses branding: vanta"
 else
   fail "calamares-config" "settings.conf branding line: $(grep -n '^branding:' /etc/calamares/settings.conf 2>/dev/null | tr '\n' ' ')"
@@ -516,19 +666,30 @@ fi
 calv=$(QT_QPA_PLATFORM=offscreen timeout 15 calamares --version 2>/dev/null | head -n 1)
 info "calamares-version" "${calv:-missing}"
 
-# Try to start Calamares without a screen. If the branding files are wrong,
-# it says so in this log.
-mkdir -p /tmp/cal-runtime
-chmod 700 /tmp/cal-runtime
-QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/cal-runtime timeout 25 calamares -d >/tmp/calamares-test.log 2>&1
-brand_lines=$(grep -iE 'brand' /tmp/calamares-test.log 2>/dev/null | head -n 5 | tr '\n' '|')
-err_lines=$(grep -iE 'failed to load|not found|error' /tmp/calamares-test.log 2>/dev/null | grep -i brand | head -n 3 | tr '\n' '|')
-if [ -n "$err_lines" ]; then
-  fail "calamares-branding-load" "$err_lines"
-elif [ -n "$brand_lines" ]; then
-  pass "calamares-branding-load" "$brand_lines"
+if [ "$MODE" = installed ]; then
+  # The installer is not kept on the installed system (its settings.conf is
+  # removed with calamares-settings-debian), but the Vanta branding files stay
+  # and must still describe Vanta.
+  if grep -q 'componentName:[[:space:]]*vanta' /etc/calamares/branding/vanta/branding.desc 2>/dev/null && [ -s /etc/calamares/branding/vanta/vanta-logo.png ] && [ -s /etc/calamares/branding/vanta/show.qml ]; then
+    pass "calamares-branding-load" "Vanta branding files stay valid on the installed system (installer settings removed)"
+  else
+    fail "calamares-branding-load" "Vanta branding files missing on the installed system"
+  fi
 else
-  info "calamares-branding-load" "no branding line in log; log tail: $(tail -n 3 /tmp/calamares-test.log 2>/dev/null | tr '\n' '|')"
+  # Try to start Calamares without a screen. If the branding files are wrong,
+  # it says so in this log.
+  mkdir -p /tmp/cal-runtime
+  chmod 700 /tmp/cal-runtime
+  QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/cal-runtime timeout 25 calamares -d >/tmp/calamares-test.log 2>&1
+  brand_lines=$(grep -iE 'brand' /tmp/calamares-test.log 2>/dev/null | head -n 5 | tr '\n' '|')
+  err_lines=$(grep -iE 'failed to load|not found|error' /tmp/calamares-test.log 2>/dev/null | grep -i brand | head -n 3 | tr '\n' '|')
+  if [ -n "$err_lines" ]; then
+    fail "calamares-branding-load" "$err_lines"
+  elif [ -n "$brand_lines" ]; then
+    pass "calamares-branding-load" "$brand_lines"
+  else
+    info "calamares-branding-load" "no branding line in log; log tail: $(tail -n 3 /tmp/calamares-test.log 2>/dev/null | tr '\n' '|')"
+  fi
 fi
 
 # ---------- is the desktop still alive at the end? ----------
@@ -568,6 +729,12 @@ if [ "$DESKTOP" = 1 ]; then
     fail "lock-screen" "kscreenlocker greeter did not start within 25 s"
   fi
   journalctl -b --no-pager 2>/dev/null | grep -iE 'kscreenlocker|LockScreenUi|ksld|screenlocker' | tail -n 120 > "$HOST/lock.log" 2>/dev/null || true
+  qmlerr=$(grep -iE 'LockScreenUi\.qml|LockScreen\.qml|MainBlock\.qml' "$HOST/lock.log" 2>/dev/null | grep -iE 'error|failed|not available|undefined|TypeError|ReferenceError|Cannot' | head -n 3 | tr '\n' ' ')
+  if [ -z "$qmlerr" ]; then
+    pass "lockscreen-qml-clean" "no QML errors from the lock screen in the journal"
+  else
+    fail "lockscreen-qml-clean" "$qmlerr"
+  fi
   loginctl unlock-session >/dev/null 2>&1 || runuser -u "$LIVE_USER" -- loginctl unlock-session >/dev/null 2>&1 || true
   sleep 4
   if pgrep -f kscreenlocker_greet >/dev/null 2>&1; then
