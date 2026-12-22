@@ -14,4 +14,5 @@ lb config noauto \
   --iso-preparer "Vanta Project" \
   --iso-publisher "Vanta Project" \
   --iso-volume "VANTA_LIVE" \
+  --bootloader-timeout 5 \
   --bootappend-live "boot=live components quiet splash username=vanta hostname=vanta"
