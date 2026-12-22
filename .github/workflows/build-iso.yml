@@ -3,11 +3,6 @@ name: Build Vanta live ISO
 # You can start this by hand from the GitHub "Actions" tab.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "vanta/**"
-      - "build-iso.sh"
-      - ".github/workflows/build-iso.yml"
 
 permissions:
   contents: read
@@ -19,7 +14,6 @@ jobs:
     steps:
       - name: Get the Vanta files
         uses: actions/checkout@v4
-
       - name: Free disk space on the runner
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
@@ -27,19 +21,29 @@ jobs:
             /usr/local/share/powershell /usr/local/lib/node_modules
           sudo apt-get clean
           df -h /
-
+      - name: Prepare scripts and preset artwork
+        run: |
+          sh tools/fix-modes.sh
+          python3 tools/make-presets.py
       - name: Build the ISO in an official Debian 13 container
         run: |
           docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie \
-            sh -c 'set -e; apt-get update; DEBIAN_FRONTEND=noninteractive apt-get install -y live-build librsvg2-bin fonts-dejavu-core; sh tools/render-assets.sh; cd vanta; lb build'
+            sh -c 'set -e;
+              echo "== Installing build tools in Debian 13";
+              apt-get update >/dev/null;
+              DEBIAN_FRONTEND=noninteractive apt-get install -y live-build librsvg2-bin fonts-dejavu-core >/dev/null;
+              echo "== Rendering Vanta artwork";
+              sh tools/render-assets.sh;
+              echo "== Running live-build";
+              cd vanta;
+              lb build > /work/lb-build.log 2>&1 || { echo "== live-build failed. Last 120 log lines:"; tail -n 120 /work/lb-build.log; exit 1; };
+              echo "== live-build finished"'
           ls -lh vanta/live-image-amd64.hybrid.iso
-
       - name: Make a checksum
         run: |
           cd vanta
           sha256sum live-image-amd64.hybrid.iso > live-image-amd64.hybrid.iso.sha256
           cat live-image-amd64.hybrid.iso.sha256
-
       - name: Upload the ISO
         uses: actions/upload-artifact@v4
         with:
