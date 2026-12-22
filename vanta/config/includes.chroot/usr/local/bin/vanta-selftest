@@ -7,9 +7,9 @@
 #
 # It checks: the desktop session, the first-login result, every Vanta Look
 # preset, Vanta Look and Vanta Windows Apps windows, Wine, Bottles, the
-# Calamares branding and the Vanta themes (login screen, boot splash, lock
-# screen, fonts). Results are written to the share folder (report.txt) and to
-# the serial port.
+# Calamares branding and the Vanta themes (login screen, boot splash, startup
+# splash, lock screen, fonts). Results are written to the share folder
+# (report.txt) and to the serial port.
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -303,11 +303,11 @@ else
   fail "splash-files" "startup splash files missing in $SPLASHDIR"
 fi
 
-laf=$(cfg /etc/xdg/kdeglobals KDE LookAndFeelPackage)
-if [ "$laf" = "org.vanta.dark.desktop" ]; then
-  pass "lookandfeel-default" "system kdeglobals uses LookAndFeelPackage=org.vanta.dark.desktop"
+ksp=$(cfg /etc/xdg/kdeglobals KSplash Theme)
+if [ "$ksp" = "org.vanta.dark.desktop" ]; then
+  pass "splash-config" "system kdeglobals sets KSplash Theme=org.vanta.dark.desktop"
 else
-  fail "lookandfeel-default" "LookAndFeelPackage='${laf:-missing}'"
+  fail "splash-config" "KSplash Theme='${ksp:-missing}'"
 fi
 
 # ---------- screenshots and Vanta Look window ----------
