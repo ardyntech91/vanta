@@ -1,0 +1,137 @@
+# Vanta boot splash for the Plymouth "script" plugin.
+# Near-black background with subtle violet and cyan glows, the Vanta logo,
+# and a progress bar that runs from violet to cyan with a moving pulse.
+
+Window.SetBackgroundTopColor(0.012, 0.012, 0.027);
+Window.SetBackgroundBottomColor(0.012, 0.012, 0.027);
+
+win_x = Window.GetX();
+win_y = Window.GetY();
+win_w = Window.GetWidth();
+win_h = Window.GetHeight();
+if (win_w < 100) { win_w = 1024; }
+if (win_h < 100) { win_h = 768; }
+
+# Background picture, scaled to the screen (works at 1024x768 and 1920x1080).
+bg_image = Image("bg.png").Scale(win_w, win_h);
+bg_sprite = Sprite(bg_image);
+bg_sprite.SetPosition(win_x, win_y, 0);
+
+# Vanta logo above the centre of the screen.
+logo_src = Image("logo.png");
+if (win_w >= 1500)
+{
+    logo_w = 420;
+}
+else
+{
+    logo_w = 280;
+}
+logo_h = Math.Int(logo_src.GetHeight() * logo_w / logo_src.GetWidth());
+logo_image = logo_src.Scale(logo_w, logo_h);
+logo_sprite = Sprite(logo_image);
+logo_sprite.SetPosition(Math.Int(win_x + (win_w - logo_w) / 2), Math.Int(win_y + win_h * 0.40 - logo_h / 2), 10);
+
+# Progress bar: dark track, violet-to-cyan fill, bright pulse dot.
+if (win_w >= 1500)
+{
+    bar_w = 420;
+}
+else
+{
+    bar_w = 320;
+}
+bar_h = 8;
+bar_x = Math.Int(win_x + (win_w - bar_w) / 2);
+bar_y = Math.Int(win_y + win_h * 0.62);
+
+track_image = Image("bar-track.png").Scale(bar_w, bar_h);
+track_sprite = Sprite(track_image);
+track_sprite.SetPosition(bar_x, bar_y, 10);
+
+fill_src = Image("bar-fill.png");
+fill_sprite = Sprite();
+
+dot_src = Image("bar-dot.png");
+if (win_w >= 1500)
+{
+    dot_w = 16;
+}
+else
+{
+    dot_w = 12;
+}
+dot_h = Math.Int(dot_src.GetHeight() * dot_w / dot_src.GetWidth());
+dot_image = dot_src.Scale(dot_w, dot_h);
+dot_sprite = Sprite(dot_image);
+dot_sprite.SetPosition(bar_x, Math.Int(bar_y - (dot_h - bar_h) / 2), 12);
+
+global.progress = 0.0;
+global.fill_w = 0;
+global.frame = 0;
+
+fun refresh_callback ()
+{
+    # The fill grows with boot progress and always shows a short violet start.
+    global.frame = global.frame + 1;
+    if (global.frame > 90)
+    {
+        global.frame = 0;
+    }
+    target = 0.04 + 0.96 * global.progress;
+    if (target > 1.0)
+    {
+        target = 1.0;
+    }
+    want_w = Math.Int(bar_w * target);
+    if (want_w < 8)
+    {
+        want_w = 8;
+    }
+    if (want_w != global.fill_w)
+    {
+        global.fill_w = want_w;
+        fill_sprite.SetImage(fill_src.Scale(want_w, bar_h));
+        fill_sprite.SetPosition(bar_x, bar_y, 11);
+    }
+    # The pulse dot sweeps from the left end to the right end of the bar.
+    sweep = global.frame / 90.0;
+    dot_sprite.SetX(Math.Int(bar_x + sweep * (bar_w - dot_w)));
+    dot_sprite.SetOpacity(0.35 + 0.65 * Math.Sin(sweep * 3.14159));
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun progress_callback (duration, progress)
+{
+    global.progress = progress;
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+# No text on the splash screen: messages are hidden.
+fun display_normal_callback ()
+{
+}
+
+fun display_password_callback (prompt, bullets)
+{
+}
+
+fun display_message_callback (text)
+{
+}
+
+fun hide_message_callback (text)
+{
+}
+
+fun quit_callback ()
+{
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);
+Plymouth.SetQuitFunction(quit_callback);

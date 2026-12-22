@@ -4,6 +4,9 @@
 # KDE Plasma desktop
 task-kde-desktop
 
+# Vanta boot splash (the theme itself is in the build files)
+plymouth
+
 # Graphical installer (tested in Phase 3)
 calamares
 calamares-settings-debian

@@ -1,0 +1,9 @@
+[SddmGreeterTheme]
+Name=Vanta
+Description=Vanta login screen: near-black background, Vanta logo, violet and cyan accents
+Author=Vanta Project
+Copyright=(c) Vanta Project
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/ardyntech91/vanta
