@@ -25,8 +25,29 @@ Rust is a good tool for what we build. It is not a compatibility layer.
 | 3 | **A Windows virtual machine** | Almost any Windows program, because real Windows runs inside a window on Vanta. | Needs a Windows licence (not free), a lot of RAM and disk, and is slow for games. Not part of the zero-budget default. |
 | 4 | **Blocked** | Valorant, Fortnite, and many other competitive online games with kernel-level anti-cheat. | Will not run. Do not try to bypass anti-cheat. |
 
-## What Vanta includes
+## What Vanta includes (Phase 2)
 
-The ISO installs `wine`, `wine64` and `winetricks` from Debian's official repositories. Flatpak is included so **Bottles** can be installed from Flathub, its official source. Steam (for Proton) also comes from Steam's official site.
+- **Wine** (64-bit) and **Winetricks** from Debian's official repositories. This is what runs a single Windows program directly.
+- **Bottles** (`com.usebottles.bottles`) from **Flathub**, its official source. A build hook installs it into the ISO. If the download fails during the build, the ISO still builds and the helper can install Bottles later.
+- **Flatpak** from Debian, so Bottles and other Flathub apps can be installed and updated.
+- **Vanta Windows Apps** helper: open the application menu and click **Vanta Windows Apps**. It can:
+  - open Bottles (and install it from Flathub first if it is missing),
+  - install Bottles from Flathub,
+  - open Wine Notepad as a quick test,
+  - set up Wine with sensible defaults: a 64-bit Wine prefix in `~/.wine`, Windows 10 mode, and no debug spam,
+  - explain what works and what does not.
 
-A "Windows Apps" helper (`vanta-windows-apps`) gives a first-run guide to install Bottles and start it.
+In a terminal:
+
+```sh
+vanta-windows-apps bottles
+vanta-windows-apps install
+vanta-windows-apps notepad
+vanta-windows-apps wine-setup
+```
+
+**Sensible Wine defaults:** `vanta-windows-apps` sets `WINEDEBUG=-all` (quiet) and runs `winetricks -q win10` once, so apps see Windows 10. Each Bottle from Bottles has its own prefix and settings.
+
+**Steam (Proton):** not included. Install Steam from Steam's official site if you want Proton. Same anti-cheat limits apply.
+
+**A real Windows virtual machine:** needs a Windows licence. Not included in the zero-budget default.
