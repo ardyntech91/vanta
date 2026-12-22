@@ -1,0 +1,18 @@
+#!/bin/sh
+# Points the Calamares installer at the Vanta branding (logo, welcome image, colours).
+set -e
+
+CONF=/etc/calamares/settings.conf
+
+if [ ! -f "$CONF" ]; then
+  echo "Vanta: Calamares settings not found, branding not changed."
+  exit 0
+fi
+
+if [ ! -d /etc/calamares/branding/vanta ]; then
+  echo "Vanta: Calamares Vanta branding folder not found."
+  exit 0
+fi
+
+sed -i 's/^branding: debian$/branding: vanta/' "$CONF"
+echo "Vanta: Calamares branding is now vanta."
