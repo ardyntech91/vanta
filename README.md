@@ -7,13 +7,19 @@ Vanta is Tarik's custom Linux operating system. It starts from Debian 13 (trixie
 | Part | State |
 |---|---|
 | ISO recipe | Works. GitHub Actions builds the ISO for free in the cloud. |
-| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test checks it on every build. |
+| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 29 of 29 checks (run 19). |
 | Vanta Look | Works in the live test: all four presets change colours and wallpaper, reset returns colours and wallpaper to Vanta Dark, and running the first-login script again does nothing. |
-| Windows apps | Tested in the live VM: Wine runs Notepad, Bottles is installed from Flathub, and 32-bit and 64-bit Windows support are both installed. |
+| Windows apps | Tested in the live VM: Wine setup creates the Wine prefix and sets Windows 10 mode, Wine Notepad opens on the Vanta desktop, Bottles is installed from Flathub, and 32-bit and 64-bit Windows support are both installed. |
 | Installer | Calamares loads the Vanta branding and the desktop shows an **Install Vanta** icon. A full install to a disk is not tested yet. |
 | Not tested yet | A full disk install, VirtualBox itself, real PC hardware, the look of the login screen and the boot splash. |
 
 Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots it in a virtual machine, runs the self-test inside the live system, and saves the report and screenshots. See [docs/SELF-TEST.md](docs/SELF-TEST.md).
+
+## Download the tested ISO
+
+- Tested build (run 19, 29 of 29 checks passed): https://github.com/ardyntech91/vanta/actions/runs/51072207120 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
+- Release page with steps and the ISO fingerprint: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test
+- ISO SHA-256: `862fb913f0c2c7264cbd6a63c5f515bd9d2608ca1942a7eb5474ef9aa88d909d`
 
 ## Start here
 
