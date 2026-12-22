@@ -13,11 +13,14 @@ setup_wine() {
   mkdir -p "$STATE"
   if [ ! -d "$WINEPREFIX/drive_c" ]; then
     echo "Setting up the Wine prefix. This takes about a minute..."
-    wineboot --init >/dev/null 2>&1 || true
+    # The empty overrides skip the Wine Mono and Gecko installer windows.
+    WINEDLLOVERRIDES="mscoree,mshtml=" wineboot --init >/dev/null 2>&1 || true
   fi
-  if [ ! -e "$STATE/wine-defaults-done" ] && command -v winetricks >/dev/null 2>&1; then
+  if [ ! -e "$STATE/wine-defaults-done" ] && command -v wine >/dev/null 2>&1; then
     echo "Setting Wine to Windows 10 mode..."
-    winetricks -q win10 >/dev/null 2>&1 || true
+    # This is the same registry value that "winetricks win10" writes.
+    # It needs no downloads and never opens a window.
+    WINEDLLOVERRIDES="mscoree,mshtml=" wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1 || true
     touch "$STATE/wine-defaults-done" 2>/dev/null || true
   fi
 }
