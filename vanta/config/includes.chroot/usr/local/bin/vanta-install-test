@@ -32,12 +32,19 @@ modprobe 9pnet_virtio 2>/dev/null || true
 MOUNTED=0
 i=0
 while [ "$i" -lt 30 ]; do
-  umount /mnt/vanta-host 2>/dev/null || true
   if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$TMPHOST" 2>/dev/null; then
     MOUNTED=1
     break
   fi
-  sleep 2
+  # Mount failed. Only take the share away from the self-test when the host
+  # asked for an install (install-mode exists). On a normal boot-test the
+  # self-test is using the share; never unmount it there.
+  if [ -e /mnt/vanta-host/install-mode ]; then
+    umount /mnt/vanta-host 2>/dev/null || true
+  else
+    sleep 2
+  fi
+  sleep 1
   i=$((i + 1))
 done
 if [ "$MOUNTED" = 1 ]; then
@@ -45,12 +52,12 @@ if [ "$MOUNTED" = 1 ]; then
 elif [ -e /mnt/vanta-host/install-mode ]; then
   HOST=/mnt/vanta-host
 else
-  serial "END|host share did not mount"
+  serial "END|no install request (normal boot)"
   exit 0
 fi
 REPORT=$HOST/install-report.txt
 if [ ! -e "$HOST/install-mode" ]; then
-  umount "$HOST" 2>/dev/null || true
+  [ "$HOST" = "$TMPHOST" ] && umount "$HOST" 2>/dev/null || true
   exit 0
 fi
 
