@@ -114,7 +114,7 @@ old_clock = """        Clock {
             Layout.alignment: Qt.AlignBaseline
         }
 """
-new_clock = """        // Vanta clock: Archivo Black time, Barlow Condensed date, violet-to-cyan line.
+new_clock = """        // Vanta clock: Archivo Black time, Barlow Condensed date, two-tone accent line.
         Item {
             id: clock
             visible: y > 0 && config.alwaysShowClock
@@ -143,15 +143,25 @@ new_clock = """        // Vanta clock: Archivo Black time, Barlow Condensed date
                     font.pixelSize: 24
                     font.letterSpacing: 1
                 }
-                Rectangle {
+                // Two-tone accent line: violet on the left, cyan on the right.
+                // (LockScreenUi.qml uses QtQuick 2.8, which has no horizontal Gradient.)
+                Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 84
                     height: 3
-                    radius: 1.5
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: "#8B5CF6" }
-                        GradientStop { position: 1.0; color: "#22D3EE" }
+
+                    Rectangle {
+                        width: 42
+                        height: 3
+                        radius: 1.5
+                        color: "#8B5CF6"
+                    }
+                    Rectangle {
+                        x: 42
+                        width: 42
+                        height: 3
+                        radius: 1.5
+                        color: "#22D3EE"
                     }
                 }
             }

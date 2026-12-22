@@ -1,5 +1,8 @@
-# Vanta: make the Vanta Dark global theme the default for every user.
-# org.vanta.dark.desktop brings the Vanta Dark colour scheme, wallpaper,
-# panel layout and the Vanta startup splash screen.
-[KDE]
-LookAndFeelPackage=org.vanta.dark.desktop
+# Vanta: system-wide KDE settings.
+# The Vanta Dark global theme package (org.vanta.dark.desktop) contains the
+# Vanta startup splash screen. KDE reads the splash theme name from here, so
+# every user sees the Vanta splash while the desktop loads.
+# (The desktop colours and wallpaper are set per user by vanta-first-run and
+# Vanta Look, so a user can change anything in System Settings and keep it.)
+[KSplash]
+Theme=org.vanta.dark.desktop
