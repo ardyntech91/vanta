@@ -1,0 +1,118 @@
+#!/bin/sh
+# Vanta Windows Apps - one place to set up Wine and install Bottles.
+# Bottles comes from Flathub, its official source. Wine comes from Debian.
+set -u
+
+export WINEPREFIX="$HOME/.wine"
+export WINEDEBUG="${WINEDEBUG:--all}"
+STATE="$HOME/.config/vanta"
+BOTTLES_ID="com.usebottles.bottles"
+FLATHUB_REPO="https://flathub.org/repo/flathub.flatpakrepo"
+
+setup_wine() {
+  mkdir -p "$STATE"
+  if [ ! -d "$WINEPREFIX/drive_c" ]; then
+    echo "Setting up the Wine prefix. This takes about a minute..."
+    wineboot --init >/dev/null 2>&1 || true
+  fi
+  if [ ! -e "$STATE/wine-defaults-done" ] && command -v winetricks >/dev/null 2>&1; then
+    echo "Setting Wine to Windows 10 mode..."
+    winetricks -q win10 >/dev/null 2>&1 || true
+    touch "$STATE/wine-defaults-done" 2>/dev/null || true
+  fi
+}
+
+bottles_installed() {
+  command -v flatpak >/dev/null 2>&1 || return 1
+  flatpak info --system "$BOTTLES_ID" >/dev/null 2>&1 && return 0
+  flatpak info --user "$BOTTLES_ID" >/dev/null 2>&1 && return 0
+  return 1
+}
+
+install_bottles() {
+  if ! command -v flatpak >/dev/null 2>&1; then
+    echo "Flatpak is not installed." >&2
+    return 1
+  fi
+  echo "Installing Bottles from Flathub. This needs internet and takes a few minutes..."
+  flatpak remote-add --user --if-not-exists flathub "$FLATHUB_REPO" || return 1
+  flatpak install --user --noninteractive -y flathub "$BOTTLES_ID"
+}
+
+open_bottles() {
+  if ! bottles_installed; then
+    install_bottles || return 1
+  fi
+  (flatpak run "$BOTTLES_ID" >/dev/null 2>&1 &)
+}
+
+open_notepad() {
+  setup_wine
+  (wine notepad >/dev/null 2>&1 &)
+}
+
+gui() {
+  if ! command -v kdialog >/dev/null 2>&1; then
+    echo "kdialog is not installed. Try: vanta-windows-apps bottles"
+    return 1
+  fi
+  choice="$(kdialog --title "Vanta Windows Apps" \
+    --menu "Run Windows programs on Vanta with Wine and Bottles." \
+    bottles "Open Bottles (manage Windows apps)" \
+    install "Install Bottles from Flathub" \
+    notepad "Open Wine Notepad (quick test)" \
+    setupwine "Set up Wine now (Windows 10 mode)" \
+    info "What works and what does not")" || return 0
+
+  case "$choice" in
+    bottles)
+      if ! bottles_installed; then
+        kdialog --title "Vanta Windows Apps" --yesno "Bottles is not installed yet. Install it now from Flathub?\nThis needs internet." 8 50 || return 0
+        if install_bottles; then
+          kdialog --title "Vanta Windows Apps" --passivepopup "Bottles installed." 4
+        else
+          kdialog --title "Vanta Windows Apps" --error "Bottles could not be installed. Check your internet."
+        fi
+      fi
+      (flatpak run "$BOTTLES_ID" >/dev/null 2>&1 &)
+      ;;
+    install)
+      if install_bottles; then
+        kdialog --title "Vanta Windows Apps" --passivepopup "Bottles installed." 4
+      else
+        kdialog --title "Vanta Windows Apps" --error "Bottles could not be installed. Check your internet."
+      fi
+      ;;
+    notepad)
+      open_notepad
+      ;;
+    setupwine)
+      (setup_wine; kdialog --title "Vanta Windows Apps" --passivepopup "Wine is ready." 4) &
+      ;;
+    info)
+      kdialog --title "Vanta Windows Apps" --msgbox "Wine and Bottles run many Windows apps and games.\n\nThey do not run everything. Games with kernel-level anti-cheat (for example Valorant and Fortnite) do not run, and must not be bypassed.\n\nSteam games can use Proton. A real Windows virtual machine needs a Windows licence." 14 60
+      ;;
+  esac
+}
+
+usage() {
+  cat <<'EOF'
+Vanta Windows Apps - Wine and Bottles helper.
+
+  vanta-windows-apps gui          Open the helper window
+  vanta-windows-apps bottles      Open Bottles (installs it from Flathub first)
+  vanta-windows-apps install      Install Bottles from Flathub
+  vanta-windows-apps notepad      Open Wine Notepad (quick test)
+  vanta-windows-apps wine-setup   Set up Wine with Windows 10 defaults
+EOF
+}
+
+case "${1:-gui}" in
+  gui) gui ;;
+  bottles) open_bottles ;;
+  install) install_bottles ;;
+  notepad) open_notepad ;;
+  wine-setup) setup_wine ;;
+  -h|--help|help) usage ;;
+  *) usage; exit 1 ;;
+esac
