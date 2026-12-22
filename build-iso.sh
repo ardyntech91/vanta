@@ -11,7 +11,7 @@ fi
 if ! command -v lb >/dev/null 2>&1; then
   echo "live-build is not installed. Run these two commands first:"
   echo "  sudo apt update"
-  echo "  sudo apt install -y live-build librsvg2-bin fonts-dejavu-core"
+  echo "  sudo apt install -y live-build librsvg2-bin fonts-dejavu-core python3"
   exit 1
 fi
 
@@ -21,6 +21,8 @@ if ! command -v debootstrap >/dev/null 2>&1; then
 fi
 
 cd "$(dirname "$0")"
+sh tools/fix-modes.sh
+python3 tools/make-presets.py
 sh tools/render-assets.sh
 
 cd vanta
