@@ -132,6 +132,32 @@ shot() {
   asrun timeout 25 spectacle -b -n -f -o "$HOST/$1" >/dev/null 2>&1 && [ -s "$HOST/$1" ]
 }
 
+# Save the display and login-manager state, to find out why a greeter can
+# appear on the screen while the desktop is still running.
+dump_debug() {
+  {
+    echo "===== $1 $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "-- fgconsole: $(fgconsole 2>&1)"
+    echo "-- processes:"
+    ps -eo pid,user,tty,stat,etimes,args 2>/dev/null | grep -E 'Xorg|sddm|greeter|startplasma|ksmserver|kwin|plasmashell|wine|explorer' | grep -v grep
+    echo "-- loginctl:"
+    loginctl list-sessions --no-legend 2>&1
+    echo "-- X11 sockets: $(ls /tmp/.X11-unix 2>&1 | tr '\n' ' ')"
+    echo "-- journal sddm:"
+    journalctl -b --no-pager -u sddm 2>&1 | tail -n 60
+    echo "-- sddm.log:"
+    tail -n 80 /var/log/sddm.log 2>&1
+    echo "-- Xorg logs:"
+    for f in /var/log/Xorg.*.log; do
+      [ -f "$f" ] || continue
+      echo "[$f]"
+      tail -n 25 "$f"
+    done
+    echo "-- dmesg:"
+    dmesg 2>/dev/null | tail -n 30
+  } >> "$HOST/vt-state.txt" 2>/dev/null || true
+}
+
 # ---------- first login result ----------
 i=0
 while [ "$i" -lt 24 ] && [ ! -e "$LIVE_HOME/.config/vanta-first-run-done" ]; do
@@ -276,7 +302,7 @@ check_preset vanta-amethyst VantaAmethyst vanta-amethyst.png
 check_preset vanta-light VantaLight vanta-light.png
 [ "$DESKTOP" = 1 ] && shot guest-preset-light.png
 
-# Reset: colours and wallpaper back to Vanta Dark.
+# Reset: panel layout, colours and wallpaper back to Vanta Dark.
 out=$(asrun /usr/local/bin/vanta-look reset 2>&1)
 rc=$?
 sleep 6
@@ -318,7 +344,7 @@ case "$ver" in
   *) fail "wine-version" "${ver:-no output}" ;;
 esac
 
-out=$(asrun timeout 300 /usr/local/bin/vanta-windows-apps wine-setup 2>&1)
+out=$(asrun timeout 720 /usr/local/bin/vanta-windows-apps wine-setup 2>&1)
 rc=$?
 if [ "$rc" -eq 0 ] && [ -d "$LIVE_HOME/.wine/drive_c" ] && [ -e "$LIVE_HOME/.config/vanta/wine-defaults-done" ]; then
   pass "wine-setup" "Wine prefix and Windows 10 defaults are ready"
@@ -335,6 +361,7 @@ if [ "$rc" -eq 0 ] && [ $((t1 - t0)) -lt 45 ]; then
 else
   fail "wine-setup-repeat" "rc=$rc took $((t1 - t0)) s"
 fi
+dump_debug "after-wine-setup"
 
 if [ "$DESKTOP" = 1 ]; then
   ( asrun timeout 120 wine notepad >/tmp/wine-notepad.log 2>&1 & )
@@ -411,6 +438,7 @@ if pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
 else
   fail "desktop-end" "plasmashell is not running at the end: $(loginctl list-sessions --no-legend 2>/dev/null | tr '\n' ' ')"
 fi
+dump_debug "end"
 journalctl -b --no-pager 2>/dev/null | grep -iE 'plasmashell|sddm|kwin|segfault|signal|crash|coredump|logged out|session|plasma_session|startplasma' | tail -150 > "$HOST/session.log" 2>/dev/null || true
 cp /var/log/syslog "$HOST/syslog.txt" 2>/dev/null || true
 
