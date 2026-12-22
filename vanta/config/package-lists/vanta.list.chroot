@@ -1,0 +1,21 @@
+# Programs installed in the Vanta live system. One package name per line.
+# All of these come from Debian's official repositories for Debian 13 (trixie).
+
+# KDE Plasma desktop
+task-kde-desktop
+
+# Graphical installer (tested in Phase 3, not Phase 1)
+calamares
+calamares-settings-debian
+
+# Browser
+firefox-esr
+
+# Windows app support
+wine
+wine64
+winetricks
+
+# Flatpak, used later for Bottles
+flatpak
+plasma-discover-backend-flatpak
