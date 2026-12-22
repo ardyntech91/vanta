@@ -11,10 +11,13 @@ plymouth
 calamares
 calamares-settings-debian
 
-# Boot loaders: installed here so Calamares can install GRUB to the disk
-# offline (the bootloader helper calls apt-get install grub-efi / grub-pc).
-grub-pc
-grub-efi
+# Boot loaders: the BIOS (i386-pc) and UEFI (x86_64-efi) GRUB modules are
+# installed here so Calamares can run grub-install to a disk offline.
+# grub-pc and grub-efi-amd64 conflict with each other, but the -bin packages
+# only carry the platform modules and can be installed together.
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
 
 # Browser
 firefox-esr
