@@ -1,0 +1,39 @@
+---
+componentName:   vanta
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 860px,600px
+windowPlacement: center
+
+strings:
+    productName:         Vanta Linux
+    shortProductName:    Vanta
+    version:             "1.0"
+    shortVersion:        "1.0"
+    versionedName:       Vanta 1.0
+    shortVersionedName:  Vanta 1.0
+    bootloaderEntryName: Vanta
+    productUrl:          https://github.com/ardyntech91/vanta
+    supportUrl:          https://github.com/ardyntech91/vanta/issues
+    knownIssuesUrl:      https://github.com/ardyntech91/vanta/issues
+    releaseNotesUrl:     https://github.com/ardyntech91/vanta
+    donateUrl:           https://github.com/ardyntech91/vanta
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "vanta-logo.png"
+    productIcon:         "vanta-logo.png"
+    productWelcome:      "vanta-welcome.png"
+
+slideshow:               "show.qml"
+
+style:
+   SidebarBackground:    "#12121B"
+   SidebarText:          "#E8E8F2"
+   SidebarTextCurrent:   "#FFFFFF"
+   SidebarBackgroundCurrent: "#7C3AED"
+
+slideshowAPI: 2
