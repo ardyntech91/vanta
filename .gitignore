@@ -1,0 +1,15 @@
+# live-build output and working folders (keep the recipe, not the build)
+vanta/binary*
+vanta/binary.log
+vanta/build.log
+vanta/chroot*
+vanta/.build/
+vanta/cache/
+vanta/live-image-*
+vanta/*.iso
+vanta/*.sha256
+
+# PNG artwork is rendered from the SVG sources by tools/render-assets.sh
+vanta/config/includes.chroot/usr/share/backgrounds/vanta/vanta-wallpaper.png
+vanta/config/includes.chroot/usr/share/pixmaps/vanta-logo.png
+__pycache__/
