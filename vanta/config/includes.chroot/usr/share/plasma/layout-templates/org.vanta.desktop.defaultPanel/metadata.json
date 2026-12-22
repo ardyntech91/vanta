@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/LayoutTemplate",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "ardyntech91@users.noreply.github.com",
+                "Name": "Vanta Project"
+            }
+        ],
+        "Description": "Vanta panel: bottom panel, start menu at the left, app icons, system tray and clock",
+        "Id": "org.vanta.desktop.defaultPanel",
+        "License": "GPL-2.0+",
+        "Name": "Vanta Panel",
+        "Version": "1.0"
+    }
+}
