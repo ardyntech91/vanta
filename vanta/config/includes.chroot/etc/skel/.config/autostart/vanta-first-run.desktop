@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta first login
+Comment=Apply Vanta default colours and wallpaper once
+Exec=/usr/local/bin/vanta-first-run
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=KDE;
