@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vanta — a dark violet-and-cyan Linux desktop</title>
+  <meta name="description" content="Vanta is a dark violet-and-cyan Linux desktop built on Debian 13 and KDE Plasma. Free, open source, no telemetry. Still in testing.">
+  <meta name="theme-color" content="#07070d">
+  <link rel="icon" type="image/svg+xml" href="assets/vanta-logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <noscript><style>.rv { opacity: 1 !important; transform: none !important; }</style></noscript>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-head">
+    <div class="wrap head-in">
+      <a class="brand" href="#top" aria-label="Vanta home">
+        <img src="assets/vanta-logo.svg" alt="" width="34" height="34">
+        <span>Vanta</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="#inside">Inside</a>
+        <a href="#windows">On Windows</a>
+        <a href="#download">Download</a>
+      </nav>
+      <a class="head-status" href="https://github.com/ardyntech91/vanta" target="_blank" rel="noopener">
+        <span class="pulse" aria-hidden="true"></span> In testing
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="kicker rv">Debian 13 <span>·</span> KDE Plasma <span>·</span> In testing</p>
+          <h1 class="hero-title rv"><span class="hv">V</span>ANTA</h1>
+          <p class="hero-line rv">A dark violet-and-cyan Linux desktop built on Debian 13 and KDE Plasma. <span class="hero-strong">Free, open source, no telemetry.</span></p>
+          <div class="hero-cta rv">
+            <a class="btn btn-primary" href="#windows">Try it on Windows <span class="btn-arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="#inside">See what's inside</a>
+          </div>
+          <p class="hero-note rv">A custom Linux desktop by Tarik. The current ISO is a test build and unsigned.</p>
+        </div>
+
+        <div class="hero-visual rv">
+          <div class="desktop-frame">
+            <div class="desktop">
+              <img src="assets/wallpapers/vanta-dark.svg" alt="Vanta Dark default wallpaper: a violet-to-cyan V mark and the word VANTA on a near-black background." width="1920" height="1080">
+              <div class="panel" aria-hidden="true">
+                <img class="panel-kick" src="assets/vanta-logo.svg" alt="">
+                <span class="panel-pager"><i></i><i></i></span>
+                <span class="panel-tasks"><i></i><i></i><i></i></span>
+                <span class="panel-fill"></span>
+                <span class="panel-tray"><i></i><i></i><i></i></span>
+                <span class="panel-clock">09:41</span>
+                <span class="panel-desktop"></span>
+              </div>
+            </div>
+            <span class="desk-tag">Default desktop <span>·</span> Vanta Dark</span>
+          </div>
+          <img class="hero-badge" src="assets/vanta-logo.svg" alt="" width="88" height="88">
+        </div>
+      </div>
+    </section>
+
+    <!-- Inside -->
+    <section class="section" id="inside">
+      <div class="wrap">
+        <header class="sec-head rv">
+          <p class="eyebrow"><span class="num">01</span> What is inside</p>
+          <h2>Dark by default.<br><em>Yours to change.</em></h2>
+          <p class="sec-lede">Vanta starts with Debian 13 and KDE Plasma, then adds its own wallpaper, presets, helper tools and installer look.</p>
+        </header>
+
+        <div class="bento">
+          <!-- Vanta Look + presets -->
+          <article class="card card-look rv">
+            <p class="card-kicker">Vanta Look</p>
+            <h3>Four presets. One switch.</h3>
+            <p>The Vanta Look picker changes the colour scheme and wallpaper together. Pick a preset, or reset the panel and colours back to Vanta Dark.</p>
+
+            <div class="look-preview" id="lookPreview" data-active="dark">
+              <div class="look-screen" id="lookScreen" role="img" aria-label="Vanta Dark preset preview">
+                <img class="is-on" data-preset="dark" src="assets/wallpapers/vanta-dark.svg" alt="" width="1920" height="1080" loading="lazy">
+                <img data-preset="cyber" src="assets/wallpapers/vanta-cyber.svg" alt="" width="1920" height="1080" loading="lazy">
+                <img data-preset="amethyst" src="assets/wallpapers/vanta-amethyst.svg" alt="" width="1920" height="1080" loading="lazy">
+                <img data-preset="light" src="assets/wallpapers/vanta-light.svg" alt="" width="1920" height="1080" loading="lazy">
+                <div class="panel" aria-hidden="true">
+                  <img class="panel-kick" src="assets/vanta-logo.svg" alt="">
+                  <span class="panel-pager"><i></i><i></i></span>
+                  <span class="panel-tasks"><i></i><i></i><i></i></span>
+                  <span class="panel-fill"></span>
+                  <span class="panel-tray"><i></i><i></i><i></i></span>
+                  <span class="panel-clock">09:41</span>
+                  <span class="panel-desktop"></span>
+                </div>
+              </div>
+
+              <div class="look-bar" role="group" aria-label="Choose a Vanta preset">
+                <button class="preset is-active" type="button" data-preset="dark" aria-pressed="true">
+                  <span class="preset-idx">01</span>
+                  <span class="preset-text"><strong>Vanta Dark</strong><small>Near-black · violet · cyan</small></span>
+                  <span class="swatch" aria-hidden="true"><i style="--c:#12121b"></i><i style="--c:#8b5cf6"></i><i style="--c:#22d3ee"></i></span>
+                </button>
+                <button class="preset" type="button" data-preset="cyber" aria-pressed="false">
+                  <span class="preset-idx">02</span>
+                  <span class="preset-text"><strong>Vanta Cyber</strong><small>Deep blue-black · cyan</small></span>
+                  <span class="swatch" aria-hidden="true"><i style="--c:#04101a"></i><i style="--c:#22d3ee"></i><i style="--c:#67e8f9"></i></span>
+                </button>
+                <button class="preset" type="button" data-preset="amethyst" aria-pressed="false">
+                  <span class="preset-idx">03</span>
+                  <span class="preset-text"><strong>Vanta Amethyst</strong><small>Deep purple · magenta</small></span>
+                  <span class="swatch" aria-hidden="true"><i style="--c:#1b0b2e"></i><i style="--c:#c084fc"></i><i style="--c:#f0abfc"></i></span>
+                </button>
+                <button class="preset" type="button" data-preset="light" aria-pressed="false">
+                  <span class="preset-idx">04</span>
+                  <span class="preset-text"><strong>Vanta Light</strong><small>White · lavender · violet</small></span>
+                  <span class="swatch" aria-hidden="true"><i style="--c:#eef0ff"></i><i style="--c:#7c3aed"></i><i style="--c:#06b6d4"></i></span>
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Default wallpaper + panel -->
+          <article class="card card-panel rv">
+            <p class="card-kicker card-kicker-cyan">Default wallpaper &amp; panel</p>
+            <h3>One bottom bar.<br>All in reach.</h3>
+            <p>Vanta Dark is the default look. It pairs the Vanta wallpaper with its own bottom panel layout.</p>
+
+            <div class="pd-diagram" aria-hidden="true">
+              <div class="pd-bar">
+                <img class="panel-kick" src="assets/vanta-logo.svg" alt="">
+                <span class="panel-pager"><i></i><i></i></span>
+                <span class="panel-tasks"><i></i><i></i><i></i></span>
+                <span class="panel-fill"></span>
+                <span class="panel-tray"><i></i><i></i><i></i></span>
+                <span class="panel-clock">09:41</span>
+                <span class="panel-desktop"></span>
+              </div>
+              <ol class="pd-list">
+                <li>Kickoff menu</li>
+                <li>Desktop pager</li>
+                <li>Icon task bar</li>
+                <li>System tray</li>
+                <li>Digital clock</li>
+                <li>Show desktop</li>
+              </ol>
+            </div>
+
+            <p class="fine">Also shipped as the Vanta Dark global theme. Move, resize or edit the panel any time in Edit Mode.</p>
+          </article>
+
+          <!-- Vanta Windows Apps -->
+          <article class="card card-win rv">
+            <p class="card-kicker">Vanta Windows Apps</p>
+            <h3>Windows programs, a little closer.</h3>
+            <p>A helper that sets up Wine in Windows 10 mode, opens Wine Notepad for a quick test, and installs Bottles from Flathub to manage Windows apps.</p>
+
+            <div class="kdialog" aria-hidden="true">
+              <div class="kd-head">
+                <img src="assets/vanta-logo.svg" alt="" width="16" height="16">
+                <span>Vanta Windows Apps</span>
+                <i class="kd-dot"></i><i class="kd-dot"></i>
+              </div>
+              <div class="kd-body">
+                <div class="kd-row sel">Open Bottles (manage Windows apps)</div>
+                <div class="kd-row">Install Bottles from Flathub</div>
+                <div class="kd-row">Open Wine Notepad (quick test)</div>
+                <div class="kd-row">Set up Wine now (Windows 10 mode)</div>
+                <div class="kd-row">What works and what does not</div>
+              </div>
+              <div class="kd-foot"><span class="kd-btn primary">OK</span><span class="kd-btn">Cancel</span></div>
+            </div>
+
+            <p class="fine">It does not run every Windows app. Games with kernel-level anti-cheat do not run.</p>
+          </article>
+
+          <!-- Calamares installer -->
+          <article class="card card-install rv">
+            <p class="card-kicker card-kicker-cyan">Calamares installer</p>
+            <h3>A Vanta welcome, from the first click.</h3>
+            <p>The Calamares installer carries Vanta branding: its own logo, welcome image, slideshow and a dark violet sidebar.</p>
+
+            <div class="installer" aria-hidden="true">
+              <div class="inst-side">
+                <img src="assets/vanta-logo.svg" alt="" width="56" height="56">
+                <span class="inst-step">Welcome</span>
+                <span class="inst-line"></span>
+                <span class="inst-line short"></span>
+              </div>
+              <div class="inst-main">
+                <img src="assets/vanta-welcome.svg" alt="" width="800" height="450">
+                <p>Welcome to Vanta. Installation usually takes 5 to 15 minutes.</p>
+              </div>
+            </div>
+
+            <p class="fine">Installing to a real disk is still being tested.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Try it on Windows -->
+    <section class="section section-windows" id="windows">
+      <div class="wrap">
+        <header class="sec-head rv">
+          <p class="eyebrow"><span class="num">02</span> Try it on Windows</p>
+          <h2>Boot Vanta in a window.<br><em>Leave your PC untouched.</em></h2>
+          <p class="sec-lede">A virtual machine is a fake computer that runs in a window on your PC. Vanta runs inside it, so your real files stay safe.</p>
+        </header>
+
+        <ol class="steps">
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">01</span>
+            <h3>Download the build</h3>
+            <p>Open the GitHub Actions page and pick the latest green <strong>Build Vanta live ISO</strong> run. Download the <strong>vanta-live-iso</strong> ZIP and unzip it.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">02</span>
+            <h3>Install VirtualBox</h3>
+            <p>Get VirtualBox free from <a href="https://www.virtualbox.org/" target="_blank" rel="noopener">virtualbox.org</a> and run the installer.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">03</span>
+            <h3>Make a virtual machine</h3>
+            <p>Click <strong>New</strong> in VirtualBox. Give it about <strong>4 GB of RAM</strong> and <strong>20 GB</strong> of disk.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">04</span>
+            <h3>Attach the ISO</h3>
+            <p>In the machine settings, open <strong>Storage</strong> and choose the <code>.iso</code> file you unzipped from the build.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">05</span>
+            <h3>Start it</h3>
+            <p>Click <strong>Start</strong> and wait. The first boot can take a few minutes.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">06</span>
+            <h3>Choose Live</h3>
+            <p>Pick the <strong>Live</strong> entry at the boot menu. Vanta runs inside VirtualBox only. Nothing is installed on your real computer.</p>
+          </li>
+        </ol>
+
+        <div class="vm-strip rv">
+          <div class="vm-strip-item"><span class="vm-k">Virtual machine</span><span class="vm-v">~4 GB RAM · 20 GB disk</span></div>
+          <div class="vm-strip-item"><span class="vm-k">Runs in</span><span class="vm-v">VirtualBox, free</span></div>
+          <div class="vm-strip-item"><span class="vm-k">Changes to your PC</span><span class="vm-v vm-no">Nothing</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download -->
+    <section class="section section-download" id="download">
+      <div class="wrap">
+        <div class="download-card rv">
+          <div class="download-copy">
+            <p class="eyebrow"><span class="num">03</span> Download</p>
+            <h2>Built in the open.<br><em>Still in testing.</em></h2>
+            <p class="dl-lede">GitHub Actions builds the Vanta ISO for free in the cloud. Every run is public. The project is still in testing, and the ISO is unsigned.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/ardyntech91/vanta/actions" target="_blank" rel="noopener">Open GitHub Actions <span class="btn-arrow" aria-hidden="true">↗</span></a>
+              <a class="btn btn-ghost" href="https://github.com/ardyntech91/vanta/issues" target="_blank" rel="noopener">Report a problem</a>
+            </div>
+            <dl class="spec">
+              <div><dt>Status</dt><dd><span class="status-dot" aria-hidden="true"></span>In testing</dd></div>
+              <div><dt>Signature</dt><dd>Unsigned</dd></div>
+              <div><dt>Build</dt><dd>GitHub Actions · free</dd></div>
+              <div><dt>Base</dt><dd>Debian 13 · KDE Plasma</dd></div>
+              <div><dt>Cost</dt><dd>Free and open source</dd></div>
+              <div><dt>Build files</dt><dd>Kept for 14 days</dd></div>
+            </dl>
+          </div>
+
+          <div class="artifact" aria-hidden="true">
+            <div class="artifact-head"><span class="pulse"></span> Build output</div>
+            <span class="stamp">Unsigned<br>test build</span>
+            <div class="artifact-zip">
+              <span class="zip-ico">ZIP</span>
+              <div><strong>vanta-live-iso</strong><small>GitHub Actions artifact</small></div>
+            </div>
+            <div class="artifact-files">
+              <div class="afile"><span class="ext iso">ISO</span><span>live-image-amd64.hybrid.iso</span></div>
+              <div class="afile"><span class="ext sum">SHA</span><span>live-image-amd64.hybrid.iso.sha256</span></div>
+            </div>
+            <p class="artifact-note">Open the newest green run on the Actions page. The download is under Artifacts at the bottom.</p>
+          </div>
+        </div>
+
+        <p class="dl-warning rv"><strong>Test software.</strong> Vanta is still in testing, and the ISO is unsigned. Use a build you trust, and try it in a virtual machine first.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap foot-in">
+      <a class="brand brand-foot" href="#top" aria-label="Vanta home">
+        <img src="assets/vanta-logo.svg" alt="" width="28" height="28">
+        <span>Vanta</span>
+      </a>
+      <p>Vanta is Tarik's custom Linux desktop, built on Debian 13 and KDE Plasma.</p>
+      <div class="foot-links">
+        <a href="https://github.com/ardyntech91/vanta" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ardyntech91/vanta/actions" target="_blank" rel="noopener">Actions</a>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var preview = document.getElementById('lookPreview');
+      if (preview) {
+        var buttons = Array.prototype.slice.call(preview.querySelectorAll('.preset'));
+        var images = Array.prototype.slice.call(preview.querySelectorAll('.look-screen > img[data-preset]'));
+        var screen = preview.querySelector('.look-screen');
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var preset = btn.getAttribute('data-preset');
+            preview.setAttribute('data-active', preset);
+            buttons.forEach(function (b) {
+              var on = b === btn;
+              b.classList.toggle('is-active', on);
+              b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            images.forEach(function (img) {
+              img.classList.toggle('is-on', img.getAttribute('data-preset') === preset);
+            });
+            var name = btn.querySelector('strong');
+            if (screen && name) screen.setAttribute('aria-label', name.textContent + ' preset preview');
+          });
+        });
+      }
+
+      var items = Array.prototype.slice.call(document.querySelectorAll('.rv'));
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if ('IntersectionObserver' in window && !reduce) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('in');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { rootMargin: '0px 0px -7% 0px', threshold: 0.06 });
+        items.forEach(function (el) { io.observe(el); });
+      } else {
+        items.forEach(function (el) { el.classList.add('in'); });
+      }
+    })();
+  </script>
+</body>
+</html>
