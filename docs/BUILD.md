@@ -1,19 +1,8 @@
 # How to build the Vanta ISO
 
-## Can it be built in this cloud workspace?
+## How the ISO gets built
 
-**No.** I checked this workspace:
-
-| Check | Result here | What a build needs |
-|---|---|---|
-| Admin rights (root) | No. `sudo` is blocked. | Root, because live-build creates a Debian system and runs commands inside it |
-| `live-build`, `debootstrap` | Not installed, and I cannot install them without root | Installed |
-| Free disk | 7.8 GB | About 12 GB or more |
-| RAM | 3.8 GB | Several GB |
-| CPU | 2 cores | 2 or more (slow is fine) |
-| Command time limit | 5 minutes per command | 20–60 minutes |
-
-So the ISO cannot finish here. The recipe is complete. The smallest working path is **Route A**: GitHub builds it for free in the cloud, and you download the ISO. You still need a real computer to test it in a virtual machine. See [TEST-PLAN.md](TEST-PLAN.md).
+The ISO cannot be built in my cloud workspace (no root, not enough disk, and a 5-minute command limit). So the build runs free on GitHub Actions in an official Debian 13 container, and the same workflow boots the ISO in QEMU and runs the self-test inside it. That is **Route A** below. Route B is for a Linux computer of your own.
 
 ---
 
@@ -66,20 +55,32 @@ Send a helper this folder and this file. If they have a Linux computer, Route B 
 - **Desktop:** KDE Plasma, through Debian's `task-kde-desktop`.
 - **Firmware:** includes Debian's `non-free-firmware` section, which many Wi-Fi cards and graphics cards need.
 - **Programs:** Calamares installer, Firefox ESR, Wine, Winetricks, Flatpak, `kdialog`.
-- **Vanta look:** Vanta wallpapers, logo, four colour schemes, the Vanta Dark global theme, the Vanta panel layout, and Vanta Look / Vanta Windows Apps helpers. The first-login script applies Vanta Dark once.
+- **Vanta look:** Vanta wallpapers, logo, four colour schemes, the Vanta Dark global theme, the Vanta panel layout template, and Vanta Look / Vanta Windows Apps helpers. The first-login script applies the Vanta Dark colour scheme and wallpaper once, after the desktop is ready. KDE's crash-report window (DrKonqi) is switched off for the live system.
 - **Bottles:** a normal-stage chroot hook installs Bottles from Flathub. If that fails, the build still succeeds and the helper can install it later.
 - **Installer:** Calamares packages with Vanta branding (logo, welcome image, slideshow, colours). A hook switches `branding:` to `vanta`.
-- **Boot:** live user `vanta`, hostname `vanta`, quiet splash. live-build puts no Debian installer on the image itself; Calamares is included for Phase 3.
+- **Boot:** live user `vanta`, hostname `vanta`, quiet splash. The boot menu (ISOLINUX for BIOS, GRUB for UEFI) starts the first entry after 5 seconds. live-build puts no Debian installer on the image itself; Calamares is included for Phase 3.
 
 ## The build workflow
 
-`.github/workflows/build-iso.yml` runs on `ubuntu-24.04`. It:
+`.github/workflows/build-iso.yml` runs on `ubuntu-24.04` in two jobs.
+
+**Job `build`:**
 
 1. frees disk space on the runner,
 2. runs `tools/fix-modes.sh` and `tools/make-presets.py`,
-3. runs the official `debian:trixie` container with `live-build`, `librsvg2-bin` and `fonts-dejavu-core`: renders the artwork, runs `lb build`, and prints the last 120 log lines if it fails,
-4. makes a SHA-256 checksum,
-5. uploads the ISO and checksum as the artifact `vanta-live-iso`.
+3. checks that every shell script parses (`sh -n`),
+4. runs the official `debian:trixie` container with `live-build`, `librsvg2-bin` and `fonts-dejavu-core`: renders the artwork, runs `lb build`, and prints the last 120 log lines if it fails,
+5. prints the `Vanta:` notes from the build log (for example whether Bottles and 32-bit Wine were installed),
+6. makes a SHA-256 checksum,
+7. cuts the ISO into three parts and uploads the artifacts `vanta-live-iso`, `vanta-iso-part1`, `part2`, `part3` and `vanta-iso-parts-sha256`.
+
+**Job `boot-test`:**
+
+1. downloads the ISO,
+2. installs QEMU and screen tools,
+3. runs `tools/boot-test.sh`: boots the ISO with KVM and 4 GB RAM, waits for the self-test report (about 10 minutes), takes a screenshot every 15 seconds,
+4. uploads `vanta-boot-test` with `report.txt`, the self-test log, Calamares' log and the screenshots,
+5. fails the job if the report is missing or has a `FAIL` line.
 
 ## Why the artwork is not stored as PNG
 
@@ -97,12 +98,15 @@ The SVG files are the editable sources. The PNG files are build output, so the r
 - Calamares: `https://calamares.io/`
 - VirtualBox: `https://www.virtualbox.org/`
 
-## Not checked yet
+## What the automatic test covers
 
-- The ISO has not finished a build yet, and no one has booted it. The recipe may still need small fixes.
-- The first-login look has not been seen. KDE may apply the global theme only after the next login, or need a small change.
-- Bottles may not install inside the build container (no running system bus). The build logs say so, and the helper can install Bottles later.
-- The Calamares installer is included and branded, but installing to a disk is a Phase 3 VM test.
+The boot job checks the live system from the inside on every build: desktop, Vanta Dark first-login result, panel applets, all four Vanta Look presets, the Vanta Look and Vanta Windows Apps windows, Wine with Notepad, Bottles, and that Calamares loads the Vanta branding. See [SELF-TEST.md](SELF-TEST.md).
+
+## Still not checked
+
+- A full install to a disk (Phase 3, [INSTALLER-TEST-PLAN.md](INSTALLER-TEST-PLAN.md)).
+- VirtualBox itself, real PC hardware, Wi-Fi, sound and suspend (Phase 4, [ROADMAP.md](ROADMAP.md)).
+- The look of the login screen and the boot splash; they are still standard KDE for now.
 
 ## Risk and safety
 

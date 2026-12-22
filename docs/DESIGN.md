@@ -29,7 +29,7 @@ Four presets ship in the ISO. Each one is a KDE colour scheme plus a Vanta wallp
 
 ### How to switch a preset
 
-Open the application menu and click **Vanta Look**. Pick a preset. The colour scheme and wallpaper change at once. **Reset panel and colours to the Vanta layout** puts the panel, colour scheme and wallpaper back to the Vanta Dark default.
+Open the application menu and click **Vanta Look**. Pick a preset. The colour scheme and wallpaper change at once. **Reset colours and wallpaper to Vanta Dark** puts the default look back.
 
 In a terminal you can also run:
 
@@ -45,10 +45,11 @@ Everything else in KDE stays as the user set it. After a preset is applied, the 
 
 - **Colour schemes:** `VantaDark`, `VantaCyber`, `VantaAmethyst`, `VantaLight` in `/usr/share/color-schemes/`. They appear in System Settings → Colors & Themes → Colors, where the colour editor can change every single colour.
 - **Wallpapers:** one per preset in `/usr/share/backgrounds/vanta/`. The SVG files are the editable sources. `tools/make-presets.py` makes the Cyber, Amethyst and Light SVGs from the default design.
-- **Global theme:** `Vanta Dark` (`org.vanta.dark.desktop`) in System Settings → Colors & Themes → Global Theme. It sets Vanta Dark colours, Breeze widget style, Breeze Dark icons, Breeze cursors, Breeze window borders, and the Vanta panel layout. It copies the format of KDE's own Breeze Dark theme.
-- **Panel and menu layout:** `Vanta Panel` (`org.vanta.desktop.defaultPanel`) gives a bottom panel with the Kickoff start menu on the left, desktop pager, icon-only task bar, system tray, digital clock and "show desktop". The user can move, resize and edit it in Edit Mode.
-- **First login:** `vanta-first-run` applies the Vanta layout, colours and wallpaper once. A marker file stops it from running again.
-- **Vanta Look:** preset picker described above.
+- **Global theme:** `Vanta Dark` (`org.vanta.dark.desktop`) is installed, so you can pick it in System Settings → Colors & Themes → Global Theme. It sets Vanta Dark colours, Breeze widget style, Breeze Dark icons, Breeze cursors, Breeze window borders and the Vanta panel layout. Vanta does not apply it by itself at login, because changing the running panel layout during login can crash the Plasma desktop. Use it when you want the Vanta panel template, or edit the panel directly in Edit Mode.
+- **Panel and menu layout:** the desktop starts with KDE's standard panel layout, which matches the Vanta design: bottom panel, Kickoff start menu on the left, desktop pager, icon-only task bar, system tray, digital clock and "show desktop". The user can move, resize and edit it in Edit Mode. The `Vanta Panel` template (`org.vanta.desktop.defaultPanel`) is there for the Global Theme and for the layout reset.
+- **First login:** `vanta-first-run` waits for the Plasma desktop, lets it settle for about 20 seconds, then applies the Vanta Dark colour scheme and Vanta wallpaper once, with retries. A marker file stops it from running again. It never restarts the desktop.
+- **No crash-report windows:** Vanta switches off KDE's crash handler window (DrKonqi). A crash still goes to the system journal (`coredumpctl`), and a crashed desktop still restarts by itself. Vanta has no internet bug-report form.
+- **Vanta Look:** preset picker described above. It changes the colour scheme and wallpaper only, so the desktop stays up while it works.
 
 ## What KDE Plasma already lets the user change
 
