@@ -89,7 +89,6 @@ if pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
 else
   fail "desktop" "plasmashell did not start within 360 s"
 fi
-info "plasmashell" "$(timeout 10 plasmashell --version 2>&1 | head -n 1)"
 
 # Copy the session environment (display, dbus, runtime folder) from plasmashell.
 PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
@@ -117,6 +116,9 @@ asrun() {
 }
 
 APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+if [ "$DESKTOP" = 1 ]; then
+  info "plasmashell" "$(asrun timeout 10 plasmashell --version 2>&1 | head -n 1)"
+fi
 scheme_now() {
   s=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
   [ -n "$s" ] || s=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE ColorScheme)
@@ -145,7 +147,14 @@ fi
 pre=$(cat "$LIVE_HOME/.config/vanta-preset" 2>/dev/null)
 [ "$pre" = "vanta-dark" ] && pass "first-run-preset" "preset marker = vanta-dark" || fail "first-run-preset" "preset marker = '${pre:-missing}'"
 
-sc=$(scheme_now)
+sc=""
+i=0
+while [ "$i" -lt 20 ]; do
+  sc=$(scheme_now)
+  [ "$sc" = "VantaDark" ] && break
+  sleep 1
+  i=$((i + 1))
+done
 [ "$sc" = "VantaDark" ] && pass "first-run-colours" "kdeglobals ColorScheme = VantaDark" || fail "first-run-colours" "kdeglobals ColorScheme = '${sc:-missing}'"
 
 wp=$(wallpaper_now)
@@ -162,6 +171,26 @@ if [ -z "$missing" ]; then
   pass "first-run-panel" "panel has kickoff, pager, icontasks, systemtray, clock, show desktop"
 else
   fail "first-run-panel" "missing applets:$missing"
+fi
+
+# The KDE Welcome Center must not open by itself in Vanta.
+sleep 3
+if pgrep -u "$LIVE_UID" -f plasma-welcome >/dev/null 2>&1; then
+  fail "welcome-center" "KDE Welcome Center opened by itself"
+else
+  pass "welcome-center" "KDE Welcome Center did not open"
+fi
+
+# The installer icon on the desktop must say Vanta.
+i=0
+while [ "$i" -lt 15 ] && [ ! -f "$LIVE_HOME/Desktop/calamares-install-debian.desktop" ]; do
+  sleep 1
+  i=$((i + 1))
+done
+if grep -q '^Name=Install Vanta$' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null; then
+  pass "desktop-icon" "desktop shows the Install Vanta icon"
+else
+  fail "desktop-icon" "files=$(ls "$LIVE_HOME/Desktop" 2>/dev/null | tr '\n' ' ') name=$(grep -m1 '^Name=' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null)"
 fi
 
 # ---------- screenshots and Vanta Look window ----------
@@ -283,7 +312,7 @@ case "$list" in
 esac
 
 # ---------- Wine ----------
-ver=$(asrun sh -c 'wine --version 2>&1' 2>&1 | head -n 1)
+ver=$(asrun sh -c 'wine --version 2>/dev/null' 2>/dev/null | head -n 1)
 case "$ver" in
   wine-*) pass "wine-version" "$ver" ;;
   *) fail "wine-version" "${ver:-no output}" ;;
@@ -358,7 +387,7 @@ if grep -q 'componentName:[[:space:]]*vanta' /etc/calamares/branding/vanta/brand
 else
   fail "calamares-name" "componentName not found in branding.desc"
 fi
-calv=$(timeout 15 calamares --version 2>&1 | head -n 1)
+calv=$(QT_QPA_PLATFORM=offscreen timeout 15 calamares --version 2>/dev/null | head -n 1)
 info "calamares-version" "${calv:-missing}"
 
 # Try to start Calamares without a screen. If the branding files are wrong,
