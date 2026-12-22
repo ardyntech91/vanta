@@ -55,8 +55,7 @@ fi
 
 # Vanta lock screen: logo shown above the clock.
 lock="$chroot/usr/share/vanta/lockscreen"
-if [ -d "$lock" ]; then
-  rsvg-convert -w 128 -h 128 "$pix/vanta-logo.svg" -o "$lock/vanta-logo.png"
-fi
+mkdir -p "$lock"
+rsvg-convert -w 128 -h 128 "$pix/vanta-logo.svg" -o "$lock/vanta-logo.png"
 
 echo "Rendered Vanta wallpaper, logo, login, boot splash and installer PNG files."
