@@ -1,12 +1,14 @@
 # Vanta test plan (virtual machine)
 
+Vanta already tests itself on every build: GitHub boots the ISO in QEMU and runs the self-test inside the live system. See [SELF-TEST.md](SELF-TEST.md). This plan is for the final check with your own eyes in VirtualBox, on your own Windows PC.
+
 This test is safe. A virtual machine (VM) is a fake computer running in a window on your real computer. Vanta runs inside the window, so it cannot touch your real files or your real Windows install.
 
 ## What you need
 
 - A computer (Windows, macOS or Linux) with **8 GB RAM** and **30 GB free disk**.
 - **VirtualBox**, free from `virtualbox.org`. Install it with the normal installer.
-- The Vanta ISO from [BUILD.md](BUILD.md). The file name ends in `.iso` and is about 3.5–4.5 GB.
+- The Vanta ISO from [BUILD.md](BUILD.md). The file name ends in `.iso` and is about 4.5 GB.
 - About 30 minutes.
 
 If your computer has less than 8 GB RAM, stop and tell me. We will find another way.
@@ -26,26 +28,25 @@ If your computer has less than 8 GB RAM, stop and tell me. We will find another 
 ## Part 2: Start it
 
 1. Click the VM and click **Start** (green arrow).
-2. A black window opens. The first boot can take 1–3 minutes. A black screen for a while is normal.
-3. If a boot menu appears, press Enter on the first entry.
-4. KDE should start and log in as user `vanta` by itself. If it asks for a password, try leaving it empty.
+2. A black window opens. The boot menu appears for 5 seconds and then starts the first entry by itself. The first boot can take 1–3 minutes. A black screen for a while is normal.
+3. KDE should start and log in as user `vanta` by itself. If it asks for a password, try leaving it empty.
 
 ## Part 3: Check these (Phase 1 and 2)
 
 | # | Check | How | Pass / Fail / Notes |
 |---|---|---|---|
-| 1 | Desktop appears | You see a dark desktop with the Vanta wallpaper (big V and "VANTA") and a bottom panel with the start menu at the bottom left | |
-| 2 | Colours are Vanta Dark | Open the application menu → **System Settings** → **Colors & Themes** → **Colors**. `Vanta Dark` should be selected | |
-| 3 | First-run file | Open **Konsole** (terminal) from the menu and type `ls ~/.config/vanta-first-run-done`. It should print the file name | |
-| 4 | Version info | In Konsole type `cat /etc/os-release` and `plasmashell --version`. Send me the first two lines of each | |
-| 5 | Vanta Look works | Application menu → **Vanta Look** → pick **Vanta Cyber**. Colours and wallpaper should change to cyan and black. Then pick **Vanta Amethyst** and **Vanta Light**. Then pick **Reset panel and colours to the Vanta layout** | |
-| 6 | Change anything | Right-click desktop → **Configure Desktop and Wallpaper**. Pick a different wallpaper. Then System Settings → **Colors & Themes** → **Colors** → pick another scheme. Both should change | |
-| 7 | Wine is present | In Konsole type `wine --version`. It should print a version like `wine-10.x` | |
-| 8 | Windows app test | In Konsole type `wine notepad`. A small Windows Notepad window should open. Close it. If it fails, write the error | |
-| 9 | Bottles is present | In Konsole type `flatpak list --app` and look for `Bottles`. Then Application menu → **Vanta Windows Apps** → **Open Bottles** | |
-| 10 | Browser works | Open **Firefox** from the menu. A browser window should open | |
-| 11 | Login screen | Application menu → **Log Out**. Look at the login screen. It will look like standard KDE for now, not Vanta yet. Log back in with user `vanta` | |
-| 12 | Shut down | Application menu → **Shut Down** (or Power / Leave → Shut Down). The VM window should close | |
+| 1 | Desktop appears | You see a dark desktop with the Vanta wallpaper (big V and "VANTA") and a bottom panel with the start menu at the bottom left. An **Install Vanta** icon sits at the top left | | |
+| 2 | Colours are Vanta Dark | Open the application menu → **System Settings** → **Colors & Themes** → **Colors**. `Vanta Dark` should be selected | | |
+| 3 | First-run file | Open **Konsole** (terminal) from the menu and type `ls ~/.config/vanta-first-run-done`. It should print the file name | | |
+| 4 | Version info | In Konsole type `cat /etc/os-release` and `plasmashell --version`. Send me the first two lines of each | | |
+| 5 | Vanta Look works | Application menu → **Vanta Look** → pick **Vanta Cyber**. Colours and wallpaper should change to cyan and black. Then pick **Vanta Amethyst** and **Vanta Light**. Then pick **Reset colours and wallpaper to Vanta Dark** | | |
+| 6 | Change anything | Right-click desktop → **Configure Desktop and Wallpaper**. Pick a different wallpaper. Then System Settings → **Colors & Themes** → **Colors** → pick another scheme. Both should change | | |
+| 7 | Wine is present | In Konsole type `wine --version`. It should print a version like `wine-10.x` | | |
+| 8 | Windows app test | Application menu → **Vanta Windows Apps** → **Open Wine Notepad (quick test)**. The first run sets up Wine, so wait a minute or two. A small Windows Notepad window should open. If it fails, write the error | | |
+| 9 | Bottles is present | In Konsole type `flatpak list --app` and look for `Bottles`. Then Application menu → **Vanta Windows Apps** → **Open Bottles** | | |
+| 10 | Browser works | Open **Firefox** from the menu. A browser window should open | | |
+| 11 | Login screen | Application menu → **Log Out**. Look at the login screen. It will look like standard KDE for now, not Vanta yet. Log back in with user `vanta` | | |
+| 12 | Shut down | Application menu → **Shut Down** (or Power / Leave → Shut Down). The VM window should close | | |
 
 ## Part 4: Send me the results
 
@@ -59,7 +60,7 @@ Copy this list into our chat and fill it in, or send photos of the screen. One l
 5. Vanta Look presets: pass / fail / notes:
 6. Changing look in settings: pass / fail
 7. wine version:
-8. wine notepad: pass / fail / error:
+8. Wine Notepad: pass / fail / error:
 9. Bottles: pass / fail / not installed
 10. Firefox: pass / fail
 11. Logout screen: pass / fail / looks like:
@@ -69,7 +70,7 @@ Any other problems:
 
 ## If something goes wrong
 
-- **Black screen for more than 4 minutes:** click **Machine** → **Reset** (or close the window and choose **Power off**). Start again and pick **Failsafe** in the boot menu if it appears.
+- **Black screen for more than 4 minutes:** click **Machine** → **Reset** (or close the window and choose **Power off**). Start again and pick **Live system (amd64 fail-safe mode)** in the boot menu.
 - **Black screen again:** open **Settings** → **Display**, turn on **Enable 3D Acceleration**, and change Graphics Controller to **VBoxSVGA**. Start again.
 - **"No bootable medium found":** the ISO is not attached or not first in the boot order. Check **Settings** → **Storage** and **Settings** → **System** → **Boot Order** (Optical first).
 - **Window is too small:** click **View** → **Full-screen Mode**, or **View** → **Virtual Screen 1** → **Scale to 200%**.
@@ -78,6 +79,5 @@ Any other problems:
 
 ## Safety notes
 
-- Only use an ISO you built yourself or downloaded from your own build.
-- Keep the virtual machine's network on the default **NAT**. Do not use "Bridged" for now.
-- VirtualBox is free for personal use. No paid services are needed.
+- Only use an ISO that came from this repository (Actions artifact or Release).
+- Keep the VM window as it is. Do not share your real folders with the VM during this test.

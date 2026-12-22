@@ -1,16 +1,21 @@
 # Vanta roadmap
 
-This file records the phases that need real hardware, a real test, or work that cannot finish in the cloud workspace.
+This file records what has been tested, and the work that needs real hardware or a real disk install.
 
-## Done in this repository (written, not yet seen on screen)
+## Done and tested in the live virtual machine (QEMU, KVM)
 
-| Phase | What | Where |
-|---|---|---|
-| 1 | Debian 13 + KDE Plasma live ISO recipe, Vanta wallpaper and logo, Vanta Dark colour scheme, first-login script | `vanta/`, `tools/` |
-| 2 | Four presets, Vanta Dark global theme, Vanta panel layout, Vanta Look helper, Vanta Windows Apps helper, Wine + Bottles | `vanta/config/includes.chroot/`, `vanta/config/hooks/` |
-| 3 | Calamares installer branding and installer test plan | `etc/calamares/branding/vanta/`, `docs/INSTALLER-TEST-PLAN.md` |
+Every push builds the ISO on GitHub Actions and then boots it in a virtual machine that runs the self-test inside the live system. See [SELF-TEST.md](SELF-TEST.md).
 
-The ISO builds for free on GitHub Actions. Nothing has been booted yet; the virtual machine tests are the next check.
+| Phase | What | Where | Tested by the self-test |
+|---|---|---|---|
+| 1 | Debian 13 + KDE Plasma live ISO, Vanta wallpaper and logo, boot menu that starts after 5 seconds, first-login script | `vanta/`, `tools/` | live desktop starts as `vanta`; Vanta Dark colours and wallpaper; bottom panel with Kickoff, pager, icon tasks, tray, clock, show desktop |
+| 2 | Four presets, Vanta Dark global theme (selectable in System Settings), Vanta panel layout template, Vanta Look helper, Vanta Windows Apps helper, Wine (32-bit and 64-bit), Bottles from Flathub, no KDE Welcome Center | `vanta/config/includes.chroot/`, `vanta/config/hooks/` | all presets apply and reset; helper windows open; Wine Notepad runs; Bottles is installed |
+| 3 | Calamares installer with Vanta branding, "Install Vanta" desktop icon and menu entry | `etc/calamares/branding/vanta/`, hooks | Calamares starts headless and logs `Loaded branding component "vanta"`; icon says Install Vanta |
+
+## What the automatic test cannot cover
+
+- VirtualBox graphics and USB behaviour (QEMU is used for the automatic test). Use [TEST-PLAN.md](TEST-PLAN.md) for a VirtualBox check with your eyes.
+- A full disk install. Use [INSTALLER-TEST-PLAN.md](INSTALLER-TEST-PLAN.md) on the virtual disk only.
 
 ## Phase 4: real hardware test (Tarik's Windows PC or a USB stick test)
 
@@ -27,7 +32,7 @@ What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, s
 ## Phase 5: release and safety
 
 - Sign the ISO and publish the SHA-256 checksum with it.
-- Publish a GitHub Release with the ISO attached (artifact files expire after 14 days).
+- Publish a GitHub Release with the tested ISO (the Actions artifacts expire after 14 days).
 - Write a simple "check the checksum" guide for Windows.
 - Publish the exact source (already public on GitHub) with build instructions so anyone can rebuild it.
 - No telemetry. No closed-source parts. Keep every source listed in `docs/BUILD.md`.
@@ -35,7 +40,7 @@ What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, s
 ## Phase 6: later desktop work (needs screen testing)
 
 - SDDM Vanta login theme.
-- GRUB boot menu theme and Plymouth boot splash theme.
+- GRUB boot menu theme (Vanta logo and colours) and Plymouth boot splash theme.
 - Lock screen layout (QML), sound pack and animation preset.
 - A real "Vanta Settings" app with a visual colour editor (maybe in Rust, as a Vanta tool, not as a Windows compatibility layer).
 - Installer refinements: automatic Vanta theming for the new user, optional extra apps, "Try or Install" boot menu.

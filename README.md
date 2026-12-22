@@ -4,21 +4,28 @@ Vanta is Tarik's custom Linux operating system. It starts from Debian 13 (trixie
 
 ## Status
 
-- **Phase 1 (recipe):** written. GitHub Actions builds the ISO for free in the cloud.
-- **Phase 2 (look and defaults):** written. Four presets, the Vanta Dark global theme, Vanta panel layout, Vanta Look helper, Vanta Windows Apps helper, Wine and (build-time) Bottles.
-- **Phase 3 (installer):** Calamares is included with Vanta branding, plus an installer test plan.
-- **Not yet tested on screen:** no one has booted the ISO in a virtual machine yet. The first VM test will show what works. See [docs/TEST-PLAN.md](docs/TEST-PLAN.md).
+| Part | State |
+|---|---|
+| ISO recipe | Works. GitHub Actions builds the ISO for free in the cloud. |
+| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test checks it on every build. |
+| Vanta Look | Works in the live test: all four presets change colours and wallpaper, reset returns colours and wallpaper to Vanta Dark, and running the first-login script again does nothing. |
+| Windows apps | Tested in the live VM: Wine runs Notepad, Bottles is installed from Flathub, and 32-bit and 64-bit Windows support are both installed. |
+| Installer | Calamares loads the Vanta branding and the desktop shows an **Install Vanta** icon. A full install to a disk is not tested yet. |
+| Not tested yet | A full disk install, VirtualBox itself, real PC hardware, the look of the login screen and the boot splash. |
+
+Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots it in a virtual machine, runs the self-test inside the live system, and saves the report and screenshots. See [docs/SELF-TEST.md](docs/SELF-TEST.md).
 
 ## Start here
 
 | Read this | Why |
 |---|---|
+| [docs/SELF-TEST.md](docs/SELF-TEST.md) | The automatic test: how it boots Vanta and what it checks |
 | [docs/DESIGN.md](docs/DESIGN.md) | The Vanta look, presets, and how to change every part |
 | [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md) | Windows apps, Wine, Bottles, and what Rust can and cannot do |
-| [docs/BUILD.md](docs/BUILD.md) | How the ISO is built, free on GitHub |
-| [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Safe test in a virtual machine, 10 checks |
+| [docs/BUILD.md](docs/BUILD.md) | How the ISO is built, free on GitHub, and where to download it |
+| [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Safe test in VirtualBox with your own eyes |
 | [docs/INSTALLER-TEST-PLAN.md](docs/INSTALLER-TEST-PLAN.md) | Phase 3: test the installer on the virtual disk only |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Later phases that need real hardware |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What is done, and later phases that need real hardware |
 
 ## What is in this project
 
@@ -26,18 +33,24 @@ Vanta is Tarik's custom Linux operating system. It starts from Debian 13 (trixie
 |---|---|
 | `vanta/auto/config` | live-build settings: Debian 13, 64-bit PC, live user `vanta` |
 | `vanta/config/package-lists/vanta.list.chroot` | The programs in the live system, all from Debian's official repositories |
+| `vanta/config/bootloaders/` | Boot menu settings: ISOLINUX and GRUB start the live system after 5 seconds |
 | `vanta/config/includes.chroot/usr/share/backgrounds/vanta/` | Wallpaper SVGs (sources) and build-time PNGs for all four presets |
 | `vanta/config/includes.chroot/usr/share/pixmaps/vanta-logo.svg` | Vanta logo |
 | `vanta/config/includes.chroot/usr/share/color-schemes/` | `VantaDark`, `VantaCyber`, `VantaAmethyst`, `VantaLight` colour schemes |
-| `vanta/config/includes.chroot/usr/share/plasma/` | Vanta Dark global theme and the Vanta panel layout |
-| `vanta/config/includes.chroot/usr/local/bin/vanta-look` | "Vanta Look": switch presets, reset the panel layout |
+| `vanta/config/includes.chroot/usr/share/plasma/` | Vanta Dark global theme (selectable in System Settings) and the Vanta panel layout template |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-look` | "Vanta Look": switch presets, reset colours and wallpaper |
 | `vanta/config/includes.chroot/usr/local/bin/vanta-windows-apps` | "Vanta Windows Apps": set up Wine, install and open Bottles |
-| `vanta/config/includes.chroot/usr/local/bin/vanta-first-run` | Applies Vanta Dark once on first login |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-first-run` | Applies Vanta Dark colours and wallpaper once on first login |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-selftest` | Self-test that runs only inside the automatic test VM |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-live-session` | Makes live automatic login use the X11 Plasma session |
 | `vanta/config/includes.chroot/etc/calamares/branding/vanta/` | Calamares installer branding |
-| `vanta/config/hooks/normal/` | Build hooks: Bottles from Flathub, Calamares branding |
+| `vanta/config/hooks/normal/` | Build hooks: Bottles from Flathub, 32-bit Wine, Calamares branding, Vanta installer icon, live units |
+| `vanta/config/bootloaders/` | Boot menu overrides (5-second start, no key press needed) |
 | `build-iso.sh` | Builds the ISO on a Debian 13 or Ubuntu 24.04+ computer |
-| `.github/workflows/build-iso.yml` | Builds the ISO for free on GitHub, with no Linux computer needed |
+| `.github/workflows/build-iso.yml` | Builds the ISO, boots it in QEMU and runs the self-test, free on GitHub |
+| `tools/boot-test.sh` | Boots an ISO in QEMU and collects the self-test report and screenshots |
 | `tools/` | Artwork rendering, preset wallpaper generator, permission fixer |
+| `Join-Vanta-ISO.bat` | Windows helper: joins the three ISO parts into one ISO file |
 
 ## Ground rules
 
