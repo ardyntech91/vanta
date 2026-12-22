@@ -68,7 +68,7 @@ Item {
         id: topClock
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 46
+        anchors.topMargin: 34
         spacing: 0
 
         Text {
@@ -105,7 +105,7 @@ Item {
         id: brand
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: -170
+        anchors.verticalCenterOffset: -160
         spacing: 10
 
         Image {
