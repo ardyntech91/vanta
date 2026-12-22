@@ -1,0 +1,211 @@
+#!/bin/sh
+# Installs the Vanta login screen, boot splash and lock screen settings.
+# Runs inside the chroot during the ISO build, after the packages.
+set -eu
+
+echo "Vanta: setting up the login screen, boot splash and lock screen."
+
+# Static checks: the artwork and fonts must be in place before the build.
+missing=""
+for f in \
+  /usr/share/sddm/themes/vanta/theme.conf \
+  /usr/share/sddm/themes/vanta/Main.qml \
+  /usr/share/sddm/themes/vanta/metadata.desktop \
+  /usr/share/sddm/themes/vanta/bg.png \
+  /usr/share/sddm/themes/vanta/logo.png \
+  /usr/share/plymouth/themes/vanta/vanta.plymouth \
+  /usr/share/plymouth/themes/vanta/vanta.script \
+  /usr/share/plymouth/themes/vanta/bg.png \
+  /usr/share/plymouth/themes/vanta/logo.png \
+  /usr/share/plymouth/themes/vanta/bar-track.png \
+  /usr/share/plymouth/themes/vanta/bar-fill.png \
+  /usr/share/plymouth/themes/vanta/bar-dot.png \
+  /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml \
+  /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml \
+  /usr/share/vanta/lockscreen/vanta-logo.png \
+  /usr/share/fonts/truetype/vanta/ArchivoBlack-Regular.ttf \
+  /usr/share/fonts/truetype/vanta/BarlowCondensed-SemiBold.ttf \
+  /usr/share/fonts/truetype/vanta/BarlowCondensed-Medium.ttf
+do
+  [ -s "$f" ] || missing="$missing $f"
+done
+if [ -n "$missing" ]; then
+  echo "Vanta: theme files are missing:$missing" >&2
+  exit 1
+fi
+
+# Fonts for the login screen and the lock screen.
+fc-cache -f >/dev/null 2>&1 || true
+
+# Login screen (SDDM): the theme is selected in zz-vanta.conf.
+if ! grep -q '^Current=vanta$' /etc/sddm.conf.d/zz-vanta.conf; then
+  echo "Vanta: SDDM theme is not set to vanta in /etc/sddm.conf.d/zz-vanta.conf." >&2
+  exit 1
+fi
+
+# Lock screen (kscreenlocker): the lock screen UI is the QML file that
+# plasma-desktop installs into the Plasma desktop shell package. Add the Vanta
+# scrim, Vanta logo and Vanta clock to that installed file, and copy the logo.
+SHELL_LOCK=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
+cp -f /usr/share/vanta/lockscreen/vanta-logo.png "$SHELL_LOCK/vanta-logo.png"
+chmod 644 "$SHELL_LOCK/vanta-logo.png"
+if ! grep -q 'vantaDisplay' "$SHELL_LOCK/LockScreenUi.qml"; then
+  python3 - "$SHELL_LOCK/LockScreenUi.qml" <<'PY'
+import sys
+
+path = sys.argv[1]
+s = open(path, encoding="utf-8").read()
+
+old_header = """/*
+    SPDX-FileCopyrightText: 2014 Aleix Pol Gonzalez <aleixpol@blue-systems.com>
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+*/"""
+new_header = """/*
+    SPDX-FileCopyrightText: 2014 Aleix Pol Gonzalez <aleixpol@blue-systems.com>
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+
+    Vanta: based on the KDE Plasma 6.3 Breeze lock screen. Vanta changes:
+    dark scrim over the wallpaper, Vanta logo, Vanta clock in Archivo Black /
+    Barlow Condensed with a violet-to-cyan accent line.
+*/"""
+
+old_item = """Item {
+    id: lockScreenUi
+
+    // If we're using software rendering, draw outlines instead of shadows"""
+new_item = """Item {
+    id: lockScreenUi
+
+    // Vanta fonts (installed in /usr/share/fonts/truetype/vanta).
+    FontLoader { id: vantaDisplay; source: "file:///usr/share/fonts/truetype/vanta/ArchivoBlack-Regular.ttf" }
+    FontLoader { id: vantaCond; source: "file:///usr/share/fonts/truetype/vanta/BarlowCondensed-SemiBold.ttf" }
+    FontLoader { id: vantaCondMedium; source: "file:///usr/share/fonts/truetype/vanta/BarlowCondensed-Medium.ttf" }
+
+    // If we're using software rendering, draw outlines instead of shadows"""
+
+old_fader = """        WallpaperFader {
+            anchors.fill: parent
+            state: lockScreenRoot.uiVisible ? "on" : "off"
+            source: wallpaper
+            mainStack: mainStack
+            footer: footer
+            clock: clock
+        }
+"""
+new_fader = old_fader + """
+        // Vanta: dark scrim so the lock screen stays near-black on every wallpaper.
+        Rectangle {
+            anchors.fill: parent
+            color: "#6605050C"
+        }
+"""
+
+old_clock = """        Clock {
+            id: clock
+            property Item shadow: clockShadow
+            visible: y > 0 && config.alwaysShowClock
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: (mainBlock.userList.y + mainStack.y)/2 - height/2
+            Layout.alignment: Qt.AlignBaseline
+        }
+"""
+new_clock = """        // Vanta clock: Archivo Black time, Barlow Condensed date, violet-to-cyan line.
+        Item {
+            id: clock
+            visible: y > 0 && config.alwaysShowClock
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: (mainBlock.userList.y + mainStack.y)/2 - height/2
+            width: vantaClock.implicitWidth
+            height: vantaClock.implicitHeight
+
+            Column {
+                id: vantaClock
+                spacing: 4
+
+                Text {
+                    id: clockTime
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    color: "#F4F2FF"
+                    font.family: vantaDisplay.name
+                    font.pixelSize: 76
+                    text: Qt.formatTime(new Date(), "HH:mm")
+                }
+                Text {
+                    id: clockDate
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    color: "#A78BFA"
+                    font.family: vantaCondMedium.name
+                    font.pixelSize: 24
+                    font.letterSpacing: 1
+                }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 84
+                    height: 3
+                    radius: 1.5
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "#8B5CF6" }
+                        GradientStop { position: 1.0; color: "#22D3EE" }
+                    }
+                }
+            }
+
+            Timer {
+                interval: 1000
+                running: true
+                repeat: true
+                triggeredOnStart: true
+                onTriggered: {
+                    const now = new Date();
+                    clockTime.text = Qt.formatTime(now, "HH:mm");
+                    clockDate.text = Qt.locale().toString(now, "dddd, d MMMM");
+                }
+            }
+        }
+
+        // Vanta logo above the clock.
+        Image {
+            id: vantaLogo
+            source: "vanta-logo.png"
+            sourceSize.width: 128
+            sourceSize.height: 128
+            width: 72
+            height: 72
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.max(24, clock.y - height - 20)
+            visible: clock.visible
+        }
+"""
+
+count = 0
+for old, new in ((old_header, new_header), (old_item, new_item), (old_fader, new_fader), (old_clock, new_clock)):
+    if old not in s:
+        sys.stderr.write("Vanta: lock screen pattern not found: " + old.splitlines()[0] + "\n")
+        sys.exit(1)
+    s = s.replace(old, new, 1)
+    count += 1
+
+open(path, "w", encoding="utf-8").write(s)
+print("Vanta: lock screen patched (%d changes)." % count)
+PY
+fi
+grep -q 'vantaDisplay' "$SHELL_LOCK/LockScreenUi.qml"
+
+# Boot splash (Plymouth): make Vanta the default theme.
+plymouth-set-default-theme vanta >/dev/null 2>&1 || true
+if [ ! -f /etc/plymouth/plymouthd.conf ] || ! grep -q '^Theme=vanta$' /etc/plymouth/plymouthd.conf; then
+  mkdir -p /etc/plymouth
+  printf '[Daemon]\nTheme=vanta\n' > /etc/plymouth/plymouthd.conf
+fi
+if ! update-initramfs -u -k all >/tmp/vanta-update-initramfs.log 2>&1; then
+  echo "Vanta: update-initramfs failed:" >&2
+  tail -n 40 /tmp/vanta-update-initramfs.log >&2 || true
+  exit 1
+fi
+
+echo "Vanta: login screen, boot splash and lock screen are Vanta."

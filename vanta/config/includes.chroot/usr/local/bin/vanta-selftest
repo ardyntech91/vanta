@@ -6,9 +6,10 @@
 # so this script exits at once.
 #
 # It checks: the desktop session, the first-login result, every Vanta Look
-# preset, Vanta Look and Vanta Windows Apps windows, Wine, Bottles and the
-# Calamares branding. Results are written to the share folder (report.txt)
-# and to the serial port.
+# preset, Vanta Look and Vanta Windows Apps windows, Wine, Bottles, the
+# Calamares branding and the Vanta themes (login screen, boot splash, lock
+# screen, fonts). Results are written to the share folder (report.txt) and to
+# the serial port.
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -132,6 +133,23 @@ shot() {
   asrun timeout 25 spectacle -b -n -f -o "$HOST/$1" >/dev/null 2>&1 && [ -s "$HOST/$1" ]
 }
 
+# Ask the test host (tools/boot-test.sh) for a screenshot at a known moment.
+req_shot() {
+  rm -f "$HOST/shot-ack"
+  printf '%s\n' "$1" > "$HOST/shot-request"
+  i=0
+  while [ "$i" -lt 30 ]; do
+    if [ -e "$HOST/shot-ack" ]; then
+      rm -f "$HOST/shot-ack" "$HOST/shot-request"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  rm -f "$HOST/shot-request"
+  return 1
+}
+
 # Save the display and login-manager state, to find out why a greeter can
 # appear on the screen while the desktop is still running.
 dump_debug() {
@@ -217,6 +235,65 @@ if grep -q '^Name=Install Vanta$' "$LIVE_HOME/Desktop/calamares-install-debian.d
   pass "desktop-icon" "desktop shows the Install Vanta icon"
 else
   fail "desktop-icon" "files=$(ls "$LIVE_HOME/Desktop" 2>/dev/null | tr '\n' ' ') name=$(grep -m1 '^Name=' "$LIVE_HOME/Desktop/calamares-install-debian.desktop" 2>/dev/null)"
+fi
+
+# ---------- Vanta themes: login screen, boot splash, lock screen, fonts ----------
+missing=""
+for f in theme.conf Main.qml metadata.desktop bg.png logo.png; do
+  [ -s "/usr/share/sddm/themes/vanta/$f" ] || missing="$missing $f"
+done
+if [ -z "$missing" ] && grep -q 'sddm.login' /usr/share/sddm/themes/vanta/Main.qml 2>/dev/null; then
+  pass "sddm-theme-files" "Vanta SDDM theme files are installed in /usr/share/sddm/themes/vanta"
+else
+  fail "sddm-theme-files" "missing or incomplete:$missing"
+fi
+
+th=$(cfg /etc/sddm.conf.d/zz-vanta.conf Theme Current)
+if [ "$th" = "vanta" ]; then
+  pass "sddm-theme-config" "zz-vanta.conf selects Theme Current=vanta"
+else
+  fail "sddm-theme-config" "Theme Current='${th:-missing}'"
+fi
+
+missf=""
+for f in ArchivoBlack-Regular.ttf BarlowCondensed-SemiBold.ttf BarlowCondensed-Medium.ttf; do
+  [ -s "/usr/share/fonts/truetype/vanta/$f" ] || missf="$missf $f"
+done
+if [ -z "$missf" ] && fc-list 2>/dev/null | grep -qi 'Archivo Black' && fc-list 2>/dev/null | grep -qi 'Barlow Condensed'; then
+  pass "vanta-fonts" "Archivo Black and Barlow Condensed are installed and known to fontconfig"
+else
+  fail "vanta-fonts" "missing:$missf fontconfig Archivo=$(fc-list 2>/dev/null | grep -ci 'Archivo Black') Barlow=$(fc-list 2>/dev/null | grep -ci 'Barlow Condensed')"
+fi
+
+missing=""
+for f in vanta.plymouth vanta.script bg.png logo.png bar-track.png bar-fill.png bar-dot.png; do
+  [ -s "/usr/share/plymouth/themes/vanta/$f" ] || missing="$missing $f"
+done
+if [ -z "$missing" ] && grep -q 'Plymouth.SetRefreshFunction' /usr/share/plymouth/themes/vanta/vanta.script 2>/dev/null; then
+  pass "plymouth-theme-files" "Vanta Plymouth theme files are installed in /usr/share/plymouth/themes/vanta"
+else
+  fail "plymouth-theme-files" "missing or incomplete:$missing"
+fi
+
+pth=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+if [ "$pth" = "vanta" ]; then
+  pass "plymouth-default-theme" "plymouthd.conf uses Theme=vanta"
+else
+  fail "plymouth-default-theme" "Theme='${pth:-missing}'"
+fi
+
+INITRD=$(ls /boot/initrd.img-* 2>/dev/null | head -n 1)
+if [ -n "$INITRD" ] && lsinitramfs "$INITRD" 2>/dev/null | grep -q 'plymouth/themes/vanta/vanta.script'; then
+  pass "plymouth-initramfs" "Vanta splash is inside $(basename "$INITRD")"
+else
+  fail "plymouth-initramfs" "Vanta theme not found in initramfs '${INITRD:-missing}'"
+fi
+
+LOCKDIR=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
+if [ -s "$LOCKDIR/LockScreenUi.qml" ] && [ -s "$LOCKDIR/LockScreen.qml" ] && [ -s "$LOCKDIR/vanta-logo.png" ] && grep -q 'vantaDisplay' "$LOCKDIR/LockScreenUi.qml"; then
+  pass "lockscreen-files" "Vanta lock screen QML is installed in the Plasma shell package"
+else
+  fail "lockscreen-files" "lock screen files missing or not Vanta in $LOCKDIR"
 fi
 
 # ---------- screenshots and Vanta Look window ----------
@@ -437,6 +514,82 @@ if pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
   pass "desktop-end" "plasmashell is still running at the end of the test"
 else
   fail "desktop-end" "plasmashell is not running at the end: $(loginctl list-sessions --no-legend 2>/dev/null | tr '\n' ' ')"
+fi
+
+# ---------- Vanta lock screen ----------
+if [ "$DESKTOP" = 1 ]; then
+  asrun dbus-send --session --print-reply --dest=org.kde.screensaver /ScreenSaver org.freedesktop.ScreenSaver.Lock >/dev/null 2>&1 || true
+  i=0
+  LOCKED=0
+  while [ "$i" -lt 25 ]; do
+    pgrep -f kscreenlocker_greet >/dev/null 2>&1 && { LOCKED=1; break; }
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ "$LOCKED" = 1 ]; then
+    sleep 7
+    pass "lock-screen" "kscreenlocker greeter is running after the lock request"
+    if req_shot lock; then
+      info "screenshot-lock" "host saved req-lock.png"
+    else
+      fail "screenshot-lock" "host did not take the lock screen screenshot"
+    fi
+  else
+    fail "lock-screen" "kscreenlocker greeter did not start within 25 s"
+  fi
+  loginctl unlock-session >/dev/null 2>&1 || runuser -u "$LIVE_USER" -- loginctl unlock-session >/dev/null 2>&1 || true
+  sleep 4
+  if pgrep -f kscreenlocker_greet >/dev/null 2>&1; then
+    info "lock-unlock" "greeter still runs after the unlock request; SDDM restarts next"
+  fi
+fi
+
+# ---------- Vanta login screen (SDDM greeter) ----------
+# Turn automatic login off for this test, show the greeter, take the
+# screenshot, then turn automatic login back on and check the desktop returns.
+rm -f /etc/sddm.conf.d/zzz-vanta-test-greeter.conf
+if [ -f /etc/sddm.conf ]; then
+  cp /etc/sddm.conf /tmp/vanta-sddm.conf.bak
+  sed -i 's/^User=.*/User=/' /etc/sddm.conf
+fi
+printf '[Autologin]\nUser=\nRelogin=false\n' > /etc/sddm.conf.d/zzz-vanta-test-greeter.conf
+systemctl restart sddm >/dev/null 2>&1 || true
+GREETER=0
+i=0
+while [ "$i" -lt 60 ]; do
+  pgrep -f sddm-greeter >/dev/null 2>&1 && { GREETER=1; break; }
+  sleep 1
+  i=$((i + 1))
+done
+if [ "$GREETER" = 1 ]; then
+  sleep 8
+  pass "login-screen" "sddm greeter is running with the Vanta theme"
+  if req_shot login; then
+    info "screenshot-login" "host saved req-login.png"
+  else
+    fail "screenshot-login" "host did not take the login screen screenshot"
+  fi
+else
+  fail "login-screen" "sddm greeter did not start within 60 s: $(journalctl -b --no-pager -u sddm 2>&1 | tail -n 5 | tr '\n' ' ')"
+fi
+cp /var/log/sddm.log "$HOST/sddm-greeter.log" 2>/dev/null || true
+dump_debug "greeter"
+
+# Restore automatic login for the live ISO.
+rm -f /etc/sddm.conf.d/zzz-vanta-test-greeter.conf
+[ -f /tmp/vanta-sddm.conf.bak ] && cp /tmp/vanta-sddm.conf.bak /etc/sddm.conf
+systemctl restart sddm >/dev/null 2>&1 || true
+i=0
+BACK=0
+while [ "$i" -lt 90 ]; do
+  pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && { BACK=1; break; }
+  sleep 2
+  i=$((i + 1))
+done
+if [ "$BACK" = 1 ]; then
+  pass "login-autologin" "automatic login works again after the greeter test"
+else
+  fail "login-autologin" "desktop did not come back after restoring automatic login"
 fi
 dump_debug "end"
 journalctl -b --no-pager 2>/dev/null | grep -iE 'plasmashell|sddm|kwin|segfault|signal|crash|coredump|logged out|session|plasma_session|startplasma' | tail -150 > "$HOST/session.log" 2>/dev/null || true
