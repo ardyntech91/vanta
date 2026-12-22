@@ -10,6 +10,9 @@ Theme=breeze-dark
 [plasmarc][Theme]
 name=default
 
+[Wallpaper]
+Image=/usr/share/backgrounds/vanta/vanta-wallpaper.png
+
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
 

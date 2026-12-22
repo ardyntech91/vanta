@@ -34,6 +34,15 @@ jobs:
           sh tools/fix-modes.sh
           python3 tools/make-presets.py
 
+      - name: Check the scripts before the build
+        run: |
+          for f in tools/*.sh build-iso.sh vanta/auto/config \
+                   vanta/config/includes.chroot/usr/local/bin/* \
+                   vanta/config/hooks/normal/*.hook.chroot; do
+            sh -n "$f" || { echo "Syntax error in $f"; exit 1; }
+          done
+          echo "All shell scripts parse."
+
       - name: Build the ISO in an official Debian 13 container
         run: |
           docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie \
@@ -49,11 +58,23 @@ jobs:
               echo "== live-build finished"'
           ls -lh vanta/live-image-amd64.hybrid.iso
 
+      - name: Show Vanta notes from the build log
+        run: |
+          grep -aE '^Vanta:' lb-build.log | tail -n 20 || echo "No Vanta notes in the build log."
+
       - name: Make a checksum
         run: |
           cd vanta
           sha256sum live-image-amd64.hybrid.iso > live-image-amd64.hybrid.iso.sha256
           cat live-image-amd64.hybrid.iso.sha256
+
+      - name: Split the ISO into three parts for testing
+        run: |
+          cd vanta
+          split -n 3 -d --numeric-suffixes=1 -a 1 live-image-amd64.hybrid.iso vanta-iso.part
+          ls -lh vanta-iso.part*
+          sha256sum vanta-iso.part* > vanta-iso.parts.sha256
+          cat vanta-iso.parts.sha256
 
       - name: Upload the ISO
         uses: actions/upload-artifact@v4
@@ -64,3 +85,88 @@ jobs:
             vanta/live-image-amd64.hybrid.iso.sha256
           retention-days: 14
           if-no-files-found: error
+
+      - name: Upload ISO part 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-iso-part1
+          path: vanta/vanta-iso.part1
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload ISO part 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-iso-part2
+          path: vanta/vanta-iso.part2
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload ISO part 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-iso-part3
+          path: vanta/vanta-iso.part3
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload part checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-iso-parts-sha256
+          path: vanta/vanta-iso.parts.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  boot-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+
+      - name: Get the ISO from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-live-iso
+          path: iso
+
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/local/share/powershell /usr/local/lib/node_modules
+          sudo apt-get clean
+          df -h /
+
+      - name: Install QEMU and screen tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils netpbm tesseract-ocr >/dev/null
+          qemu-system-x86_64 --version | head -n 1
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            echo "KVM is ready."
+          else
+            echo "No /dev/kvm: QEMU will use slow software emulation."
+          fi
+
+      - name: Boot Vanta in the VM and run the self-test
+        continue-on-error: true
+        run: |
+          ls -lh iso/
+          sh tools/boot-test.sh iso/live-image-amd64.hybrid.iso boot-test 1500
+
+      - name: Upload the boot test report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-boot-test
+          path: |
+            boot-test/share/*
+            boot-test/shot-*.png
+            boot-test/latest.png
+            boot-test/serial.log
+          retention-days: 14
+          if-no-files-found: warn

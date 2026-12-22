@@ -24,3 +24,5 @@ vanta/config/includes.chroot/usr/share/pixmaps/vanta-logo.png
 vanta/config/includes.chroot/etc/calamares/branding/vanta/vanta-logo.png
 vanta/config/includes.chroot/etc/calamares/branding/vanta/vanta-welcome.png
 __pycache__/
+# Preview picture rendered from the wallpaper SVG
+vanta/config/includes.chroot/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/previews/preview.png

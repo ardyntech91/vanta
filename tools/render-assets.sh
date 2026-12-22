@@ -22,6 +22,12 @@ done
 
 rsvg-convert -w 512 -h 512 "$pix/vanta-logo.svg" -o "$pix/vanta-logo.png"
 
+# Preview picture for System Settings -> Global Theme.
+laf="$chroot/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/previews"
+if [ -d "$laf" ]; then
+  rsvg-convert -w 512 -h 288 "$bg/vanta-wallpaper.svg" -o "$laf/preview.png"
+fi
+
 if [ -d "$cal" ]; then
   rsvg-convert -w 512 -h 512 "$pix/vanta-logo.svg" -o "$cal/vanta-logo.png"
   if [ -f "$cal/vanta-welcome.svg" ]; then
