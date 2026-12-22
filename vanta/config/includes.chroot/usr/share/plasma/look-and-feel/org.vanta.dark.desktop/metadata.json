@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "ardyntech91@users.noreply.github.com",
+                "Name": "Vanta Project"
+            }
+        ],
+        "Description": "Vanta Dark: dark violet and cyan desktop with the Vanta panel layout",
+        "Id": "org.vanta.dark.desktop",
+        "License": "GPL-2.0+",
+        "Name": "Vanta Dark",
+        "Version": "1.0",
+        "Website": "https://github.com/ardyntech91/vanta"
+    }
+}
