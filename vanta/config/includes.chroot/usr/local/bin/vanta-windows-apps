@@ -12,17 +12,22 @@ FLATHUB_REPO="https://flathub.org/repo/flathub.flatpakrepo"
 setup_wine() {
   mkdir -p "$STATE"
   if [ ! -d "$WINEPREFIX/drive_c" ]; then
-    echo "Setting up the Wine prefix. This takes about a minute..."
+    echo "Setting up the Wine prefix. This takes a minute or more..."
     # The empty overrides skip the Wine Mono and Gecko installer windows.
-    WINEDLLOVERRIDES="mscoree,mshtml=" wineboot --init >/dev/null 2>&1 || true
+    if ! WINEDLLOVERRIDES="mscoree,mshtml=" timeout 300 wineboot --init >/dev/null 2>&1; then
+      # Do not leave a half-started helper behind for the next try.
+      wineserver -k >/dev/null 2>&1 || true
+    fi
   fi
   if [ ! -e "$STATE/wine-defaults-done" ] && command -v wine >/dev/null 2>&1; then
     echo "Setting Wine to Windows 10 mode..."
     # This is the same registry value that "winetricks win10" writes.
     # It needs no downloads and never opens a window.
-    WINEDLLOVERRIDES="mscoree,mshtml=" wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1 || true
-    touch "$STATE/wine-defaults-done" 2>/dev/null || true
+    if WINEDLLOVERRIDES="mscoree,mshtml=" timeout 240 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1; then
+      touch "$STATE/wine-defaults-done" 2>/dev/null || true
+    fi
   fi
+  wineserver -w >/dev/null 2>&1 || true
 }
 
 bottles_installed() {
@@ -87,7 +92,8 @@ gui() {
       fi
       ;;
     notepad)
-      open_notepad
+      (open_notepad >/dev/null 2>&1 &)
+      kdialog --title "Vanta Windows Apps" --passivepopup "Opening Wine Notepad..." 4
       ;;
     setupwine)
       (setup_wine; kdialog --title "Vanta Windows Apps" --passivepopup "Wine is ready." 4) &

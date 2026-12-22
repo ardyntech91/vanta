@@ -25,37 +25,51 @@ scheme_in_file() {
 
 # Applies a colour scheme to the running desktop and saves it in kdeglobals.
 # The direct file write makes the choice stick even when the desktop is still
-# busy applying a new panel layout.
+# busy. It tries a few times because right after login the desktop can be slow.
 set_scheme() {
   want="$1"
-  used=0
-  if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-    plasma-apply-colorscheme "$want" >/dev/null 2>&1 || true
-    used=1
-  fi
-  if command -v kwriteconfig6 >/dev/null 2>&1; then
-    kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
-    used=1
-  elif command -v kwriteconfig5 >/dev/null 2>&1; then
-    kwriteconfig5 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
-    used=1
-  fi
-  if [ "$used" -eq 0 ]; then
-    echo "Neither plasma-apply-colorscheme nor kwriteconfig6 is installed." >&2
+  i=0
+  while [ "$i" -lt 3 ]; do
+    if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+      timeout 20 plasma-apply-colorscheme "$want" >/dev/null 2>&1 || true
+    fi
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+      kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
+    elif command -v kwriteconfig5 >/dev/null 2>&1; then
+      kwriteconfig5 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
+    fi
+    j=0
+    while [ "$j" -lt 12 ]; do
+      [ "$(scheme_in_file)" = "$want" ] && return 0
+      sleep 0.5
+      j=$((j + 1))
+    done
+    i=$((i + 1))
+    sleep 1
+  done
+  echo "Could not save the colour scheme $want in kdeglobals." >&2
+  return 1
+}
+
+# Sets the desktop wallpaper. Tries a few times while the desktop settles.
+set_wallpaper() {
+  wall="$1"
+  if ! command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+    echo "plasma-apply-wallpaperimage is missing." >&2
     return 1
   fi
   i=0
-  while [ "$i" -lt 20 ]; do
-    [ "$(scheme_in_file)" = "$want" ] && return 0
-    sleep 0.5
+  while [ "$i" -lt 4 ]; do
+    timeout 20 plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 && [ -s "$wall" ] && return 0
+    sleep 2
     i=$((i + 1))
   done
+  echo "Could not set the wallpaper $wall." >&2
   return 1
 }
 
 apply_preset() {
   id="$1"
-  reset_layout="${2:-0}"
 
   line="$(list_presets | grep "^${id}|" | head -n 1)"
   if [ -z "$line" ]; then
@@ -69,19 +83,8 @@ apply_preset() {
 
   ok=1
 
-  if [ "$reset_layout" = "1" ] && command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
-    plasma-apply-lookandfeel -a org.vanta.dark.desktop >/dev/null 2>&1 || true
-    sleep 2
-  fi
-
   set_scheme "$scheme" || ok=0
-
-  if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-    plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 || ok=0
-  else
-    echo "plasma-apply-wallpaperimage is missing." >&2
-    ok=0
-  fi
+  set_wallpaper "$wall" || ok=0
 
   if [ "$ok" -eq 1 ]; then
     mkdir -p "$HOME/.config"
@@ -107,18 +110,18 @@ gui() {
     vanta-cyber "Vanta Cyber - clean cyan and black" \
     vanta-amethyst "Vanta Amethyst - deep violet" \
     vanta-light "Vanta Light - bright with violet accents" \
-    reset-layout "Reset panel and colours to the Vanta layout")" || return 0
+    reset "Reset colours and wallpaper to Vanta Dark")" || return 0
 
   case "$choice" in
-    reset-layout)
-      if apply_preset vanta-dark 1; then
-        kdialog --title "Vanta Look" --passivepopup "Panel and colours reset to the Vanta layout." 4
+    reset)
+      if apply_preset vanta-dark; then
+        kdialog --title "Vanta Look" --passivepopup "Colours and wallpaper reset to Vanta Dark." 4
       else
-        kdialog --title "Vanta Look" --error "Could not apply the Vanta layout."
+        kdialog --title "Vanta Look" --error "Could not apply the Vanta preset."
       fi
       ;;
     *)
-      if apply_preset "$choice" 0; then
+      if apply_preset "$choice"; then
         kdialog --title "Vanta Look" --passivepopup "Vanta Look applied. Change anything in System Settings." 4
       else
         kdialog --title "Vanta Look" --error "Could not apply the preset."
@@ -134,7 +137,7 @@ Vanta Look - switch Vanta presets. Changes apply to your user only.
   vanta-look gui                  Open the preset picker
   vanta-look list                 List presets and the current one
   vanta-look apply <preset>       Apply a preset (colour scheme and wallpaper)
-  vanta-look reset                Reset panel and colours to the Vanta layout
+  vanta-look reset                Reset colours and wallpaper to Vanta Dark
 EOF
 }
 
@@ -157,10 +160,10 @@ case "${1:-gui}" in
       usage
       exit 1
     fi
-    apply_preset "$2" "${3:-0}"
+    apply_preset "$2"
     ;;
   reset)
-    apply_preset vanta-dark 1
+    apply_preset vanta-dark
     ;;
   -h|--help|help)
     usage

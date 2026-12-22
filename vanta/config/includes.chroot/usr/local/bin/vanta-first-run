@@ -1,6 +1,8 @@
 #!/bin/sh
 # Applies the Vanta default look once, on the first login:
-# panel layout, Vanta Dark colour scheme and Vanta wallpaper.
+# Vanta Dark colour scheme and Vanta wallpaper.
+# It runs in the background at login, so it first waits for the Plasma
+# desktop to be ready, then tries a few times. It never restarts the desktop.
 # After that, the user can change anything in System Settings and it stays.
 MARKER="$HOME/.config/vanta-first-run-done"
 
@@ -10,7 +12,25 @@ fi
 
 mkdir -p "$HOME/.config"
 
-if /usr/local/bin/vanta-look apply vanta-dark 1 >/dev/null 2>&1; then
-  touch "$MARKER"
-fi
+# Wait until plasmashell runs for this user (at login it may start later).
+i=0
+while [ "$i" -lt 90 ]; do
+  pgrep -u "$(id -u)" -x plasmashell >/dev/null 2>&1 && break
+  sleep 1
+  i=$((i + 1))
+done
+
+# Give the desktop a moment to finish loading its panel and tray.
+sleep 4
+
+# Try a few times: right after login the desktop can still be busy.
+i=0
+while [ "$i" -lt 5 ]; do
+  if /usr/local/bin/vanta-look apply vanta-dark 0 >/dev/null 2>&1; then
+    touch "$MARKER"
+    exit 0
+  fi
+  sleep 5
+  i=$((i + 1))
+done
 exit 0

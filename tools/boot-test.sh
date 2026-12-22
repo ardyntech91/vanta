@@ -34,6 +34,7 @@ MON="$OUT/monitor.sock"
 rm -f "$MON" "$SHARE/report.txt" "$OUT/qemu.pid"
 
 echo "Starting the VM with $ISO"
+# 4096 MB RAM gives KDE Plasma and Wine enough room to work without swapping.
 qemu-system-x86_64 \
   $ACCEL -smp 2 -m 4096 -machine q35 -vga std -display none \
   -drive "file=$ISO,media=cdrom,readonly=on" -boot d \
