@@ -1,8 +1,9 @@
 #!/bin/sh
 # Renders the Vanta SVG artwork to the PNG files the desktop, installer,
-# login screen, boot splash, startup splash and lock screen use.
-# The SVG files are the editable sources. The PNG files are build output.
-# Needs rsvg-convert: sudo apt install -y librsvg2-bin fonts-dejavu-core
+# login screen, boot splash, startup splash, lock screen and boot menu use.
+# The SVG files are the editable sources. The PNG and GRUB font files are
+# build output.
+# Needs rsvg-convert and grub-mkfont: sudo apt install -y librsvg2-bin fonts-dejavu-core grub-common
 set -eu
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -64,4 +65,35 @@ lock="$chroot/usr/share/vanta/lockscreen"
 mkdir -p "$lock"
 rsvg-convert -w 128 -h 128 "$pix/vanta-logo.svg" -o "$lock/vanta-logo.png"
 
-echo "Rendered Vanta wallpaper, logo, login, boot splash, startup splash and installer PNG files."
+# Vanta boot menu: GRUB theme (live ISO and installed system) and the
+# ISOLINUX background for the BIOS live menu.
+menu_svg="$bg/vanta-boot-menu.svg"
+if [ -f "$menu_svg" ]; then
+  if ! command -v grub-mkfont >/dev/null 2>&1; then
+    echo "grub-mkfont is missing. Install it with: sudo apt install -y grub-common"
+    exit 1
+  fi
+  grub_src="$here/vanta/config/bootloaders/grub-pc/live-theme/theme.txt"
+  grub_theme="$chroot/usr/share/vanta/grub-theme"
+  live_grub="$here/vanta/config/includes.binary/boot/grub/live-theme"
+  bootloaders="$here/vanta/config/bootloaders"
+  mkdir -p "$grub_theme" "$live_grub" "$bootloaders/grub-pc" "$bootloaders/isolinux"
+
+  rsvg-convert -w 1920 -h 1080 "$menu_svg" -o "$grub_theme/vanta-bg.png"
+  rsvg-convert -w 1920 -h 1080 "$menu_svg" -o "$live_grub/vanta-bg.png"
+  rsvg-convert -w 1920 -h 1080 "$menu_svg" -o "$bootloaders/grub-pc/splash.png"
+  rsvg-convert -w 1024 -h 768 "$menu_svg" -o "$bootloaders/isolinux/splash.png"
+  cp -f "$grub_src" "$grub_theme/theme.txt"
+  cp -f "$grub_src" "$live_grub/theme.txt"
+
+  fontdir="$chroot/usr/share/fonts/truetype/vanta"
+  grub-mkfont -s 44 -n "Vanta Display 44" -o "$grub_theme/vanta-display.pf2" \
+    "$fontdir/ArchivoBlack-Regular.ttf"
+  grub-mkfont -s 28 -n "Vanta Menu 28" -o "$grub_theme/vanta-menu.pf2" \
+    "$fontdir/BarlowCondensed-SemiBold.ttf"
+  grub-mkfont -s 18 -n "Vanta Small 18" -o "$grub_theme/vanta-small.pf2" \
+    "$fontdir/BarlowCondensed-Medium.ttf"
+  cp -f "$grub_theme"/*.pf2 "$live_grub/"
+fi
+
+echo "Rendered Vanta wallpaper, logo, login, boot splash, startup splash, lock screen, installer and boot menu files."

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05040C"/>
+      <stop offset="0.55" stop-color="#0B0A1A"/>
+      <stop offset="1" stop-color="#070810"/>
+    </linearGradient>
+    <radialGradient id="violetGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8B5CF6" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#7C3AED" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.32"/>
+      <stop offset="0.55" stop-color="#06B6D4" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#06B6D4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vMark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C4B5FD"/>
+      <stop offset="0.45" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <pattern id="grid" width="96" height="96" patternUnits="userSpaceOnUse">
+      <path d="M 96 0 L 0 0 0 96" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+
+  <circle cx="360" cy="520" r="480" fill="url(#violetGlow)" filter="url(#soft)"/>
+  <circle cx="1620" cy="920" r="460" fill="url(#cyanGlow)" filter="url(#soft)"/>
+
+  <g fill="none">
+    <circle cx="300" cy="180" r="150" stroke="#22D3EE" stroke-opacity="0.22" stroke-width="2"/>
+    <circle cx="300" cy="180" r="210" stroke="#8B5CF6" stroke-opacity="0.20" stroke-width="2" stroke-dasharray="4 18"/>
+    <circle cx="1700" cy="880" r="220" stroke="#8B5CF6" stroke-opacity="0.18" stroke-width="2"/>
+  </g>
+
+  <!-- Vanta V mark on the left side (kept left of the boot menu) -->
+  <g>
+    <polygon points="120,330 215,330 350,560 485,330 580,330 350,710" fill="#8B5CF6" opacity="0.4" filter="url(#soft)"/>
+    <polygon points="120,320 215,320 350,550 485,320 580,320 350,700" fill="url(#vMark)"/>
+    <polygon points="350,700 485,320 580,320 350,700" fill="#22D3EE" opacity="0.22"/>
+  </g>
+
+  <!-- Vanta wordmark and tagline (left half) -->
+  <text x="620" y="560" font-family="DejaVu Sans, Noto Sans, Liberation Sans, sans-serif" font-size="92" font-weight="700" letter-spacing="14" fill="#EDEDF7">VANTA</text>
+  <rect x="624" y="592" width="92" height="5" rx="2.5" fill="#8B5CF6"/>
+  <rect x="724" y="592" width="46" height="5" rx="2.5" fill="#22D3EE"/>
+  <text x="624" y="642" font-family="DejaVu Sans, Noto Sans, Liberation Sans, sans-serif" font-size="22" letter-spacing="6" fill="#A78BFA">DARK. FAST. YOURS.</text>
+
+  <text x="70" y="1030" font-family="DejaVu Sans, Noto Sans, Liberation Sans, sans-serif" font-size="18" letter-spacing="6" fill="#8A8AA3">VANTA LINUX</text>
+</svg>

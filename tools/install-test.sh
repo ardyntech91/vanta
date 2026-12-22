@@ -1,0 +1,260 @@
+#!/bin/sh
+# Vanta full disk install test.
+#
+# Phase 1: boot the live ISO in QEMU with a blank virtual disk and a host
+#          share. The ISO's vanta-install-test service drives the real
+#          Calamares installer with xdotool and asks the host for screenshots
+#          (the host also runs OCR on them and passes the text back).
+# Phase 2: boot the same virtual disk (no ISO, no live session), run the full
+#          Vanta self-test on the installed system, and save screenshots of
+#          the boot menu, boot splash, desktop, lock screen and login screen.
+#
+# Settings (environment variables):
+#   VANTA_FIRMWARE=bios|uefi   firmware for the VM (default: bios)
+#   VANTA_VIDEO=std|1920       std = 1024x768 (default), 1920 = 1920x1080
+#
+# Needs: qemu-system-x86_64, qemu-img, python3, netpbm (pnmtopng),
+#        tesseract-ocr.
+# For VANTA_FIRMWARE=uefi: ovmf (/usr/share/OVMF/OVMF_CODE_4M.fd).
+#
+# Use: sh tools/install-test.sh <iso> <outdir> [phase1 timeout seconds]
+set -u
+
+ISO=${1:?usage: install-test.sh <iso> <outdir> [timeout seconds]}
+OUT=${2:?usage: install-test.sh <iso> <outdir> [timeout seconds]}
+TIMEOUT=${3:-2400}
+FW=${VANTA_FIRMWARE:-bios}
+VID=${VANTA_VIDEO:-std}
+BOOT_TIMEOUT=${VANTA_BOOT_TIMEOUT:-1800}
+
+if [ ! -f "$ISO" ]; then
+  echo "ISO not found: $ISO"
+  exit 1
+fi
+ISO=$(cd "$(dirname "$ISO")" && pwd)/$(basename "$ISO")
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+DISK="$OUT/disk.qcow2"
+
+ACCEL="-accel kvm -cpu host"
+if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+  echo "No usable /dev/kvm: using slow software emulation."
+  ACCEL="-accel tcg -cpu max"
+fi
+
+FIRMWARE_ARGS=""
+if [ "$FW" = uefi ]; then
+  if [ ! -f /usr/share/OVMF/OVMF_CODE_4M.fd ] || [ ! -f /usr/share/OVMF/OVMF_VARS_4M.fd ]; then
+    echo "OVMF is missing (install the ovmf package): cannot boot UEFI."
+    exit 1
+  fi
+  # Keep the NVRAM between the install boot and the installed boot.
+  [ -f "$OUT/OVMF_VARS.fd" ] || cp /usr/share/OVMF/OVMF_VARS_4M.fd "$OUT/OVMF_VARS.fd"
+  FIRMWARE_ARGS="-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=$OUT/OVMF_VARS.fd"
+fi
+
+VIDEO_ARGS="-device VGA,xres=1024,yres=768"
+if [ "$VID" = 1920 ]; then
+  VIDEO_ARGS="-device virtio-vga,xres=1920,yres=1080"
+fi
+
+[ -f "$DISK" ] || qemu-img create -f qcow2 "$DISK" 25G >/dev/null || exit 1
+
+# Send one or more commands to the QEMU monitor.
+mon() {
+  python3 - "$1" "$@" 2>/dev/null <<'PY'
+import socket, sys
+sock_path = sys.argv[1]
+cmds = sys.argv[2:]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(5)
+try:
+    s.connect(sock_path)
+except OSError:
+    sys.exit(0)
+import time
+time.sleep(0.3)
+try:
+    s.recv(65536)
+except OSError:
+    pass
+for c in cmds:
+    try:
+        s.sendall(c.encode() + b"\n")
+        time.sleep(0.7)
+        s.recv(65536)
+    except OSError:
+        pass
+s.close()
+PY
+}
+
+# Take one screenshot of the VM screen and save it as <base>.png.
+grab() {
+  base="$1"
+  rm -f "$base.png" "$base.ppm"
+  mon "$MON" "screendump $base.ppm" >/dev/null 2>&1
+  if [ -s "$base.ppm" ]; then
+    if command -v pnmtopng >/dev/null 2>&1; then
+      pnmtopng "$base.ppm" > "$base.png" 2>/dev/null
+      [ -s "$base.png" ] || rm -f "$base.png"
+    fi
+    rm -f "$base.ppm"
+  fi
+  [ -s "$base.png" ]
+}
+
+# OCR a screenshot: write TSV and word text into the share folder.
+ocr_shot() {
+  png="$1"
+  : > "$SHARE/shot-ocr.tsv"
+  : > "$SHARE/shot-ocr.txt"
+  if command -v tesseract >/dev/null 2>&1 && [ -s "$png" ]; then
+    tesseract "$png" stdout --psm 3 tsv > "$SHARE/shot-ocr.tsv" 2>/dev/null || true
+    # Some tesseract builds write the TSV to <outbase>.tsv instead of stdout.
+    if [ ! -s "$SHARE/shot-ocr.tsv" ] && [ -s "$png.tsv" ]; then
+      mv "$png.tsv" "$SHARE/shot-ocr.tsv"
+    fi
+    awk -F'\t' 'NR > 1 && $12 != "" { printf "%s ", $12 }' "$SHARE/shot-ocr.tsv" \
+      > "$SHARE/shot-ocr.txt" 2>/dev/null || true
+  fi
+}
+
+# Run one QEMU boot and wait for the guest report.
+#   run_phase <phase name> <install|installed> <timeout>
+run_phase() {
+  PHASE=$1
+  MODE=$2
+  LIMIT=$3
+  DIR="$OUT/$PHASE"
+  SHARE="$DIR/share"
+  mkdir -p "$SHARE"
+  rm -f "$SHARE/report.txt" "$SHARE/install-report.txt" "$SHARE/shot-request" \
+    "$SHARE/shot-ack" "$SHARE/shot-ocr.txt" "$SHARE/shot-ocr.tsv" \
+    "$SHARE/install-mode"
+  MON="$DIR/monitor.sock"
+  rm -f "$MON" "$DIR/qemu.pid"
+  if [ "$MODE" = install ]; then
+    touch "$SHARE/install-mode"
+    DISK_ARGS="-drive file=$ISO,media=cdrom,readonly=on -boot order=d"
+    REPORT="$SHARE/install-report.txt"
+  else
+    DISK_ARGS="-boot order=c"
+    REPORT="$SHARE/report.txt"
+  fi
+
+  echo "== Phase $PHASE ($MODE): starting the VM (firmware=$FW, video=$VID)"
+  qemu-system-x86_64 \
+    $ACCEL -smp 2 -m 4096 -machine q35 $VIDEO_ARGS $FIRMWARE_ARGS -display none \
+    -drive "file=$DISK,if=virtio,format=qcow2" $DISK_ARGS \
+    -netdev user,id=net0 -device e1000,netdev=net0 \
+    -virtfs "local,path=$SHARE,mount_tag=hostshare,security_model=none" \
+    -serial "file:$DIR/serial.log" \
+    -monitor "unix:$MON,server=on,wait=off" \
+    -daemonize -pidfile "$DIR/qemu.pid"
+  if [ $? -ne 0 ]; then
+    echo "QEMU did not start."
+    return 1
+  fi
+
+  START=$(date +%s)
+  DEADLINE=$((START + LIMIT))
+  LAST_SHOT=0
+  i=0
+  READY=0
+  while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+    sleep 1
+    NOW=$(date +%s)
+    ELAPSED=$((NOW - START))
+    if [ "$ELAPSED" -lt 60 ]; then
+      INTERVAL=2
+    elif [ "$MODE" = install ]; then
+      INTERVAL=20
+    else
+      INTERVAL=8
+    fi
+    if [ $((NOW - LAST_SHOT)) -ge "$INTERVAL" ]; then
+      i=$((i + 1))
+      shot="$(printf '%s/shot-%03d' "$DIR" "$i")"
+      if grab "$shot"; then
+        cp "$shot.png" "$DIR/latest.png"
+        LAST_SHOT=$(date +%s)
+      fi
+    fi
+    # Screenshot on request from inside the VM (with OCR text back).
+    if [ -f "$SHARE/shot-request" ]; then
+      req=$(head -n 1 "$SHARE/shot-request" 2>/dev/null | tr -cd 'a-zA-Z0-9_-')
+      rm -f "$SHARE/shot-ack"
+      if [ -n "$req" ] && grab "$DIR/req-$req"; then
+        ocr_shot "$DIR/req-$req.png"
+        touch "$SHARE/shot-ack"
+      fi
+    fi
+    if [ -s "$REPORT" ]; then
+      if grep -q '^DONE|' "$REPORT"; then
+        echo "t=${ELAPSED}s: $(tail -n 1 "$REPORT")"
+        READY=1
+        break
+      elif [ $((i % 10)) -eq 0 ]; then
+        echo "t=${ELAPSED}s: $(tail -n 1 "$REPORT" 2>/dev/null | cut -c1-140)"
+      fi
+    elif [ $((ELAPSED % 60)) -eq 0 ]; then
+      echo "t=${ELAPSED}s: waiting for $PHASE report (serial: $(tail -n 1 "$DIR/serial.log" 2>/dev/null | tr -d '\r' | cut -c1-80))"
+    fi
+  done
+
+  echo "Stopping the $PHASE VM."
+  mon "$MON" "quit" >/dev/null 2>&1
+  sleep 3
+  if [ -f "$DIR/qemu.pid" ]; then
+    kill "$(cat "$DIR/qemu.pid")" 2>/dev/null || true
+  fi
+  if [ "$READY" -ne 1 ]; then
+    echo "Phase $PHASE did not finish within ${LIMIT} seconds."
+    echo "Last serial lines:"
+    tail -n 30 "$DIR/serial.log" 2>/dev/null
+    return 1
+  fi
+  echo "== $PHASE report:"
+  cat "$REPORT"
+  return 0
+}
+
+# ---------- phase 1: install the ISO to the virtual disk ----------
+if ! run_phase first install "$TIMEOUT"; then
+  echo "The install phase failed or timed out."
+  exit 1
+fi
+if ! grep -q '^DONE|ok=1' "$OUT/first/share/install-report.txt"; then
+  echo "Calamares did not finish the install cleanly."
+  exit 1
+fi
+
+# ---------- phase 2: boot the installed disk and run the self-test ----------
+if ! run_phase second installed "$BOOT_TIMEOUT"; then
+  echo "The installed-system boot test failed or timed out."
+  exit 1
+fi
+
+PASSES=$(grep -c '^PASS|' "$OUT/second/share/report.txt" 2>/dev/null || echo 0)
+FAILS=$(grep -c '^FAIL|' "$OUT/second/share/report.txt" 2>/dev/null || echo 0)
+echo "== Installed-system self-test: $PASSES passed, $FAILS failed."
+
+if [ "$FAILS" -ne 0 ]; then
+  echo "Some checks failed on the installed system."
+  exit 1
+fi
+if [ "$PASSES" -lt 42 ]; then
+  echo "Expected at least 42 passing checks on the installed system, got $PASSES."
+  exit 1
+fi
+
+echo "== Screenshots:"
+ls -1 "$OUT/second"/req-*.png 2>/dev/null | head -n 20
+for f in req-desktop.png req-look.png req-lock.png req-login.png; do
+  if [ ! -s "$OUT/second/$f" ]; then
+    echo "Missing required installed-system screenshot: $f"
+    exit 1
+  fi
+done
+echo "All install test checks passed on the installed system."
