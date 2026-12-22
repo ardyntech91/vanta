@@ -1,0 +1,19 @@
+#!/bin/sh
+# Installs Bottles (the Windows apps manager) from Flathub, its official source.
+# If the download fails during the build, the ISO still builds. The
+# "Vanta Windows Apps" helper can install Bottles later with one click.
+set -u
+
+if ! command -v flatpak >/dev/null 2>&1; then
+  echo "Vanta: flatpak is missing, Bottles was not installed."
+  exit 0
+fi
+
+flatpak remote-add --if-not-exists --system flathub https://flathub.org/repo/flathub.flatpakrepo || true
+
+if flatpak install --system --noninteractive -y flathub com.usebottles.bottles; then
+  echo "Vanta: Bottles installed from Flathub."
+else
+  echo "Vanta: Bottles was not installed during the build. The Windows Apps helper can install it later."
+fi
+exit 0
