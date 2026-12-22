@@ -170,3 +170,17 @@ jobs:
             boot-test/serial.log
           retention-days: 14
           if-no-files-found: warn
+
+      - name: Check the self-test result
+        run: |
+          if [ ! -f boot-test/share/report.txt ]; then
+            echo "No self-test report was written. The live system did not finish the self-test."
+            exit 1
+          fi
+          cat boot-test/share/report.txt
+          grep -q '^DONE|' boot-test/share/report.txt || { echo "The self-test did not finish."; exit 1; }
+          if grep -q '^FAIL|' boot-test/share/report.txt; then
+            echo "The self-test found failures."
+            exit 1
+          fi
+          echo "The self-test passed."
