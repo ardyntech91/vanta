@@ -6,7 +6,7 @@ This test is safe. A virtual machine (VM) is a fake computer running in a window
 
 - A computer (Windows, macOS or Linux) with **8 GB RAM** and **30 GB free disk**.
 - **VirtualBox**, free from `virtualbox.org`. Install it with the normal installer.
-- The Vanta ISO from [BUILD.md](BUILD.md). The file name ends in `.iso` and is about 3–4 GB.
+- The Vanta ISO from [BUILD.md](BUILD.md). The file name ends in `.iso` and is about 3.5–4.5 GB.
 - About 30 minutes.
 
 If your computer has less than 8 GB RAM, stop and tell me. We will find another way.
@@ -30,20 +30,22 @@ If your computer has less than 8 GB RAM, stop and tell me. We will find another 
 3. If a boot menu appears, press Enter on the first entry.
 4. KDE should start and log in as user `vanta` by itself. If it asks for a password, try leaving it empty.
 
-## Part 3: Check these (tick each one)
+## Part 3: Check these (Phase 1 and 2)
 
 | # | Check | How | Pass / Fail / Notes |
 |---|---|---|---|
-| 1 | Desktop appears | You see a dark desktop with a big V and "VANTA" on the wallpaper | |
-| 2 | Colours are Vanta Dark | Open the application menu (bottom left) → **System Settings** → **Colors & Themes** → **Colors**. `VantaDark` should be selected, with dark violet colours | |
-| 3 | Wallpaper applied by Vanta | Open **Konsole** (terminal) from the menu and type `ls ~/.config/vanta-first-run-done`. It should print the file name | |
+| 1 | Desktop appears | You see a dark desktop with the Vanta wallpaper (big V and "VANTA") and a bottom panel with the start menu at the bottom left | |
+| 2 | Colours are Vanta Dark | Open the application menu → **System Settings** → **Colors & Themes** → **Colors**. `Vanta Dark` should be selected | |
+| 3 | First-run file | Open **Konsole** (terminal) from the menu and type `ls ~/.config/vanta-first-run-done`. It should print the file name | |
 | 4 | Version info | In Konsole type `cat /etc/os-release` and `plasmashell --version`. Send me the first two lines of each | |
-| 5 | Wine is present | In Konsole type `wine --version`. It should print a version like `wine-10.x` | |
-| 6 | Windows app test | In Konsole type `wine notepad`. A small Windows Notepad window should open. Close it. If it fails, write the error | |
-| 7 | Browser works | Open **Firefox** from the menu. A browser window should open | |
-| 8 | Changing the look works | Right-click the desktop → **Configure Desktop and Wallpaper**. Pick a different wallpaper. It should change | |
-| 9 | Login screen | Open the application menu → **Log Out**. Look at the login screen. Log back in with user `vanta` | |
-| 10 | Shut down | Application menu → **Shut Down** (or Power / Leave → Shut Down). The VM window should close | |
+| 5 | Vanta Look works | Application menu → **Vanta Look** → pick **Vanta Cyber**. Colours and wallpaper should change to cyan and black. Then pick **Vanta Amethyst** and **Vanta Light**. Then pick **Reset panel and colours to the Vanta layout** | |
+| 6 | Change anything | Right-click desktop → **Configure Desktop and Wallpaper**. Pick a different wallpaper. Then System Settings → **Colors & Themes** → **Colors** → pick another scheme. Both should change | |
+| 7 | Wine is present | In Konsole type `wine --version`. It should print a version like `wine-10.x` | |
+| 8 | Windows app test | In Konsole type `wine notepad`. A small Windows Notepad window should open. Close it. If it fails, write the error | |
+| 9 | Bottles is present | In Konsole type `flatpak list --app` and look for `Bottles`. Then Application menu → **Vanta Windows Apps** → **Open Bottles** | |
+| 10 | Browser works | Open **Firefox** from the menu. A browser window should open | |
+| 11 | Login screen | Application menu → **Log Out**. Look at the login screen. It will look like standard KDE for now, not Vanta yet. Log back in with user `vanta` | |
+| 12 | Shut down | Application menu → **Shut Down** (or Power / Leave → Shut Down). The VM window should close | |
 
 ## Part 4: Send me the results
 
@@ -51,15 +53,17 @@ Copy this list into our chat and fill it in, or send photos of the screen. One l
 
 ```
 1. Desktop appeared: pass / fail
-2. VantaDark selected: pass / fail
+2. Vanta Dark selected: pass / fail
 3. First-run file: pass / fail
 4. os-release / Plasma version:
-5. wine version:
-6. wine notepad: pass / fail / error:
-7. Firefox: pass / fail
-8. Wallpaper change: pass / fail
-9. Logout screen: pass / fail / looks like:
-10. Shut down: pass / fail
+5. Vanta Look presets: pass / fail / notes:
+6. Changing look in settings: pass / fail
+7. wine version:
+8. wine notepad: pass / fail / error:
+9. Bottles: pass / fail / not installed
+10. Firefox: pass / fail
+11. Logout screen: pass / fail / looks like:
+12. Shut down: pass / fail
 Any other problems:
 ```
 
@@ -70,7 +74,7 @@ Any other problems:
 - **"No bootable medium found":** the ISO is not attached or not first in the boot order. Check **Settings** → **Storage** and **Settings** → **System** → **Boot Order** (Optical first).
 - **Window is too small:** click **View** → **Full-screen Mode**, or **View** → **Virtual Screen 1** → **Scale to 200%**.
 - **Mouse is captured:** press the **Host key** shown at the bottom right of the VM window (usually Right Ctrl) to release it.
-- **Never** install Vanta to your real disk during Phase 1. If you see an "Install" icon on the desktop, you can ignore it.
+- **Never** install Vanta to your real disk during this test. Installer testing is only on the virtual disk, in [INSTALLER-TEST-PLAN.md](INSTALLER-TEST-PLAN.md).
 
 ## Safety notes
 
