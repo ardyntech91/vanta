@@ -1,0 +1,28 @@
+#!/bin/sh
+# Makes the installer menu entry and desktop icon say Vanta, with the Vanta logo.
+# The launcher command keeps its Debian name because Calamares helpers use it.
+set -u
+
+DESK=/usr/share/applications/calamares-install-debian.desktop
+ICON=/usr/share/pixmaps/vanta-logo.png
+
+if [ -f "$DESK" ]; then
+  sed -i \
+    -e 's/^Name=.*/Name=Install Vanta/' \
+    -e 's/^GenericName=.*/GenericName=Vanta Installer/' \
+    -e 's/^Comment=.*/Comment=Install Vanta on this computer/' \
+    -e 's/^Icon=.*/Icon=\/usr\/share\/pixmaps\/vanta-logo.png/' \
+    -e 's/^Keywords=.*/Keywords=calamares;system;install;vanta;installer;/' \
+    "$DESK"
+fi
+
+if [ -f "$ICON" ]; then
+  cp "$ICON" /usr/share/pixmaps/install-debian.png
+fi
+
+if [ -f /usr/share/applications/calamares.desktop ]; then
+  sed -i -e 's/^Name=Calamares$/Name=Vanta Installer/' /usr/share/applications/calamares.desktop
+fi
+
+echo "Vanta: installer entry and desktop icon now use the Vanta name and logo."
+exit 0

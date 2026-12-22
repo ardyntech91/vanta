@@ -1,7 +1,5 @@
 [Unit]
 Description=Vanta live self-test (runs only when a test host share is attached)
-After=graphical.target
-ConditionPathExists=/run/live/medium
 
 [Service]
 Type=oneshot

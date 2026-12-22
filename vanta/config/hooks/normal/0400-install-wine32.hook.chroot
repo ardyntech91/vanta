@@ -1,0 +1,15 @@
+#!/bin/sh
+# Adds 32-bit support so Wine can run both 32-bit and 64-bit Windows apps.
+# Many Windows programs and older games are 32-bit only.
+# If this fails, the ISO still builds and 64-bit Windows apps still work.
+set -u
+
+dpkg --add-architecture i386
+apt-get update || true
+
+if DEBIAN_FRONTEND=noninteractive apt-get install -y wine32:i386; then
+  echo "Vanta: 32-bit Wine support (wine32) is installed."
+else
+  echo "Vanta: wine32 was not installed. 64-bit Windows apps still work."
+fi
+exit 0

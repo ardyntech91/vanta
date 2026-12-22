@@ -6,6 +6,7 @@ set -u
 
 BG="/usr/share/backgrounds/vanta"
 MARKER="$HOME/.config/vanta-preset"
+KDEGLOBALS="$HOME/.config/kdeglobals"
 
 list_presets() {
   cat <<'EOF'
@@ -14,6 +15,42 @@ vanta-cyber|Vanta Cyber|VantaCyber|vanta-cyber.png
 vanta-amethyst|Vanta Amethyst|VantaAmethyst|vanta-amethyst.png
 vanta-light|Vanta Light|VantaLight|vanta-light.png
 EOF
+}
+
+# Prints the colour scheme name that is saved in kdeglobals.
+scheme_in_file() {
+  [ -f "$KDEGLOBALS" ] || return 0
+  awk -F= '/^\[/ { section=$0 } section=="[General]" && $1=="ColorScheme" { print $2; exit }' "$KDEGLOBALS"
+}
+
+# Applies a colour scheme to the running desktop and saves it in kdeglobals.
+# The direct file write makes the choice stick even when the desktop is still
+# busy applying a new panel layout.
+set_scheme() {
+  want="$1"
+  used=0
+  if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+    plasma-apply-colorscheme "$want" >/dev/null 2>&1 || true
+    used=1
+  fi
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
+    used=1
+  elif command -v kwriteconfig5 >/dev/null 2>&1; then
+    kwriteconfig5 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
+    used=1
+  fi
+  if [ "$used" -eq 0 ]; then
+    echo "Neither plasma-apply-colorscheme nor kwriteconfig6 is installed." >&2
+    return 1
+  fi
+  i=0
+  while [ "$i" -lt 20 ]; do
+    [ "$(scheme_in_file)" = "$want" ] && return 0
+    sleep 0.5
+    i=$((i + 1))
+  done
+  return 1
 }
 
 apply_preset() {
@@ -34,14 +71,10 @@ apply_preset() {
 
   if [ "$reset_layout" = "1" ] && command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
     plasma-apply-lookandfeel -a org.vanta.dark.desktop >/dev/null 2>&1 || true
+    sleep 2
   fi
 
-  if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-    plasma-apply-colorscheme "$scheme" >/dev/null 2>&1 || ok=0
-  else
-    echo "plasma-apply-colorscheme is missing." >&2
-    ok=0
-  fi
+  set_scheme "$scheme" || ok=0
 
   if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
     plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 || ok=0
