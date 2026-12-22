@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Windows Apps
+Comment=Run Windows programs with Wine and Bottles
+Exec=/usr/local/bin/vanta-windows-apps gui
+Icon=/usr/share/pixmaps/vanta-logo.svg
+Terminal=false
+StartupNotify=false
+Categories=Utility;System;
