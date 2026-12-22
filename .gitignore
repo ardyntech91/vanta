@@ -26,3 +26,12 @@ vanta/config/includes.chroot/etc/calamares/branding/vanta/vanta-welcome.png
 __pycache__/
 # Preview picture rendered from the wallpaper SVG
 vanta/config/includes.chroot/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/previews/preview.png
+
+# Vanta theme PNG files rendered by tools/render-assets.sh
+vanta/config/includes.chroot/usr/share/sddm/themes/vanta/*.png
+vanta/config/includes.chroot/usr/share/plymouth/themes/vanta/*.png
+vanta/config/includes.chroot/usr/share/vanta/lockscreen/vanta-logo.png
+
+# Vanta fonts downloaded by tools/fetch-fonts.sh (Google Fonts, OFL)
+vanta/config/includes.chroot/usr/share/fonts/truetype/vanta/
+vanta/config/includes.chroot/usr/share/doc/vanta-fonts/

@@ -29,10 +29,11 @@ jobs:
           sudo apt-get clean
           df -h /
 
-      - name: Prepare scripts and preset artwork
+      - name: Prepare scripts, fonts and preset artwork
         run: |
           sh tools/fix-modes.sh
           python3 tools/make-presets.py
+          sh tools/fetch-fonts.sh
 
       - name: Check the scripts before the build
         run: |
@@ -118,10 +119,25 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Two real boots of the same ISO:
+  #  1. BIOS (SeaBIOS) at 1024x768 (QEMU std VGA)
+  #  2. UEFI (OVMF) at 1920x1080 (virtio-vga with EDID)
+  # Both run the full self-test, including screenshots of the boot splash,
+  # the lock screen and the login screen.
   boot-test:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: bios-1024x768
+            firmware: bios
+            video: std
+          - name: uefi-1920x1080
+            firmware: uefi
+            video: "1920"
     steps:
       - name: Get the Vanta files
         uses: actions/checkout@v4
@@ -140,11 +156,12 @@ jobs:
           sudo apt-get clean
           df -h /
 
-      - name: Install QEMU and screen tools
+      - name: Install QEMU, OVMF and screen tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils netpbm tesseract-ocr >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils netpbm tesseract-ocr ovmf >/dev/null
           qemu-system-x86_64 --version | head -n 1
+          ls -l /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm
             echo "KVM is ready."
@@ -152,20 +169,24 @@ jobs:
             echo "No /dev/kvm: QEMU will use slow software emulation."
           fi
 
-      - name: Boot Vanta in the VM and run the self-test
+      - name: Boot Vanta in the VM and run the self-test (${{ matrix.name }})
         continue-on-error: true
+        env:
+          VANTA_FIRMWARE: ${{ matrix.firmware }}
+          VANTA_VIDEO: ${{ matrix.video }}
         run: |
           ls -lh iso/
-          sh tools/boot-test.sh iso/live-image-amd64.hybrid.iso boot-test 1500
+          sh tools/boot-test.sh iso/live-image-amd64.hybrid.iso boot-test 1800
 
       - name: Upload the boot test report and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vanta-boot-test
+          name: vanta-boot-test-${{ matrix.name }}
           path: |
             boot-test/share/*
             boot-test/shot-*.png
+            boot-test/req-*.png
             boot-test/latest.png
             boot-test/serial.log
           retention-days: 14
