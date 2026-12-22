@@ -1,0 +1,28 @@
+#!/bin/sh
+# Applies the Vanta default colours and wallpaper once, on the first login.
+# After that, the user can change anything in System Settings and it stays.
+MARKER="$HOME/.config/vanta-first-run-done"
+
+if [ -e "$MARKER" ]; then
+  exit 0
+fi
+
+mkdir -p "$HOME/.config"
+ok=1
+
+if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+  plasma-apply-colorscheme VantaDark >/dev/null 2>&1 || ok=0
+else
+  ok=0
+fi
+
+if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+  plasma-apply-wallpaperimage /usr/share/backgrounds/vanta/vanta-wallpaper.png >/dev/null 2>&1 || ok=0
+else
+  ok=0
+fi
+
+if [ "$ok" -eq 1 ]; then
+  touch "$MARKER"
+fi
+exit 0
