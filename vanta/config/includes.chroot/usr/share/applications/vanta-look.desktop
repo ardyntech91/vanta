@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Look
+Comment=Switch Vanta colour presets and wallpaper
+Exec=/usr/local/bin/vanta-look gui
+Icon=/usr/share/pixmaps/vanta-logo.svg
+Terminal=false
+StartupNotify=false
+Categories=Settings;DesktopSettings;
