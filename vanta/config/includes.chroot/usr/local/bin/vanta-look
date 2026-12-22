@@ -1,0 +1,139 @@
+#!/bin/sh
+# Vanta Look - switch between the Vanta colour and wallpaper presets.
+# It changes only the current user's desktop. Every detail can still be
+# changed in System Settings -> Colors & Themes, and it stays changed.
+set -u
+
+BG="/usr/share/backgrounds/vanta"
+MARKER="$HOME/.config/vanta-preset"
+
+list_presets() {
+  cat <<'EOF'
+vanta-dark|Vanta Dark|VantaDark|vanta-wallpaper.png
+vanta-cyber|Vanta Cyber|VantaCyber|vanta-cyber.png
+vanta-amethyst|Vanta Amethyst|VantaAmethyst|vanta-amethyst.png
+vanta-light|Vanta Light|VantaLight|vanta-light.png
+EOF
+}
+
+apply_preset() {
+  id="$1"
+  reset_layout="${2:-0}"
+
+  line="$(list_presets | grep "^${id}|" | head -n 1)"
+  if [ -z "$line" ]; then
+    echo "Unknown preset: $id" >&2
+    return 1
+  fi
+
+  name="$(printf '%s' "$line" | cut -d'|' -f2)"
+  scheme="$(printf '%s' "$line" | cut -d'|' -f3)"
+  wall="$BG/$(printf '%s' "$line" | cut -d'|' -f4)"
+
+  ok=1
+
+  if [ "$reset_layout" = "1" ] && command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
+    plasma-apply-lookandfeel -a org.vanta.dark.desktop >/dev/null 2>&1 || true
+  fi
+
+  if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+    plasma-apply-colorscheme "$scheme" >/dev/null 2>&1 || ok=0
+  else
+    echo "plasma-apply-colorscheme is missing." >&2
+    ok=0
+  fi
+
+  if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+    plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 || ok=0
+  else
+    echo "plasma-apply-wallpaperimage is missing." >&2
+    ok=0
+  fi
+
+  if [ "$ok" -eq 1 ]; then
+    mkdir -p "$HOME/.config"
+    printf '%s\n' "$id" > "$MARKER"
+    echo "Applied preset: $name"
+    return 0
+  fi
+
+  echo "Could not apply the preset. Is the KDE Plasma desktop running?" >&2
+  return 1
+}
+
+gui() {
+  if ! command -v kdialog >/dev/null 2>&1; then
+    echo "kdialog is not installed. Use: vanta-look apply <preset>"
+    list_presets | cut -d'|' -f1,2
+    return 1
+  fi
+
+  choice="$(kdialog --title "Vanta Look" \
+    --menu "Choose a Vanta preset.\nYou can change any detail later in System Settings." \
+    vanta-dark "Vanta Dark (default) - violet and cyan" \
+    vanta-cyber "Vanta Cyber - clean cyan and black" \
+    vanta-amethyst "Vanta Amethyst - deep violet" \
+    vanta-light "Vanta Light - bright with violet accents" \
+    reset-layout "Reset panel and colours to the Vanta layout")" || return 0
+
+  case "$choice" in
+    reset-layout)
+      if apply_preset vanta-dark 1; then
+        kdialog --title "Vanta Look" --passivepopup "Panel and colours reset to the Vanta layout." 4
+      else
+        kdialog --title "Vanta Look" --error "Could not apply the Vanta layout."
+      fi
+      ;;
+    *)
+      if apply_preset "$choice" 0; then
+        kdialog --title "Vanta Look" --passivepopup "Vanta Look applied. Change anything in System Settings." 4
+      else
+        kdialog --title "Vanta Look" --error "Could not apply the preset."
+      fi
+      ;;
+  esac
+}
+
+usage() {
+  cat <<'EOF'
+Vanta Look - switch Vanta presets. Changes apply to your user only.
+
+  vanta-look gui                  Open the preset picker
+  vanta-look list                 List presets and the current one
+  vanta-look apply <preset>       Apply a preset (colour scheme and wallpaper)
+  vanta-look reset                Reset panel and colours to the Vanta layout
+EOF
+}
+
+case "${1:-gui}" in
+  gui)
+    gui
+    ;;
+  list)
+    current="$(cat "$MARKER" 2>/dev/null || echo none)"
+    list_presets | while IFS='|' read -r id name scheme wall; do
+      if [ "$id" = "$current" ]; then
+        echo "* $id  ($name)"
+      else
+        echo "  $id  ($name)"
+      fi
+    done
+    ;;
+  apply)
+    if [ -z "${2:-}" ]; then
+      usage
+      exit 1
+    fi
+    apply_preset "$2" "${3:-0}"
+    ;;
+  reset)
+    apply_preset vanta-dark 1
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac
