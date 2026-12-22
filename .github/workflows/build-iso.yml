@@ -55,7 +55,7 @@ jobs:
               sh tools/render-assets.sh;
               echo "== Running live-build";
               cd vanta;
-              lb build > /work/lb-build.log 2>&1 || { echo "== live-build failed. Last 120 log lines:"; tail -n 120 /work/lb-build.log; exit 1; };
+              lb build > /work/lb-build.log 2>&1 || { echo "== live-build failed. Key log lines:"; grep -aE "^(E:|Err:|W: |Vanta:|P: Begin|\[)" /work/lb-build.log | tail -n 25 | cut -c1-260; echo "== Last 8 log lines:"; tail -n 8 /work/lb-build.log | cut -c1-260; exit 1; };
               echo "== live-build finished"'
           ls -lh vanta/live-image-amd64.hybrid.iso
 
