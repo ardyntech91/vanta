@@ -10,11 +10,12 @@
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
-# Use a different mount point than the self-test: the self-test may still
-# have hostshare mounted at /mnt/vanta-host when it skips itself for the
-# install test. 9p allows the same tag at two mount points.
-HOST=/mnt/vanta-install-host
-REPORT=$HOST/install-report.txt
+# The self-test starts at the same time and may already have hostshare
+# mounted at /mnt/vanta-host before it skips itself for the install test.
+# QEMU 9p allows only one mount of a tag, so unmount the self-test's mount
+# and take the tag over. If that does not work, reuse its mount directly.
+TMPHOST=/mnt/vanta-install-host
+HOST=""
 LOG=/tmp/vanta-install-test.log
 KEEPALIVE_PID=""
 
@@ -25,23 +26,29 @@ serial() {
 }
 serial "BOOT|vanta-install-test started"
 
-mkdir -p "$HOST"
+mkdir -p "$TMPHOST"
 modprobe 9p 2>/dev/null || true
 modprobe 9pnet_virtio 2>/dev/null || true
 MOUNTED=0
 i=0
 while [ "$i" -lt 30 ]; do
-  if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
+  umount /mnt/vanta-host 2>/dev/null || true
+  if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$TMPHOST" 2>/dev/null; then
     MOUNTED=1
     break
   fi
   sleep 2
   i=$((i + 1))
 done
-if [ "$MOUNTED" != 1 ]; then
+if [ "$MOUNTED" = 1 ]; then
+  HOST=$TMPHOST
+elif [ -e /mnt/vanta-host/install-mode ]; then
+  HOST=/mnt/vanta-host
+else
   serial "END|host share did not mount"
   exit 0
 fi
+REPORT=$HOST/install-report.txt
 if [ ! -e "$HOST/install-mode" ]; then
   umount "$HOST" 2>/dev/null || true
   exit 0
@@ -54,9 +61,7 @@ say() {
   echo "$*"
   echo "$*" >> "$LOG"
   echo "$*" >> "$REPORT"
-  if [ -e /dev/ttyS0 ]; then
-    echo "VANTA-INSTALL|$*" >> /dev/ttyS0 2>/dev/null || true
-  fi
+  serial "$*"
 }
 
 finish() {
