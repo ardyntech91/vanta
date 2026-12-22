@@ -23,6 +23,9 @@ for f in \
   /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml \
   /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml \
   /usr/share/vanta/lockscreen/vanta-logo.png \
+  /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/Splash.qml \
+  /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/images/bg.png \
+  /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/images/vanta-logo.png \
   /usr/share/fonts/truetype/vanta/ArchivoBlack-Regular.ttf \
   /usr/share/fonts/truetype/vanta/BarlowCondensed-SemiBold.ttf \
   /usr/share/fonts/truetype/vanta/BarlowCondensed-Medium.ttf
@@ -34,7 +37,7 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 
-# Fonts for the login screen and the lock screen.
+# Fonts for the login screen, splash screens and the lock screen.
 fc-cache -f >/dev/null 2>&1 || true
 
 # Login screen (SDDM): the theme is selected in zz-vanta.conf.

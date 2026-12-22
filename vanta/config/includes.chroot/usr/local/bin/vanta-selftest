@@ -242,8 +242,8 @@ missing=""
 for f in theme.conf Main.qml metadata.desktop bg.png logo.png; do
   [ -s "/usr/share/sddm/themes/vanta/$f" ] || missing="$missing $f"
 done
-if [ -z "$missing" ] && grep -q 'sddm.login' /usr/share/sddm/themes/vanta/Main.qml 2>/dev/null; then
-  pass "sddm-theme-files" "Vanta SDDM theme files are installed in /usr/share/sddm/themes/vanta"
+if [ -z "$missing" ] && grep -q 'sddm.login' /usr/share/sddm/themes/vanta/Main.qml 2>/dev/null && grep -q '^QtVersion=6' /usr/share/sddm/themes/vanta/metadata.desktop 2>/dev/null; then
+  pass "sddm-theme-files" "Vanta SDDM theme files are installed in /usr/share/sddm/themes/vanta (QtVersion=6)"
 else
   fail "sddm-theme-files" "missing or incomplete:$missing"
 fi
@@ -294,6 +294,20 @@ if [ -s "$LOCKDIR/LockScreenUi.qml" ] && [ -s "$LOCKDIR/LockScreen.qml" ] && [ -
   pass "lockscreen-files" "Vanta lock screen QML is installed in the Plasma shell package"
 else
   fail "lockscreen-files" "lock screen files missing or not Vanta in $LOCKDIR"
+fi
+
+SPLASHDIR=/usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash
+if [ -s "$SPLASHDIR/Splash.qml" ] && [ -s "$SPLASHDIR/images/bg.png" ] && [ -s "$SPLASHDIR/images/vanta-logo.png" ] && grep -q 'property int stage' "$SPLASHDIR/Splash.qml"; then
+  pass "splash-files" "Vanta Plasma startup splash files are installed in org.vanta.dark.desktop"
+else
+  fail "splash-files" "startup splash files missing in $SPLASHDIR"
+fi
+
+laf=$(cfg /etc/xdg/kdeglobals KDE LookAndFeelPackage)
+if [ "$laf" = "org.vanta.dark.desktop" ]; then
+  pass "lookandfeel-default" "system kdeglobals uses LookAndFeelPackage=org.vanta.dark.desktop"
+else
+  fail "lookandfeel-default" "LookAndFeelPackage='${laf:-missing}'"
 fi
 
 # ---------- screenshots and Vanta Look window ----------
@@ -527,16 +541,20 @@ if [ "$DESKTOP" = 1 ]; then
     i=$((i + 1))
   done
   if [ "$LOCKED" = 1 ]; then
-    sleep 7
+    # The lock screen QML can take a while to draw on software rendering.
+    sleep 16
     pass "lock-screen" "kscreenlocker greeter is running after the lock request"
     if req_shot lock; then
       info "screenshot-lock" "host saved req-lock.png"
     else
       fail "screenshot-lock" "host did not take the lock screen screenshot"
     fi
+    sleep 5
+    req_shot lock2 && info "screenshot-lock2" "host saved req-lock2.png"
   else
     fail "lock-screen" "kscreenlocker greeter did not start within 25 s"
   fi
+  journalctl -b --no-pager 2>/dev/null | grep -iE 'kscreenlocker|LockScreenUi|ksld|screenlocker' | tail -n 120 > "$HOST/lock.log" 2>/dev/null || true
   loginctl unlock-session >/dev/null 2>&1 || runuser -u "$LIVE_USER" -- loginctl unlock-session >/dev/null 2>&1 || true
   sleep 4
   if pgrep -f kscreenlocker_greet >/dev/null 2>&1; then
