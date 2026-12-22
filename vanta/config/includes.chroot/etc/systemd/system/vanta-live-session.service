@@ -1,0 +1,13 @@
+[Unit]
+Description=Vanta: use the X11 Plasma session for live automatic login
+After=live-config.service
+Before=sddm.service display-manager.service
+ConditionPathExists=/etc/sddm.conf
+ConditionKernelCommandLine=boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanta-live-session
+
+[Install]
+WantedBy=graphical.target

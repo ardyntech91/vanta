@@ -1,0 +1,13 @@
+#!/bin/sh
+# Enables the Vanta live-only systemd units. The GitHub API cannot store
+# symbolic links, so the links are made here, during the build.
+set -eu
+
+mkdir -p /etc/systemd/system/graphical.target.wants /etc/systemd/system/multi-user.target.wants
+
+ln -sf /etc/systemd/system/vanta-live-session.service \
+  /etc/systemd/system/graphical.target.wants/vanta-live-session.service
+ln -sf /etc/systemd/system/vanta-selftest.service \
+  /etc/systemd/system/multi-user.target.wants/vanta-selftest.service
+
+echo "Vanta: live session and self-test units are enabled."

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs only in the live system, after live-config has written /etc/sddm.conf.
+# live-config picks the "plasma.desktop" session, which is Wayland in Plasma 6.
+# This script switches automatic login to the X11 Plasma session
+# (plasmax11.desktop). X11 works on more virtual machines and graphics cards.
+# The script does nothing in an installed system (no /etc/sddm.conf there).
+CONF=/etc/sddm.conf
+[ -f "$CONF" ] || exit 0
+if grep -q '^Session=' "$CONF"; then
+  sed -i 's/^Session=.*/Session=plasmax11.desktop/' "$CONF"
+fi
+exit 0

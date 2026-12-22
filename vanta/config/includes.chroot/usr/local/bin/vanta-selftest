@@ -1,0 +1,387 @@
+#!/bin/sh
+# Vanta live self-test.
+#
+# This runs inside a Vanta live system only when a test host gives the VM a
+# share folder (QEMU 9p, tag "hostshare"). A normal boot has no such folder,
+# so this script exits at once.
+#
+# It checks: the desktop session, the first-login result, every Vanta Look
+# preset, Vanta Look and Vanta Windows Apps windows, Wine, Bottles and the
+# Calamares branding. Results are written to the share folder (report.txt)
+# and to the serial port.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+REPORT=$HOST/report.txt
+LOG=/tmp/vanta-selftest.log
+HOST_OK=0
+
+mkdir -p "$HOST"
+modprobe 9p 2>/dev/null || true
+modprobe 9pnet_virtio 2>/dev/null || true
+if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
+  HOST_OK=1
+else
+  # No test host share: this is a normal boot.
+  exit 0
+fi
+
+: > "$LOG"
+: > "$REPORT"
+
+say() {
+  echo "$*"
+  echo "$*" >> "$LOG"
+  echo "$*" >> "$REPORT"
+  if [ -e /dev/ttyS0 ]; then
+    echo "VANTA-SELFTEST|$*" >> /dev/ttyS0 2>/dev/null || true
+  fi
+}
+pass() { say "PASS|$1|$2"; }
+fail() { say "FAIL|$1|$2"; }
+info() { say "INFO|$1|$2"; }
+
+# Read one key from an INI-style file (kdeglobals, appletsrc).
+cfg() {
+  python3 - "$@" <<'PY'
+import configparser
+import sys
+path, section, key = sys.argv[1], sys.argv[2], sys.argv[3]
+c = configparser.RawConfigParser(strict=False, interpolation=None)
+c.optionxform = str
+try:
+    c.read(path)
+    print(c.get(section, key, fallback=""))
+except Exception:
+    print("")
+PY
+}
+
+say "START|vanta-selftest $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+info "kernel" "$(uname -r)"
+info "os-release" "$(. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME")"
+
+# ---------- live user and desktop session ----------
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+if [ -z "$LIVE_USER" ] || ! getent passwd "$LIVE_USER" >/dev/null 2>&1; then
+  fail "user" "no live user found"
+  say "DONE|pass=0 fail=1"
+  exit 0
+fi
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+info "user" "$LIVE_USER uid=$LIVE_UID home=$LIVE_HOME"
+
+i=0
+while [ "$i" -lt 72 ]; do
+  pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && break
+  sleep 5
+  i=$((i + 1))
+done
+DESKTOP=0
+if pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  DESKTOP=1
+  pass "desktop" "plasmashell is running for $LIVE_USER after $((i * 5)) s"
+else
+  fail "desktop" "plasmashell did not start within 360 s"
+fi
+info "plasmashell" "$(timeout 10 plasmashell --version 2>&1 | head -n 1)"
+
+# Copy the session environment (display, dbus, runtime folder) from plasmashell.
+PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+  val=""
+  if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+    val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+  fi
+  export "$v=$val"
+done
+SESSION_TYPE=x11
+[ -n "$WAYLAND_DISPLAY" ] && SESSION_TYPE=wayland
+info "session" "type=$SESSION_TYPE DISPLAY=${DISPLAY:-none} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-none} runtime=${XDG_RUNTIME_DIR:-none}"
+
+# Run a command as the live user inside the desktop session.
+asrun() {
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE="$SESSION_TYPE" \
+    "$@"
+}
+
+APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+scheme_now() {
+  s=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
+  [ -n "$s" ] || s=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE ColorScheme)
+  echo "$s"
+}
+wallpaper_now() {
+  grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//'
+}
+
+shot() {
+  asrun timeout 25 spectacle -b -n -f -o "$HOST/$1" >/dev/null 2>&1 && [ -s "$HOST/$1" ]
+}
+
+# ---------- first login result ----------
+i=0
+while [ "$i" -lt 24 ] && [ ! -e "$LIVE_HOME/.config/vanta-first-run-done" ]; do
+  sleep 5
+  i=$((i + 1))
+done
+if [ -e "$LIVE_HOME/.config/vanta-first-run-done" ]; then
+  pass "first-run" "first-login script finished and wrote its marker"
+else
+  fail "first-run" "first-login marker $LIVE_HOME/.config/vanta-first-run-done is missing"
+fi
+
+pre=$(cat "$LIVE_HOME/.config/vanta-preset" 2>/dev/null)
+[ "$pre" = "vanta-dark" ] && pass "first-run-preset" "preset marker = vanta-dark" || fail "first-run-preset" "preset marker = '${pre:-missing}'"
+
+sc=$(scheme_now)
+[ "$sc" = "VantaDark" ] && pass "first-run-colours" "kdeglobals ColorScheme = VantaDark" || fail "first-run-colours" "kdeglobals ColorScheme = '${sc:-missing}'"
+
+wp=$(wallpaper_now)
+case "$wp" in
+  *vanta-wallpaper.png) pass "first-run-wallpaper" "Image=$wp" ;;
+  *) fail "first-run-wallpaper" "Image='${wp:-missing}'" ;;
+esac
+
+missing=""
+for app in org.kde.plasma.kickoff org.kde.plasma.pager org.kde.plasma.icontasks org.kde.plasma.marginsseparator org.kde.plasma.systemtray org.kde.plasma.digitalclock org.kde.plasma.showdesktop; do
+  grep -q "$app" "$APPSRC" 2>/dev/null || missing="$missing $app"
+done
+if [ -z "$missing" ]; then
+  pass "first-run-panel" "panel has kickoff, pager, icontasks, systemtray, clock, show desktop"
+else
+  fail "first-run-panel" "missing applets:$missing"
+fi
+
+# ---------- screenshots and Vanta Look window ----------
+if [ "$DESKTOP" = 1 ]; then
+  sleep 3
+  shot guest-desktop.png && pass "screenshot-desktop" "guest-desktop.png" || info "screenshot-desktop" "spectacle did not save a file"
+
+  ( asrun /usr/local/bin/vanta-look gui >/tmp/vanta-look-gui.log 2>&1 & )
+  sleep 6
+  if pgrep -u "$LIVE_UID" -x kdialog >/dev/null 2>&1; then
+    pass "look-window" "Vanta Look dialog opened (kdialog is running)"
+  else
+    fail "look-window" "Vanta Look dialog did not open: $(head -n 2 /tmp/vanta-look-gui.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  shot guest-vanta-look.png && info "screenshot-look" "guest-vanta-look.png"
+  pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1
+  sleep 1
+
+  ( asrun /usr/local/bin/vanta-windows-apps gui >/tmp/vanta-win-gui.log 2>&1 & )
+  sleep 6
+  if pgrep -u "$LIVE_UID" -x kdialog >/dev/null 2>&1; then
+    pass "winapps-window" "Vanta Windows Apps dialog opened (kdialog is running)"
+  else
+    fail "winapps-window" "Vanta Windows Apps dialog did not open: $(head -n 2 /tmp/vanta-win-gui.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  shot guest-vanta-windows-apps.png && info "screenshot-winapps" "guest-vanta-windows-apps.png"
+  pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1
+  sleep 1
+else
+  fail "look-window" "skipped: no desktop session"
+  fail "winapps-window" "skipped: no desktop session"
+fi
+
+# ---------- menu entries ----------
+for name in vanta-look vanta-windows-apps; do
+  f="/usr/share/applications/$name.desktop"
+  ex=$(sed -n 's/^Exec=//p' "$f" 2>/dev/null | awk '{print $1}')
+  ic=$(sed -n 's/^Icon=//p' "$f" 2>/dev/null)
+  if [ -f "$f" ] && [ -n "$ex" ] && [ -x "$ex" ] && [ -e "$ic" ]; then
+    pass "entry-$name" "menu entry present, Exec=$ex, Icon=$ic"
+  else
+    fail "entry-$name" "file=$f Exec=$ex (executable: $([ -x "$ex" ] && echo yes || echo no)) Icon=$ic"
+  fi
+done
+
+# ---------- presets ----------
+check_preset() {
+  id=$1
+  scheme=$2
+  want=$3
+  out=$(asrun /usr/local/bin/vanta-look apply "$id" 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    fail "preset-$id" "vanta-look apply failed rc=$rc: $(echo "$out" | tr '\n' ' ')"
+    return
+  fi
+  i=0
+  ok_s=0
+  while [ "$i" -lt 15 ]; do
+    [ "$(scheme_now)" = "$scheme" ] && { ok_s=1; break; }
+    sleep 1
+    i=$((i + 1))
+  done
+  i=0
+  ok_w=0
+  while [ "$i" -lt 15 ]; do
+    case "$(wallpaper_now)" in *"$want"*) ok_w=1; break ;; esac
+    sleep 1
+    i=$((i + 1))
+  done
+  m=$(cat "$LIVE_HOME/.config/vanta-preset" 2>/dev/null)
+  if [ "$ok_s" = 1 ] && [ "$ok_w" = 1 ] && [ "$m" = "$id" ]; then
+    pass "preset-$id" "colours=$scheme wallpaper=$want marker=$m"
+  else
+    fail "preset-$id" "colours=$(scheme_now) (want $scheme), wallpaper=$(wallpaper_now) (want $want, ok=$ok_w), marker=$m"
+  fi
+}
+
+check_preset vanta-cyber VantaCyber vanta-cyber.png
+[ "$DESKTOP" = 1 ] && shot guest-preset-cyber.png
+check_preset vanta-amethyst VantaAmethyst vanta-amethyst.png
+[ "$DESKTOP" = 1 ] && shot guest-preset-amethyst.png
+check_preset vanta-light VantaLight vanta-light.png
+[ "$DESKTOP" = 1 ] && shot guest-preset-light.png
+
+# Reset: panel layout, colours and wallpaper back to Vanta Dark.
+out=$(asrun /usr/local/bin/vanta-look reset 2>&1)
+rc=$?
+sleep 6
+reset_missing=""
+for app in org.kde.plasma.kickoff org.kde.plasma.icontasks org.kde.plasma.systemtray; do
+  grep -q "$app" "$APPSRC" 2>/dev/null || reset_missing="$reset_missing $app"
+done
+if [ "$rc" -eq 0 ] && [ "$(scheme_now)" = "VantaDark" ] && [ -z "$reset_missing" ]; then
+  pass "reset" "panel and colours reset to Vanta Dark"
+else
+  fail "reset" "rc=$rc colours=$(scheme_now) missing applets:$reset_missing out=$(echo "$out" | tr '\n' ' ')"
+fi
+case "$(wallpaper_now)" in
+  *vanta-wallpaper.png) pass "reset-wallpaper" "Image=$(wallpaper_now)" ;;
+  *) fail "reset-wallpaper" "Image='$(wallpaper_now)'" ;;
+esac
+
+# ---------- running the first-login script again is safe ----------
+asrun /usr/local/bin/vanta-look apply vanta-cyber >/dev/null 2>&1
+asrun /usr/local/bin/vanta-first-run >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$LIVE_HOME/.config/vanta-preset" 2>/dev/null)" = "vanta-cyber" ] && [ "$(scheme_now)" = "VantaCyber" ]; then
+  pass "first-run-repeat" "second run did nothing; Vanta Cyber stayed selected"
+else
+  fail "first-run-repeat" "rc=$rc preset=$(cat "$LIVE_HOME/.config/vanta-preset" 2>/dev/null) colours=$(scheme_now)"
+fi
+asrun /usr/local/bin/vanta-look reset >/dev/null 2>&1
+
+list=$(asrun /usr/local/bin/vanta-look list 2>&1)
+case "$list" in
+  *"* vanta-dark"*) pass "look-list" "list marks vanta-dark as current" ;;
+  *) fail "look-list" "$(echo "$list" | tr '\n' ' ')" ;;
+esac
+
+# ---------- Wine ----------
+ver=$(asrun sh -c 'wine --version 2>&1' 2>&1 | head -n 1)
+case "$ver" in
+  wine-*) pass "wine-version" "$ver" ;;
+  *) fail "wine-version" "${ver:-no output}" ;;
+esac
+
+out=$(asrun timeout 300 /usr/local/bin/vanta-windows-apps wine-setup 2>&1)
+rc=$?
+if [ "$rc" -eq 0 ] && [ -d "$LIVE_HOME/.wine/drive_c" ] && [ -e "$LIVE_HOME/.config/vanta/wine-defaults-done" ]; then
+  pass "wine-setup" "Wine prefix and Windows 10 defaults are ready"
+else
+  fail "wine-setup" "rc=$rc prefix=$([ -d "$LIVE_HOME/.wine/drive_c" ] && echo yes || echo no) marker=$([ -e "$LIVE_HOME/.config/vanta/wine-defaults-done" ] && echo yes || echo no) out=$(echo "$out" | tr '\n' ' ')"
+fi
+
+t0=$(date +%s)
+asrun timeout 120 /usr/local/bin/vanta-windows-apps wine-setup >/dev/null 2>&1
+rc=$?
+t1=$(date +%s)
+if [ "$rc" -eq 0 ] && [ $((t1 - t0)) -lt 45 ]; then
+  pass "wine-setup-repeat" "second run was quick ($((t1 - t0)) s)"
+else
+  fail "wine-setup-repeat" "rc=$rc took $((t1 - t0)) s"
+fi
+
+if [ "$DESKTOP" = 1 ]; then
+  ( asrun timeout 120 wine notepad >/tmp/wine-notepad.log 2>&1 & )
+  i=0
+  while [ "$i" -lt 30 ]; do
+    pgrep -u "$LIVE_UID" -f -i 'notepad' >/dev/null 2>&1 && break
+    sleep 2
+    i=$((i + 1))
+  done
+  sleep 12
+  if pgrep -u "$LIVE_UID" -f -i 'notepad' >/dev/null 2>&1; then
+    pass "wine-notepad" "wine notepad is running"
+    shot guest-wine-notepad.png && info "screenshot-notepad" "guest-wine-notepad.png"
+  else
+    fail "wine-notepad" "$(tail -n 3 /tmp/wine-notepad.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  pkill -u "$LIVE_UID" -f -i 'notepad' >/dev/null 2>&1
+  sleep 1
+fi
+
+# ---------- Flatpak and Bottles ----------
+fv=$(asrun flatpak --version 2>&1 | head -n 1)
+info "flatpak" "${fv:-missing}"
+if asrun flatpak info --system com.usebottles.bottles >/dev/null 2>&1; then
+  pass "bottles" "Bottles is installed for all users"
+elif asrun flatpak info --user com.usebottles.bottles >/dev/null 2>&1; then
+  pass "bottles" "Bottles is installed for the live user"
+else
+  fail "bottles" "Bottles is not in the live image (the helper can install it from Flathub)"
+fi
+info "flatpak-remotes" "$(asrun flatpak remotes 2>&1 | head -n 3 | tr '\n' ' ')"
+
+# ---------- Calamares installer ----------
+if grep -qx 'branding: vanta' /etc/calamares/settings.conf 2>/dev/null; then
+  pass "calamares-config" "settings.conf uses branding: vanta"
+else
+  fail "calamares-config" "settings.conf branding line: $(grep -n '^branding:' /etc/calamares/settings.conf 2>/dev/null | tr '\n' ' ')"
+fi
+missing=""
+for f in branding.desc show.qml vanta-logo.png vanta-welcome.png; do
+  [ -s "/etc/calamares/branding/vanta/$f" ] || missing="$missing $f"
+done
+if [ -z "$missing" ]; then
+  pass "calamares-files" "branding.desc, show.qml, vanta-logo.png, vanta-welcome.png are present"
+else
+  fail "calamares-files" "missing:$missing"
+fi
+if grep -q 'componentName:[[:space:]]*vanta' /etc/calamares/branding/vanta/branding.desc 2>/dev/null; then
+  pass "calamares-name" "branding.desc names the component vanta"
+else
+  fail "calamares-name" "componentName not found in branding.desc"
+fi
+calv=$(timeout 15 calamares --version 2>&1 | head -n 1)
+info "calamares-version" "${calv:-missing}"
+
+# Try to start Calamares without a screen. If the branding files are wrong,
+# it says so in this log.
+mkdir -p /tmp/cal-runtime
+chmod 700 /tmp/cal-runtime
+QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/cal-runtime timeout 25 calamares -d >/tmp/calamares-test.log 2>&1
+brand_lines=$(grep -iE 'brand' /tmp/calamares-test.log 2>/dev/null | head -n 5 | tr '\n' '|')
+err_lines=$(grep -iE 'failed to load|not found|error' /tmp/calamares-test.log 2>/dev/null | grep -i brand | head -n 3 | tr '\n' '|')
+if [ -n "$err_lines" ]; then
+  fail "calamares-branding-load" "$err_lines"
+elif [ -n "$brand_lines" ]; then
+  pass "calamares-branding-load" "$brand_lines"
+else
+  info "calamares-branding-load" "no branding line in log; log tail: $(tail -n 3 /tmp/calamares-test.log 2>/dev/null | tr '\n' '|')"
+fi
+
+# ---------- copy logs and finish ----------
+cp /tmp/vanta-selftest.log "$HOST/" 2>/dev/null || true
+cp /tmp/calamares-test.log "$HOST/" 2>/dev/null || true
+cp /tmp/wine-notepad.log "$HOST/" 2>/dev/null || true
+
+P=$(grep -c '^PASS|' "$REPORT" 2>/dev/null || echo 0)
+F=$(grep -c '^FAIL|' "$REPORT" 2>/dev/null || echo 0)
+say "DONE|pass=$P fail=$F"
+exit 0
