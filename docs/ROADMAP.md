@@ -11,6 +11,7 @@ Every push builds the ISO on GitHub Actions and then boots it in a virtual machi
 | 1 | Debian 13 + KDE Plasma live ISO, Vanta wallpaper and logo, boot menu that starts after 5 seconds, first-login script | `vanta/`, `tools/` | live desktop starts as `vanta`; Vanta Dark colours and wallpaper; bottom panel with Kickoff, pager, icon tasks, tray, clock, show desktop |
 | 2 | Four presets, Vanta Dark global theme (selectable in System Settings), Vanta panel layout template, Vanta Look helper, Vanta Windows Apps helper, Wine (32-bit and 64-bit), Bottles from Flathub, no KDE Welcome Center | `vanta/config/includes.chroot/`, `vanta/config/hooks/` | all presets apply and reset; helper windows open; Wine Notepad runs; Bottles is installed |
 | 3 | Calamares installer with Vanta branding, "Install Vanta" desktop icon and menu entry | `etc/calamares/branding/vanta/`, hooks | Calamares starts headless and logs `Loaded branding component "vanta"`; icon says Install Vanta |
+| 3b | Vanta look before the desktop: Plymouth boot splash (BIOS and UEFI), Plasma startup splash, SDDM login screen, lock screen with Vanta logo, clock and wallpaper, Archivo Black and Barlow Condensed fonts | `/usr/share/plymouth/themes/vanta/`, `/usr/share/sddm/themes/vanta/`, `org.vanta.dark.desktop/contents/splash/`, `/etc/xdg/kdeglobals`, hook `0600-vanta-themes` | theme files, fonts, settings and initramfs are checked; screenshots show the boot splash (BIOS 1024x768, UEFI 1920x1080), startup splash, lock screen and login screen in QEMU |
 
 ## What the automatic test cannot cover
 
@@ -27,7 +28,7 @@ Needs: a spare USB stick (8 GB or more), a real PC, and a way to boot from USB.
 4. Record the PC model, graphics card and Wi-Fi card. Fix any missing firmware package in the recipe.
 5. Try the installer on real hardware only after Phase 3 passes in the VM, and only after making a backup.
 
-What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, sound, suspend, real disk install, boot on UEFI and legacy BIOS.
+What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, sound, suspend and a real disk install. Legacy BIOS and UEFI boot are checked in QEMU only, not on real hardware.
 
 ## Phase 5: release and safety
 
@@ -39,9 +40,8 @@ What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, s
 
 ## Phase 6: later desktop work (needs screen testing)
 
-- SDDM Vanta login theme.
-- GRUB boot menu theme (Vanta logo and colours) and Plymouth boot splash theme.
-- Lock screen layout (QML), sound pack and animation preset.
+- GRUB boot menu theme (the boot menu is still the plain text menu).
+- Further lock screen layout changes, sound pack and animation preset.
 - A real "Vanta Settings" app with a visual colour editor (maybe in Rust, as a Vanta tool, not as a Windows compatibility layer).
 - Installer refinements: automatic Vanta theming for the new user, optional extra apps, "Try or Install" boot menu.
 - Optional: KDE apps added by default (Kate, Spectacle, Ark, Gwenview, VLC), and a Vanta app list in `vanta/config/package-lists/`.

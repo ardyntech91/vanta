@@ -1,6 +1,6 @@
 # How Vanta tests itself
 
-Every time GitHub builds the Vanta ISO, a second job boots the ISO in a virtual machine and checks it from the inside. No person clicks anything. The result is saved with the run.
+Every time GitHub builds the Vanta ISO, two more jobs boot the ISO in a virtual machine and check it from the inside. No person clicks anything. The result is saved with the run.
 
 ## What the test does
 
@@ -8,9 +8,9 @@ Every time GitHub builds the Vanta ISO, a second job boots the ISO in a virtual 
    - `vanta-live-iso`: the ISO and its checksum (about 4.5 GB, zipped by GitHub).
    - `vanta-iso-part1`, `vanta-iso-part2`, `vanta-iso-part3`: the same ISO cut into three parts (about 1.5 GB each). They let smaller tools download the ISO.
    - `vanta-iso-parts-sha256`: checksums of the three parts.
-2. **Boot job** (`boot-test`): starts the ISO in QEMU (the free virtual machine program) with KVM hardware acceleration, 4 GB RAM and no screen. It gives the virtual machine a shared folder (9p) and takes a screenshot every 15 seconds.
-3. **Self-test inside Vanta** (`vanta-selftest`): the ISO contains a small self-test. It starts only when it finds the shared folder, so a normal boot never runs it. It waits for the live desktop, then checks the desktop, the presets, the Vanta helpers, Wine, Bottles and the installer branding. Results go to `report.txt` in the shared folder.
-4. **Upload and result**: the report, the self-test log, Calamares' test log, the display state log (`vt-state.txt`) and all screenshots are uploaded as the artifact `vanta-boot-test`. The job fails if the report is missing or has a `FAIL` line.
+2. **Boot jobs** (`boot-test`, two jobs in parallel): start the ISO in QEMU (the free virtual machine program) with KVM hardware acceleration, 4 GB RAM and no screen. One job boots legacy BIOS at 1024x768; the other boots UEFI (OVMF) at 1920x1080. Each gives the virtual machine a shared folder (9p), takes a screenshot every 2 seconds for the first 50 seconds (to catch the boot splash) and every 5 seconds after that, and takes extra screenshots when the self-test asks for one (lock screen and login screen).
+3. **Self-test inside Vanta** (`vanta-selftest`): the ISO contains a small self-test. It starts only when it finds the shared folder, so a normal boot never runs it. It waits for the live desktop, then checks the desktop, the presets, the Vanta helpers, the Vanta theme files, Wine, Bottles and the installer branding. Then it locks the screen, asks for a screenshot, unlocks, logs out to the login screen, asks for a screenshot, and turns automatic login back on. Results go to `report.txt` in the shared folder.
+4. **Upload and result**: the report, the self-test logs (`vanta-selftest.log`, `lock.log`, `session.log`, `vt-state.txt`, `sddm-greeter.log`), Calamares' test log and all screenshots (`shot-*.png`, `req-lock*.png`, `req-login.png`) are uploaded as the artifacts `vanta-boot-test-bios-1024x768` and `vanta-boot-test-uefi-1920x1080`. A job fails if the report is missing or has a `FAIL` line.
 
 ## What it checks
 
@@ -25,14 +25,19 @@ Every time GitHub builds the Vanta ISO, a second job boots the ISO in a virtual 
 | Vanta Windows Apps | the dialog opens; `wine --version` works; `wine-setup` creates the Wine prefix, sets Windows 10 mode, and a second run is quick; `wine notepad` opens |
 | Bottles | installed as a system Flatpak; flatpak remote `flathub` exists |
 | Installer | `settings.conf` says `branding: vanta`; `branding.desc`, `show.qml` and the two PNG images exist; Calamares starts headless and logs `Loaded branding component "vanta"` |
+| Vanta login screen | SDDM theme files (`theme.conf`, `Main.qml`, `metadata.desktop` with `QtVersion=6`, `bg.png`, `logo.png`) are installed; `/etc/sddm.conf.d/zz-vanta.conf` selects `Theme Current=vanta`; the SDDM greeter starts with the theme; screenshot `req-login.png` is taken; automatic login works again afterwards (`login-autologin`) |
+| Vanta fonts | Archivo Black and Barlow Condensed files are installed and known to fontconfig |
+| Vanta boot splash | Plymouth theme files (`vanta.plymouth`, `vanta.script`, pictures) are installed; `/etc/plymouth/plymouthd.conf` uses `Theme=vanta`; the Vanta theme is inside the initramfs |
+| Vanta startup splash | `Splash.qml` and its pictures are in `org.vanta.dark.desktop`; `/etc/xdg/kdeglobals` sets `[KSplash] Theme=org.vanta.dark.desktop` |
+| Vanta lock screen | Vanta `LockScreenUi.qml` and logo are installed in the Plasma shell package; `kscreenlockerrc` uses the Vanta wallpaper; the lock screen starts after the lock request; screenshots `req-lock.png` and `req-lock2.png` are taken |
 
 The report uses one line per check: `PASS|name|detail`, `FAIL|name|detail` or `INFO|name|detail`, and ends with `DONE|pass=N fail=M`.
 
 ## How to read the result
 
 1. Open the run at `https://github.com/ardyntech91/vanta/actions`.
-2. Open the job **boot-test** and the step **Boot Vanta in the VM and run the self-test**. The end of that step prints the whole report.
-3. Or download the artifact **vanta-boot-test** and open `share/report.txt` and the `shot-*.png` screenshots.
+2. Open the job **boot-test (bios-1024x768, bios, std)** or **boot-test (uefi-1920x1080, uefi, 1920)** and the step **Boot Vanta in the VM and run the self-test**. The end of that step prints the whole report.
+3. Or download the artifact **vanta-boot-test-bios-1024x768** or **vanta-boot-test-uefi-1920x1080** and open `share/report.txt`, `req-login.png`, `req-lock.png` and the early `shot-*.png` screenshots.
 
 ## Run it on your own Linux computer
 
@@ -42,10 +47,16 @@ You need `qemu-system-x86`, `netpbm` (for `pnmtopng`), `python3`, and `tesseract
 sh tools/boot-test.sh vanta/live-image-amd64.hybrid.iso boot-test 1500
 ```
 
-The script boots the ISO, presses nothing (the boot menu starts by itself after 5 seconds), waits for `report.txt` to end with `DONE`, stops the virtual machine, and prints the report and the list of files.
+The script boots the ISO, presses nothing (the boot menu starts by itself after 5 seconds), waits for `report.txt` to end with `DONE`, stops the virtual machine, and prints the report and the list of files. To boot UEFI at 1920x1080 instead, run:
+
+```sh
+VANTA_FIRMWARE=uefi VANTA_VIDEO=1920 sh tools/boot-test.sh vanta/live-image-amd64.hybrid.iso boot-test-uefi 1800
+```
+
+This needs the `ovmf` package for the UEFI firmware files.
 
 ## Limits
 
-- QEMU is not VirtualBox. The test proves the ISO boots and the live system works on emulated hardware. VirtualBox has its own graphics and USB code, so a VirtualBox test in [TEST-PLAN.md](TEST-PLAN.md) is still worth doing with your own eyes.
+- QEMU is not VirtualBox. The test proves the ISO boots and the live system works on emulated hardware. VirtualBox has its own graphics and USB code, so a VirtualBox test in [TEST-PLAN.md](TEST-PLAN.md) is still worth doing with your own eyes. The test screenshots show the boot splash, startup splash, lock screen and login screen in QEMU only.
 - The test does not install Vanta to a disk. That is [INSTALLER-TEST-PLAN.md](INSTALLER-TEST-PLAN.md).
 - The test cannot check Wi-Fi, sound, suspend, or real graphics cards. That is Phase 4 in [ROADMAP.md](ROADMAP.md).
