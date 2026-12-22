@@ -26,6 +26,11 @@ for f in \
   /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/Splash.qml \
   /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/images/bg.png \
   /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/splash/images/vanta-logo.png \
+  /usr/share/vanta/grub-theme/theme.txt \
+  /usr/share/vanta/grub-theme/vanta-bg.png \
+  /usr/share/vanta/grub-theme/vanta-display.pf2 \
+  /usr/share/vanta/grub-theme/vanta-menu.pf2 \
+  /usr/share/vanta/grub-theme/vanta-small.pf2 \
   /usr/share/fonts/truetype/vanta/ArchivoBlack-Regular.ttf \
   /usr/share/fonts/truetype/vanta/BarlowCondensed-SemiBold.ttf \
   /usr/share/fonts/truetype/vanta/BarlowCondensed-Medium.ttf
@@ -71,7 +76,9 @@ new_header = """/*
 
     Vanta: based on the KDE Plasma 6.3 Breeze lock screen. Vanta changes:
     dark scrim over the wallpaper, Vanta logo, Vanta clock in Archivo Black /
-    Barlow Condensed with a violet-to-cyan accent line.
+    Barlow Condensed with a violet-to-cyan accent line. Sleep, Hibernate,
+    Switch User and the Virtual Keyboard button are hidden on this desktop
+    lock screen; the password box and unlock path are unchanged.
 */"""
 
 old_item = """Item {
@@ -195,8 +202,42 @@ new_clock = """        // Vanta clock: Archivo Black time, Barlow Condensed date
         }
 """
 
+# Vanta: no Sleep, Hibernate or Switch User actions on a normal desktop lock screen.
+old_actions = """                actionItems: [
+                    ActionButton {
+                        text: i18nd("plasma_shell_org.kde.plasma.desktop", "Slee&p")
+                        icon.name: "system-suspend"
+                        onClicked: root.suspendToRam()
+                        visible: root.suspendToRamSupported
+                    },
+                    ActionButton {
+                        text: i18nd("plasma_shell_org.kde.plasma.desktop", "&Hibernate")
+                        icon.name: "system-suspend-hibernate"
+                        onClicked: root.suspendToDisk()
+                        visible: root.suspendToDiskSupported
+                    },
+                    ActionButton {
+                        text: i18nd("plasma_shell_org.kde.plasma.desktop", "Switch &User")
+                        icon.name: "system-switch-user"
+                        onClicked: {
+                            sessionManagement.switchUser();
+                        }
+                        visible: sessionManagement.canSwitchUser
+                    }
+                ]
+"""
+new_actions = """                // Vanta: no Sleep, Hibernate or Switch User on a desktop lock screen.
+                actionItems: []
+"""
+
+# Vanta: hide Plasma's Virtual Keyboard button on a normal desktop lock screen.
+old_vk = """                visible: inputPanel.status === Loader.Ready
+"""
+new_vk = """                visible: false // Vanta: no Virtual Keyboard button on a desktop lock screen
+"""
+
 count = 0
-for old, new in ((old_header, new_header), (old_item, new_item), (old_fader, new_fader), (old_clock, new_clock)):
+for old, new in ((old_header, new_header), (old_item, new_item), (old_fader, new_fader), (old_clock, new_clock), (old_actions, new_actions), (old_vk, new_vk)):
     if old not in s:
         sys.stderr.write("Vanta: lock screen pattern not found: " + old.splitlines()[0] + "\n")
         sys.exit(1)
@@ -208,6 +249,9 @@ print("Vanta: lock screen patched (%d changes)." % count)
 PY
 fi
 grep -q 'vantaDisplay' "$SHELL_LOCK/LockScreenUi.qml"
+grep -q 'Vanta: no Sleep, Hibernate or Switch User' "$SHELL_LOCK/LockScreenUi.qml"
+grep -q 'Vanta: no Virtual Keyboard button' "$SHELL_LOCK/LockScreenUi.qml"
+grep -q 'authenticator.respond(password)' "$SHELL_LOCK/LockScreenUi.qml"
 
 # Boot splash (Plymouth): make Vanta the default theme.
 plymouth-set-default-theme vanta >/dev/null 2>&1 || true

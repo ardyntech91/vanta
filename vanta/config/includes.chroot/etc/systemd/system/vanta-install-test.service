@@ -1,0 +1,11 @@
+[Unit]
+Description=Vanta install test (runs only when the test host asks for it)
+After=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/vanta-install-test
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=multi-user.target

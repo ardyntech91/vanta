@@ -1,0 +1,55 @@
+#!/bin/sh
+# Runs once inside the new Vanta system during the Calamares install
+# (from the shellprocess module, after grubcfg and before the bootloader
+# module runs grub-mkconfig). It:
+#  - copies the Vanta GRUB theme to /boot/grub/themes/vanta,
+#  - sets the Vanta GRUB theme, colours, timeout, default entry and graphics
+#    mode in /etc/default/grub,
+#  - makes the SDDM autologin use the X11 Plasma session.
+set -eu
+
+THEME_SRC=/usr/share/vanta/grub-theme
+THEME_DST=/boot/grub/themes/vanta
+
+if [ -d "$THEME_SRC" ]; then
+  mkdir -p "$THEME_DST"
+  cp -f "$THEME_SRC/theme.txt" "$THEME_SRC"/*.png "$THEME_SRC"/*.pf2 "$THEME_DST"/
+  echo "Vanta: GRUB theme copied to $THEME_DST"
+fi
+
+GRUB_DEFAULTS=/etc/default/grub
+if [ -f "$GRUB_DEFAULTS" ]; then
+  set_kv() {
+    key=$1
+    val=$2
+    if grep -q "^${key}=" "$GRUB_DEFAULTS"; then
+      sed -i "s|^${key}=.*|${key}=${val}|" "$GRUB_DEFAULTS"
+    elif grep -q "^#${key}=" "$GRUB_DEFAULTS"; then
+      sed -i "s|^#${key}=.*|${key}=${val}|" "$GRUB_DEFAULTS"
+    else
+      printf '%s=%s\n' "$key" "$val" >> "$GRUB_DEFAULTS"
+    fi
+  }
+
+  # The normal boot entry (first menu entry) is the default.
+  set_kv GRUB_DEFAULT 0
+  set_kv GRUB_TIMEOUT 5
+  set_kv GRUB_TIMEOUT_STYLE menu
+  set_kv GRUB_GFXMODE '"1920x1080,1024x768,auto"'
+  set_kv GRUB_GFXPAYLOAD_LINUX keep
+  # A gfxterm output is needed for the graphical GRUB theme. Calamares
+  # (grubcfg) sets console, so replace it.
+  set_kv GRUB_TERMINAL_OUTPUT '"gfxterm"'
+  set_kv GRUB_THEME "\"$THEME_DST/theme.txt\""
+  echo "Vanta: GRUB theme options written to $GRUB_DEFAULTS"
+fi
+
+# SDDM: the installed system uses the X11 Plasma session for autologin.
+if [ -f /etc/sddm.conf ]; then
+  if grep -q '^Session=' /etc/sddm.conf; then
+    sed -i 's/^Session=.*/Session=plasmax11.desktop/' /etc/sddm.conf
+  fi
+  echo "Vanta: SDDM autologin session set to plasmax11.desktop"
+fi
+
+exit 0

@@ -9,6 +9,8 @@ ln -sf /etc/systemd/system/vanta-live-session.service \
   /etc/systemd/system/graphical.target.wants/vanta-live-session.service
 ln -sf /etc/systemd/system/vanta-selftest.service \
   /etc/systemd/system/multi-user.target.wants/vanta-selftest.service
+ln -sf /etc/systemd/system/vanta-install-test.service \
+  /etc/systemd/system/multi-user.target.wants/vanta-install-test.service
 
 # Vanta has no crash-report window. Crashes are still saved in the system
 # journal (coredumpctl) and a crashed desktop still restarts.
@@ -17,4 +19,4 @@ for unit in drkonqi-coredump-pickup.service drkonqi-coredump-launcher.socket drk
   ln -sf /dev/null "/etc/systemd/user/$unit"
 done
 
-echo "Vanta: live session and self-test units are enabled; crash-report windows are off."
+echo "Vanta: live session, self-test and install-test units are enabled; crash-report windows are off."

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Points the Calamares installer at the Vanta branding (logo, welcome image, colours).
+# Points the Calamares installer at the Vanta branding (logo, welcome image, colours)
+# and adds the Vanta GRUB theme/boot tweak step before the bootloader is installed.
 set -e
 
 CONF=/etc/calamares/settings.conf
@@ -15,4 +16,12 @@ if [ ! -d /etc/calamares/branding/vanta ]; then
 fi
 
 sed -i 's/^branding: debian$/branding: vanta/' "$CONF"
+
+# Vanta: run the GRUB/SDDM target tweaks after grubcfg writes /etc/default/grub
+# and before the bootloader module runs grub-mkconfig.
+if ! grep -q 'shellprocess' "$CONF"; then
+  sed -i '/^  - grubcfg$/a\  - shellprocess' "$CONF"
+  echo "Vanta: Calamares runs the Vanta target tweaks (shellprocess) before the bootloader."
+fi
+
 echo "Vanta: Calamares branding is now vanta."

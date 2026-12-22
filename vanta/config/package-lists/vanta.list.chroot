@@ -11,6 +11,11 @@ plymouth
 calamares
 calamares-settings-debian
 
+# Boot loaders: installed here so Calamares can install GRUB to the disk
+# offline (the bootloader helper calls apt-get install grub-efi / grub-pc).
+grub-pc
+grub-efi
+
 # Browser
 firefox-esr
 
@@ -27,5 +32,6 @@ plasma-discover-backend-flatpak
 kdialog
 
 # Small X11 automation tool, used by the Vanta self-test to move the mouse
-# on the lock screen (it wakes the password box, like a real user would)
+# on the lock screen (wakes the password box, like a real user would) and by
+# the install test to drive the installer.
 xdotool
