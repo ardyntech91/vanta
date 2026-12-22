@@ -308,24 +308,18 @@ sleep 6
 shot_ocr "install-04-partition" >/dev/null 2>&1 || true
 say "INFO|step partition ocr=$(ocr_line | cut -c1-200)"
 
-# Partition: choose the "Erase disk" option (click its label).
-if click_word '^Erase$|^erase$'; then
-  sleep 3
-else
-  # Fallback: click in the erase option area of the right panel.
-  geom=$(xdo getwindowgeometry --shell "$WIN" 2>/dev/null)
-  WX=$(echo "$geom" | sed -n 's/^X=//p')
-  WY=$(echo "$geom" | sed -n 's/^Y=//p')
-  WW=$(echo "$geom" | sed -n 's/^WIDTH=//p')
-  WH=$(echo "$geom" | sed -n 's/^HEIGHT=//p')
-  CX=$(( ${WX:-0} + ${WW:-860} * 58 / 100 ))
-  CY=$(( ${WY:-0} + ${WH:-600} * 45 / 100 ))
-  say "INFO|erase fallback click at $CX,$CY"
-  xdo mousemove --sync "$CX" "$CY"
-  sleep 1
-  xdo click 1
-  sleep 3
-fi
+# Partition: choose the "Erase disk" option. The Calamares window is
+# 1024x648 and the Erase disk radio row is at window offset (305, 92).
+geom=$(xdo getwindowgeometry --shell "$WIN" 2>/dev/null)
+WX=$(echo "$geom" | sed -n 's/^X=//p')
+WY=$(echo "$geom" | sed -n 's/^Y=//p')
+CX=$(( ${WX:-0} + 305 ))
+CY=$(( ${WY:-0} + 92 ))
+say "INFO|click Erase disk at $CX,$CY (window ${WX:-?},${WY:-?})"
+xdo mousemove --sync "$CX" "$CY"
+sleep 1
+xdo click 1
+sleep 4
 shot_ocr "install-05-erase-disk" >/dev/null 2>&1 || true
 say "INFO|step erase-disk ocr=$(ocr_line | cut -c1-200)"
 
