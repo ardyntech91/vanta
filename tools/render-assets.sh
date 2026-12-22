@@ -83,8 +83,18 @@ if [ -f "$menu_svg" ]; then
   rsvg-convert -w 1920 -h 1080 "$menu_svg" -o "$live_grub/vanta-bg.png"
   rsvg-convert -w 1920 -h 1080 "$menu_svg" -o "$bootloaders/grub-pc/splash.png"
   rsvg-convert -w 1024 -h 768 "$menu_svg" -o "$bootloaders/isolinux/splash.png"
+  mkdir -p "$live_grub"
   cp -f "$grub_src" "$grub_theme/theme.txt"
   cp -f "$grub_src" "$live_grub/theme.txt"
+
+  # Violet highlight bar behind the selected menu entry (GRUB 9-slice style).
+  select_svg="$grub_theme/select.svg"
+  printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="#8B5CF6" fill-opacity="0.72"/></svg>' > "$select_svg"
+  for part in c n s e w nw ne sw se; do
+    rsvg-convert -w 12 -h 12 "$select_svg" -o "$grub_theme/select_$part.png"
+  done
+  rm -f "$select_svg"
+  cp -f "$grub_theme"/select_*.png "$live_grub/"
 
   fontdir="$chroot/usr/share/fonts/truetype/vanta"
   grub-mkfont -s 44 -n "Vanta Display 44" -o "$grub_theme/vanta-display.pf2" \
@@ -94,6 +104,7 @@ if [ -f "$menu_svg" ]; then
   grub-mkfont -s 18 -n "Vanta Small 18" -o "$grub_theme/vanta-small.pf2" \
     "$fontdir/BarlowCondensed-Medium.ttf"
   cp -f "$grub_theme"/*.pf2 "$live_grub/"
+  cp -f "$grub_theme"/select_*.png "$live_grub/"
 fi
 
 echo "Rendered Vanta wallpaper, logo, login, boot splash, startup splash, lock screen, installer and boot menu files."

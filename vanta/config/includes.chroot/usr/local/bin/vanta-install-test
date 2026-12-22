@@ -10,14 +10,36 @@
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
-HOST=/mnt/vanta-host
+# Use a different mount point than the self-test: the self-test may still
+# have hostshare mounted at /mnt/vanta-host when it skips itself for the
+# install test. 9p allows the same tag at two mount points.
+HOST=/mnt/vanta-install-host
 REPORT=$HOST/install-report.txt
 LOG=/tmp/vanta-install-test.log
+KEEPALIVE_PID=""
+
+serial() {
+  if [ -e /dev/ttyS0 ]; then
+    echo "VANTA-INSTALL|$*" >> /dev/ttyS0 2>/dev/null || true
+  fi
+}
+serial "BOOT|vanta-install-test started"
 
 mkdir -p "$HOST"
 modprobe 9p 2>/dev/null || true
 modprobe 9pnet_virtio 2>/dev/null || true
-if ! mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
+MOUNTED=0
+i=0
+while [ "$i" -lt 30 ]; do
+  if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
+    MOUNTED=1
+    break
+  fi
+  sleep 2
+  i=$((i + 1))
+done
+if [ "$MOUNTED" != 1 ]; then
+  serial "END|host share did not mount"
   exit 0
 fi
 if [ ! -e "$HOST/install-mode" ]; then
@@ -38,6 +60,9 @@ say() {
 }
 
 finish() {
+  if [ -n "$KEEPALIVE_PID" ]; then
+    kill "$KEEPALIVE_PID" 2>/dev/null || true
+  fi
   cp "$LOG" "$HOST/" 2>/dev/null || true
   say "$1"
   exit 0
@@ -101,6 +126,19 @@ if command -v xhost >/dev/null 2>&1; then
   runuser -u "$LIVE_USER" -- env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
     xhost +si:localuser:root >/dev/null 2>&1 || true
 fi
+
+# Keep the screen on during the long install. Without this the live desktop
+# blanks the screen and QEMU screenshots show "Display output is not active".
+if command -v xset >/dev/null 2>&1; then
+  xset s off -dpms s noblank >/dev/null 2>&1 || true
+fi
+(
+  while :; do
+    xdotool key --clearmodifiers shift >/dev/null 2>&1 || true
+    sleep 20
+  done
+) >/dev/null 2>&1 &
+KEEPALIVE_PID=$!
 
 # ---------- host screenshot + OCR helpers ----------
 # Ask the host for a screenshot. The host saves req-<name>.png and writes

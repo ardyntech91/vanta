@@ -17,8 +17,9 @@ terminal-font: "Vanta Small 18"
     height = 46%
     item_font = "Vanta Menu 28"
     selected_item_font = "Vanta Menu 28"
-    item_color = "#C4B5FD"
+    item_color = "#8F86B8"
     selected_item_color = "#FFFFFF"
+    selected_item_pixmap_style = "select_*.png"
     item_height = 46
     item_padding = 8
     item_spacing = 12
