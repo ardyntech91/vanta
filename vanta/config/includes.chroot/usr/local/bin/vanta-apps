@@ -475,6 +475,7 @@ def run_gui(auto_install=None, test_choose=None, stage_dir=None, result_file=Non
                     buttons=Gtk.ButtonsType.OK,
                     text="Microsoft Office / Word",
                 )
+                dlg.set_title("Microsoft Office / Word")
                 dlg.format_secondary_text(OFFICE_NOTE)
                 if self.auto_exit:
                     # Test mode: keep the note open for the screenshot, then close.
