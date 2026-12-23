@@ -25,6 +25,9 @@ setup_wine() {
       wineserver -k >/dev/null 2>&1 || true
       WINEDLLOVERRIDES="mscoree,mshtml=" timeout 300 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1 || true
     fi
+    # A crashed Windows program should exit, not leave a Wine debugger
+    # window open forever.
+    WINEDLLOVERRIDES="mscoree,mshtml=" timeout 60 wine reg add 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog /t REG_DWORD /d 0 /f >/dev/null 2>&1 || true
     if [ -d "$WINEPREFIX/drive_c" ]; then
       touch "$STATE/wine-defaults-done" 2>/dev/null || true
     fi
@@ -104,11 +107,16 @@ install_app() {
     return 1
   fi
   echo "Starting the Windows installer: $exe"
-  wine "$win_exe" "$@"
+  timeout -k 10 1200 wine "$win_exe" "$@"
   rc=$?
-  # Wait for helper processes, but do not hang if the installer started the
-  # app itself (for example Steam). Sixty seconds is plenty for cleanup.
-  timeout 60 wineserver -w >/dev/null 2>&1 || true
+  if [ "$rc" -ne 0 ]; then
+    # Crashed or timed out: do not leave a Wine process behind.
+    wineserver -k >/dev/null 2>&1 || true
+  else
+    # Wait for helper processes, but do not hang if the installer started the
+    # app itself (for example Steam). Sixty seconds is plenty for cleanup.
+    timeout 60 wineserver -w >/dev/null 2>&1 || true
+  fi
   return $rc
 }
 
