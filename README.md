@@ -7,22 +7,22 @@ Vanta is Tarik's custom Linux operating system. It starts from Debian 13 (trixie
 | Part | State |
 |---|---|
 | ISO recipe | Works. GitHub Actions builds the ISO for free in the cloud. |
-| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 49 of 49 checks in both boots (run 51258117104). |
+| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 49 of 49 checks in both boots (run 51268388631). |
 | Vanta look before the desktop | Vanta boot menu (GRUB on UEFI and on the installed disk, ISOLINUX on BIOS), Vanta boot splash (Plymouth), Vanta startup splash, Vanta login screen and Vanta lock screen were seen in real QEMU boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. |
 | Vanta Look | Works in the live test: all four presets change colours and wallpaper, reset returns colours and wallpaper to Vanta Dark, and running the first-login script again does nothing. |
 | Windows apps | Tested in the installed VM: Notepad++ 8.9.9.1 and 7-Zip 23.01 were downloaded inside the VM, installed with the Vanta Windows Apps helper (Wine), opened on the Vanta desktop, and used to save a text file and make and list a `.7z` archive, with real screenshots. Wine setup, Wine Notepad, Bottles and 32/64-bit Wine are also tested. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md). |
 | Speed | Installed-system test (run 51258117104): idle RAM 60 s after the desktop went from 1225 MB to 1009 MB (BIOS) and from 1324 MB to 1047 MB (UEFI). Boot from the GRUB menu to the desktop: 14.8 → 13.3 s (BIOS) and 14.2 → 13.0 s (UEFI); the boot change is close to run-to-run noise. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md). |
-| Installer | The automatic install test (run 51258117104) installed Vanta from the ISO to a 25 GiB virtual disk with Calamares in both boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. The installed disk boots with no live session, shows the Vanta GRUB menu, boots to the Vanta login and desktop, and the installed self-test passed 61 of 61 checks (52 self-test + 2 performance + 7 Windows app checks). The installed lock screen hides the Virtual Keyboard button and the Sleep and Switch User actions. |
+| Installer | The automatic install test (run 51268388631) installed Vanta from the ISO to a 25 GiB virtual disk with Calamares in both boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. The installed disk boots with no live session, shows the Vanta GRUB menu, boots to the Vanta login and desktop, and the installed self-test passed 61 of 61 checks (52 self-test + 2 performance + 7 Windows app checks). The installed lock screen hides the Virtual Keyboard button and the Sleep and Switch User actions. |
 | Not tested yet | VirtualBox itself, real PC hardware, and an install to a real disk. |
 
 Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots it in a virtual machine, runs the self-test inside the live system, and saves the report and screenshots. A third job installs Vanta to a virtual disk and runs the self-test on the installed system. See [docs/SELF-TEST.md](docs/SELF-TEST.md).
 
 ## Download the tested ISO
 
-- Tested build (run 51258117104, 49 of 49 live checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080; installed self-test 61 of 61 in both boots, with Notepad++ and 7-Zip screenshots): https://github.com/ardyntech91/vanta/actions/runs/51258117104 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
-- Release page with the ISO parts, checksum files, `Join-Vanta-ISO.bat` and steps: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test . The build workflow attaches the tested parts and checksums to the release automatically after all tests pass.
-- Guide for Windows 11 users (download, check SHA-256, join parts, USB with Rufus, VirtualBox live boot): [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md)
-- ISO SHA-256: `c7fb27f7314cdb02b2031e750b9210850011ace3cba0012fd46c89281099f7f5`
+- **Direct download from the release page (easiest):** https://github.com/ardyntech91/vanta/releases/tag/v1.0-test . Under **Assets** you find `vanta-iso.part1`, `vanta-iso.part2`, `vanta-iso.part3`, `vanta-iso.parts.sha256`, `live-image-amd64.hybrid.iso.sha256` and `Join-Vanta-ISO.bat`. The tested build is run 51268388631 (49 of 49 live checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080; installed self-test 61 of 61 in both boots). Join the three parts with `Join-Vanta-ISO.bat`, then check the SHA-256 with the checksum file. Step-by-step guide for Windows 11: [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md).
+- Release assets are replaced automatically after each full test run passes. The workflow keeps each part under GitHub's 2 GiB per-asset limit.
+- Workflow run with logs and test artifacts: https://github.com/ardyntech91/vanta/actions/runs/51268388631 (GitHub deletes artifacts after 14 days). Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`.
+- ISO SHA-256 (run 51268388631): `81a9e36da12591f2cadbe9e2797029536d104c63e2fec7e7f38e9b4689676065`
 
 ## Start here
 
