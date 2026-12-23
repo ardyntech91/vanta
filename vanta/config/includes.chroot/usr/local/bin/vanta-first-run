@@ -22,8 +22,17 @@ done
 
 # Let the desktop finish loading its panel and tray first. Applying the
 # colour scheme right at startup can crash a slow, software-rendered
-# plasmashell (seen in QEMU).
-sleep 20
+# plasmashell (seen in QEMU). Wait for the Plasma shell window, then pause a
+# short time. (Before, this always waited 20 seconds after plasmashell.)
+i=0
+while [ "$i" -lt 30 ]; do
+  if command -v xdotool >/dev/null 2>&1 && xdotool search --onlyvisible --class plasmashell >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.5
+  i=$((i + 1))
+done
+sleep 6
 
 # Try a few times: right after login the desktop can still be busy.
 i=0

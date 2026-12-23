@@ -25,8 +25,8 @@ if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; the
 fi
 
 say() {
-  echo "$*" >> "$LINES"
-  echo "VANTA-WINAPP|$*" >> /dev/ttyS0 2>/dev/null || true
+  printf '%s\n' "$*" >> "$LINES"
+  printf 'VANTA-WINAPP|%s\n' "$*" >> /dev/ttyS0 2>/dev/null || true
 }
 pass() { say "PASS|$1|$2"; }
 fail() { say "FAIL|$1|$2"; }
@@ -89,6 +89,9 @@ wait_window() {
   w=0
   while [ "$w" -lt 90 ]; do
     wid=$(asrun xdotool search --onlyvisible --name "$1" 2>/dev/null | head -n 1)
+    if [ -z "$wid" ] && [ -n "${2:-}" ]; then
+      wid=$(asrun xdotool search --onlyvisible --class "$2" 2>/dev/null | head -n 1)
+    fi
     if [ -n "$wid" ]; then
       echo "$wid"
       return 0
@@ -190,17 +193,16 @@ if [ -n "$NPP_EXE" ]; then
     sleep 1
     asrun xdotool key --window "$npp_wid" ctrl+s 2>/dev/null || true
     sleep 2
-    req_shot winapp-npp || true
     shot guest-winapp-npp
     if grep -q 'Vanta Windows app test' "$WA/npp-saved.txt" 2>/dev/null; then
       pass "winapp-notepadpp-save" "Notepad++ typed and saved C:\\vanta-test\\npp-saved.txt ($(wc -c < "$WA/npp-saved.txt") bytes)"
     else
       fail "winapp-notepadpp-save" "file content: $(head -c 120 "$WA/npp-saved.txt" 2>/dev/null | tr '\n' ' ')"
     fi
-    if [ -s "$HOST/req-winapp-npp.png" ]; then
+    if req_shot winapp-npp; then
       pass "winapp-notepadpp-window" "Notepad++ window on the Vanta desktop (window id $npp_wid, screenshot req-winapp-npp.png)"
     else
-      fail "winapp-notepadpp-window" "window found (id $npp_wid) but screenshot req-winapp-npp.png was not saved"
+      fail "winapp-notepadpp-window" "window found (id $npp_wid) but the host did not save req-winapp-npp.png"
     fi
     asrun xdotool windowclose "$npp_wid" 2>/dev/null || true
     sleep 2
@@ -246,30 +248,29 @@ if [ -n "$SEVEN_EXE" ]; then
 fi
 
 if [ -n "$SEVEN_FM" ] && [ -s "$WA/vanta-test.7z" ]; then
-  ( asrun timeout 240 /usr/local/bin/vanta-windows-apps run "$SEVEN_FM" 'C:\vanta-test\vanta-test.7z' >/tmp/winapp-7zip.log 2>&1 & )
-  z_wid=$(wait_window '7-Zip')
+  ( asrun timeout 240 /usr/local/bin/vanta-windows-apps run "$SEVEN_FM" 'C:\vanta-test\vanta-test.7z' >/tmp/winapp-7zip-window.log 2>&1 & )
+  z_wid=$(wait_window '7-Zip' '7zFM')
   if [ -n "$z_wid" ]; then
     sleep 3
     asrun xdotool windowactivate --sync "$z_wid" 2>/dev/null || true
     sleep 1
-    req_shot winapp-7zip || true
     shot guest-winapp-7zip
-    if [ -s "$HOST/req-winapp-7zip.png" ]; then
+    if req_shot winapp-7zip; then
       pass "winapp-7zip-window" "7-Zip File Manager window on the Vanta desktop (window id $z_wid, screenshot req-winapp-7zip.png)"
     else
-      fail "winapp-7zip-window" "window found (id $z_wid) but screenshot req-winapp-7zip.png was not saved"
+      fail "winapp-7zip-window" "window found (id $z_wid) but the host did not save req-winapp-7zip.png"
     fi
     asrun xdotool windowclose "$z_wid" 2>/dev/null || true
     sleep 2
     asrun pkill -f '7zFM\.exe' 2>/dev/null || true
   else
     req_shot winapp-7zip || true
-    fail "winapp-7zip-window" "window not found; log=$(tail -n 3 /tmp/winapp-7zip.log 2>/dev/null | tr '\n' ' ')"
+    fail "winapp-7zip-window" "7-Zip window not found; log=$(tail -n 3 /tmp/winapp-7zip-window.log 2>/dev/null | tr '\n' ' ')"
   fi
 fi
 
 # Copy logs and result files to the test host.
-for f in winapp-dl.log winapp-npp.log winapp-7zip.log; do
+for f in winapp-dl.log winapp-npp.log winapp-7zip.log winapp-7zip-window.log; do
   cp "/tmp/$f" "$HOST/$f" 2>/dev/null || true
 done
 cp "$WA/npp-saved.txt" "$HOST/winapp-npp-saved.txt" 2>/dev/null || true

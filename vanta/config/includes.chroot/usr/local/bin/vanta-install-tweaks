@@ -5,7 +5,8 @@
 #  - copies the Vanta GRUB theme to /boot/grub/themes/vanta,
 #  - sets the Vanta GRUB theme, colours, timeout, default entry and graphics
 #    mode in /etc/default/grub,
-#  - makes the SDDM autologin use the X11 Plasma session.
+#  - makes the SDDM autologin use the X11 Plasma session,
+#  - applies the installed-system performance settings.
 set -eu
 
 THEME_SRC=/usr/share/vanta/grub-theme
@@ -51,5 +52,59 @@ if [ -f /etc/sddm.conf ]; then
   fi
   echo "Vanta: SDDM autologin session set to plasmax11.desktop"
 fi
+
+# ---------- Performance pass (installed system only) ----------
+# These changes keep every program installed and keep networking, audio,
+# power management, updates and Vanta Look. They only stop work at boot and
+# idle that the emulated test machine (and a normal PC without the hardware)
+# does not need.
+
+# 1. Bluetooth service starts only when a Bluetooth adapter exists.
+#    The stack stays installed; plug in an adapter and it works.
+mkdir -p /etc/systemd/system/bluetooth.service.d
+cat > /etc/systemd/system/bluetooth.service.d/50-vanta-no-adapter.conf <<'EOF'
+[Unit]
+# Skip bluetooth.service when the PC has no Bluetooth adapter at boot.
+ConditionPathExistsGlob=/sys/class/bluetooth/hci*
+EOF
+echo "Vanta: bluetooth.service starts only when an adapter is present"
+
+# 2. Printing: keep CUPS installed and keep cups.socket (printing starts on
+#    demand when a program or the printer settings ask for it). Stop cups and
+#    cups-browsed from running at every boot when nobody prints.
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl disable cups-browsed.service >/dev/null 2>&1 || true
+  systemctl disable cups.service >/dev/null 2>&1 || true
+fi
+# Also remove the enable links directly (works even without a running systemd).
+for u in cups.service cups-browsed.service; do
+  find /etc/systemd/system -type l -name "$u" -delete 2>/dev/null || true
+done
+echo "Vanta: cups.service and cups-browsed.service are not started at boot (cups.socket stays enabled)"
+
+# 3. NetworkManager-wait-online makes boot wait for a network address.
+#    The desktop, audio, updates and Vanta Look do not need it.
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl disable NetworkManager-wait-online.service >/dev/null 2>&1 || true
+fi
+find /etc/systemd/system -type l -name 'NetworkManager-wait-online.service' -delete 2>/dev/null || true
+echo "Vanta: NetworkManager-wait-online.service is disabled"
+
+# 4. Autostart apps that use a lot of memory at idle and are not needed for a
+#    first desktop: Discover notifier, Kalendar alarms, KDE Connect daemon and
+#    the Konqueror preload. The apps stay installed and can be started by hand.
+for a in org.kde.discover.notifier.desktop org.kde.kalendarac.desktop org.kde.kdeconnect.daemon.desktop konqy_preload.desktop; do
+  f="/etc/xdg/autostart/$a"
+  if [ -f "$f" ]; then
+    cat > "$f" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$a (off at login on Vanta)
+Comment=Stopped from starting at login to save boot time and idle memory on Vanta. Start the app from the menu when you need it.
+Hidden=true
+EOF
+    echo "Vanta: $a is off at login"
+  fi
+done
 
 exit 0

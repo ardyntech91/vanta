@@ -40,6 +40,7 @@ if [ -z "$LIVE_USER" ]; then
   exit 0
 fi
 LIVE_UID=$(id -u "$LIVE_USER")
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
 
 # Wait for the Vanta desktop (plasmashell) with 0.5 s steps.
 i=0
@@ -84,6 +85,15 @@ add_line "PERF|idle_ram_available_mb|$mavail_mb"
 add_line "PERF|idle_ram_total_mb|$mtotal_mb"
 add_line "PERF|idle_memfree_mb|$(( mfree / 1024 ))"
 add_line "PERF|idle_cached_mb|$(( mcache / 1024 ))"
+marker="$LIVE_HOME/.config/vanta-first-run-done"
+if [ -f "$marker" ]; then
+  apply_epoch=$(stat -c %Y "$marker" 2>/dev/null)
+  boot_epoch=$(awk -v n="$(date +%s)" -v u="$now_up" 'BEGIN { printf "%d", n - u }')
+  if [ -n "$apply_epoch" ] && [ -n "$boot_epoch" ]; then
+    add_line "PERF|first_look_applied_s|$(( apply_epoch - boot_epoch ))"
+  fi
+fi
+
 add_line "PASS|installed-boot-time|cold boot from GRUB menu to desktop: ${boot_total} s (GRUB wait 5 s + kernel to plasmashell ${DESKTOP_UPTIME} s)"
 add_line "PASS|installed-idle-ram|idle at ${now_up}s uptime (60 s after desktop): ${mused} MB used of ${mtotal_mb} MB (available ${mavail_mb} MB)"
 
@@ -108,6 +118,8 @@ add_line "PASS|installed-idle-ram|idle at ${now_up}s uptime (60 s after desktop)
   done
   echo "== user autostart files"
   ls -1 /etc/xdg/autostart 2>&1 || true
+  echo "== disabled autostart entries"
+  grep -l '^Hidden=true' /etc/xdg/autostart/*.desktop 2>/dev/null || true
   echo "== user autostart overrides"
   ls -la "$(getent passwd "$LIVE_USER" | cut -d: -f6)/.config/autostart" 2>&1 || true
   echo "== processes of $LIVE_USER by RSS"
