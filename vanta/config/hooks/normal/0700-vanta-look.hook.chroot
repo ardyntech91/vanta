@@ -70,10 +70,10 @@ if curl -fsSL --retry 3 --retry-delay 3 --max-time 150 -o "$TMP" "$URL" \
   if dpkg -i "$TMP" >/tmp/rc-install.log 2>&1; then
     echo "Vanta: KDE Rounded Corners effect installed"
   else
-    cat /tmp/rc-install.log
-    echo "Vanta: note: Rounded Corners deb install reported a problem"
+    echo "Vanta: note: Rounded Corners dpkg reported a problem: $(tail -n 3 /tmp/rc-install.log | tr '\n' ' ')"
+    echo "Vanta: Rounded Corners plugin present: $([ -s /usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/kwin4_effect_shapecorners.so ] && echo yes || echo no)"
   fi
 else
-  echo "Vanta: note: could not download the Rounded Corners effect; window corner settings will be saved but the effect is missing"
+  echo "Vanta: note: could not download or verify the Rounded Corners effect (curl rc=$?)"
 fi
 rm -f "$TMP"

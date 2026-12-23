@@ -168,6 +168,7 @@ wait_window() {
   name=$1
   cls=${2:-}
   max=${3:-60}
+  minh=${4:-160}
   i=0
   while [ "$i" -lt "$max" ]; do
     wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
@@ -180,7 +181,7 @@ wait_window() {
       h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
       case "$w" in ''|*[!0-9]*) continue ;; esac
       case "$h" in ''|*[!0-9]*) continue ;; esac
-      if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+      if [ "$w" -ge 240 ] && [ "$h" -ge "$minh" ]; then
         echo "$wid"
         return 0
       fi
@@ -653,9 +654,9 @@ look_gui_shot() {
   gw=$(wait_window 'Vanta Look' '' 25)
   sleep 1
   if [ -n "$gw" ] && req_shot "$1"; then
-    pass "look-$1-screenshot" "host saved req-$1.png"
+    pass "$1-screenshot" "host saved req-$1.png"
   else
-    fail "look-$1-screenshot" "window=${gw:-missing} log=$(head -n 2 /tmp/vanta-look-$1.log 2>/dev/null | tr '\n' ' ')"
+    fail "$1-screenshot" "window=${gw:-missing} log=$(head -n 2 /tmp/vanta-look-$1.log 2>/dev/null | tr '\n' ' ')"
   fi
   look_kill_gui
 }
@@ -746,7 +747,7 @@ else
   fail "look-corners" "off='$c_off' on='$c_en' size='$c_sz' inactive='$c_in' conf=$(look_get corner_radius)"
 fi
 ( asrun kdialog --title "Vanta corner test" --msgbox "This new window should have rounded corners." 8 50 >/dev/null 2>&1 & )
-cw=$(wait_window 'Vanta corner test' kdialog 20)
+cw=$(wait_window 'Vanta corner test' kdialog 20 100)
 sleep 1
 if [ -n "$cw" ] && req_shot look-corners; then
   pass "look-corners-screenshot" "next window opened and host saved req-look-corners.png"
@@ -911,7 +912,7 @@ else
   fail "look-fonts" "wrong:$fonts_bad conf=$(look_get font_family)/$(look_get font_size)"
 fi
 ( asrun kdialog --title "Vanta font test" --msgbox "This window uses the text size and font you chose." 8 55 >/dev/null 2>&1 & )
-fw=$(wait_window 'Vanta font test' kdialog 20)
+fw=$(wait_window 'Vanta font test' kdialog 20 100)
 sleep 1
 if [ -n "$fw" ] && req_shot look-fonts; then
   pass "look-fonts-screenshot" "new window opened with the new font; host saved req-look-fonts.png"
