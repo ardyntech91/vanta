@@ -1,0 +1,57 @@
+#!/bin/sh
+# Test-only helper: turns off screen blanking (DPMS) in the live test desktop.
+# Without this, KDE blanks the screen about 5 minutes after login; screenshots
+# taken later in the self-test show a black screen or miss new windows.
+# It runs only when the test host share (QEMU 9p, tag hostshare) is mounted.
+# A normal boot has no host share and this helper exits.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+i=0
+while [ "$i" -lt 30 ] && ! mountpoint -q /mnt/vanta-host 2>/dev/null; do
+  sleep 2
+  i=$((i + 1))
+done
+mountpoint -q /mnt/vanta-host 2>/dev/null || exit 0
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+LIVE_UID=$(id -u "$LIVE_USER" 2>/dev/null)
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+[ -n "$LIVE_UID" ] || exit 0
+
+i=0
+PID=""
+while [ "$i" -lt 150 ]; do
+  PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+  [ -n "$PID" ] && break
+  sleep 2
+  i=$((i + 1))
+done
+[ -n "$PID" ] || exit 0
+
+for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+  val=""
+  if [ -r "/proc/$PID/environ" ]; then
+    val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+  fi
+  export "$v=$val"
+done
+
+# Keep the display awake for the whole test (about 15 minutes).
+i=0
+while [ "$i" -lt 40 ]; do
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=x11 \
+    xset s off s noblank -dpms >/dev/null 2>&1 || true
+  sleep 20
+  i=$((i + 1))
+done
+exit 0

@@ -38,6 +38,9 @@ kdialog
 python3-gi
 gir1.2-gtk-3.0
 
+# xset: used by the test helper to keep the screen awake during the self-test
+x11-xserver-utils
+
 # Small X11 automation tool, used by the Vanta self-test to move the mouse
 # on the lock screen (wakes the password box, like a real user would) and by
 # the install test to drive the installer.

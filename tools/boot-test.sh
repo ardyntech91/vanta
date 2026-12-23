@@ -38,7 +38,7 @@ if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
 fi
 
 FIRMWARE_ARGS=""
-if [ "$FW" = "uefi" ]; then
+if [ "$FW" = uefi ]; then
   if [ ! -f /usr/share/OVMF/OVMF_CODE_4M.fd ] || [ ! -f /usr/share/OVMF/OVMF_VARS_4M.fd ]; then
     echo "OVMF is missing (install the ovmf package): cannot boot UEFI."
     exit 1
@@ -48,7 +48,7 @@ if [ "$FW" = "uefi" ]; then
 fi
 
 VIDEO_ARGS="-device VGA,xres=1024,yres=768"
-if [ "$VID" = "1920" ]; then
+if [ "$VID" = 1920 ]; then
   VIDEO_ARGS="-device virtio-vga,xres=1920,yres=1080"
 fi
 
@@ -117,20 +117,30 @@ DEADLINE=$((START + TIMEOUT))
 EARLY_END=$((START + 50))
 i=0
 READY=0
+LAST_SHOT=0
+LAST_LINE=""
+LAST_LOG=-10
 
 while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+  sleep 1
+  NOW=$(date +%s)
+  ELAPSED=$((NOW - START))
   # Fast screenshots at the start (to catch the boot splash), then every 5 s.
-  if [ "$(date +%s)" -lt "$EARLY_END" ]; then
-    sleep 2
+  if [ "$ELAPSED" -lt 50 ]; then
+    INTERVAL=2
   else
-    sleep 5
+    INTERVAL=5
   fi
-  i=$((i + 1))
-  shot="$(printf '%s/shot-%03d' "$OUT" "$i")"
-  if grab "$shot"; then
-    cp "$shot.png" "$OUT/latest.png"
+  if [ $((NOW - LAST_SHOT)) -ge "$INTERVAL" ]; then
+    i=$((i + 1))
+    shot="$(printf '%s/shot-%03d' "$OUT" "$i")"
+    if grab "$shot"; then
+      cp "$shot.png" "$OUT/latest.png"
+      LAST_SHOT=$(date +%s)
+    fi
   fi
   # Screenshot on request from the self-test (login screen, lock screen).
+  # Checked every second so requested screenshots are not delayed.
   if [ -f "$SHARE/shot-request" ]; then
     req=$(head -n 1 "$SHARE/shot-request" 2>/dev/null | tr -cd 'a-zA-Z0-9_-')
     rm -f "$SHARE/shot-ack"
@@ -139,13 +149,18 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
     fi
   fi
   if [ -f "$SHARE/report.txt" ]; then
-    echo "t=$(( $(date +%s) - START ))s: $(tail -n 1 "$SHARE/report.txt")"
+    line=$(tail -n 1 "$SHARE/report.txt" 2>/dev/null)
+    if [ "$line" != "$LAST_LINE" ] || [ $((ELAPSED - LAST_LOG)) -ge 10 ]; then
+      echo "t=${ELAPSED}s: $line"
+      LAST_LINE="$line"
+      LAST_LOG=$ELAPSED
+    fi
     if grep -q '^DONE|' "$SHARE/report.txt"; then
       READY=1
       break
     fi
-  elif [ "$((i % 8))" -eq 0 ]; then
-    echo "t=$(( $(date +%s) - START ))s: waiting for the self-test report (serial tail: $(tail -n 1 "$OUT/serial.log" 2>/dev/null | tr -d '\r' | cut -c1-100))"
+  elif [ $((ELAPSED % 30)) -eq 0 ]; then
+    echo "t=${ELAPSED}s: waiting for the self-test report (serial tail: $(tail -n 1 "$OUT/serial.log" 2>/dev/null | tr -d '\r' | cut -c1-100))"
   fi
 done
 

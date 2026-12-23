@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -173,6 +174,27 @@ jobs:
           name: vanta-live-iso
           path: iso
 
+      - name: Check the ISO download is complete
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -s iso/live-image-amd64.hybrid.iso ] && (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256 >/dev/null 2>&1); then
+            echo "ISO checksum is correct."
+            exit 0
+          fi
+          echo "ISO download did not match the checksum; downloading it again."
+          rm -rf iso
+          for try in 1 2 3; do
+            if gh run download "$GITHUB_RUN_ID" -n vanta-live-iso -D iso && (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256); then
+              echo "ISO checksum is correct after try $try."
+              exit 0
+            fi
+            rm -rf iso
+            sleep 10
+          done
+          echo "Could not download a complete ISO artifact."
+          exit 1
+
       - name: Free disk space on the runner
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
@@ -260,6 +282,27 @@ jobs:
         with:
           name: vanta-live-iso
           path: iso
+
+      - name: Check the ISO download is complete
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -s iso/live-image-amd64.hybrid.iso ] && (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256 >/dev/null 2>&1); then
+            echo "ISO checksum is correct."
+            exit 0
+          fi
+          echo "ISO download did not match the checksum; downloading it again."
+          rm -rf iso
+          for try in 1 2 3; do
+            if gh run download "$GITHUB_RUN_ID" -n vanta-live-iso -D iso && (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256); then
+              echo "ISO checksum is correct after try $try."
+              exit 0
+            fi
+            rm -rf iso
+            sleep 10
+          done
+          echo "Could not download a complete ISO artifact."
+          exit 1
 
       - name: Free disk space on the runner
         run: |

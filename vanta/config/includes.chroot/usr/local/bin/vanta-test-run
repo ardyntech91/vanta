@@ -11,6 +11,10 @@
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
+# Stop the test desktop from blanking the screen while the long self-test runs.
+# The helper does nothing on a normal boot (there is no host share).
+( /usr/local/bin/vanta-test-idle-off >/dev/null 2>&1 & )
+
 if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
   exec /usr/local/bin/vanta-selftest
 fi
