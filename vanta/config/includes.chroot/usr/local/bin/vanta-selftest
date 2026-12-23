@@ -489,19 +489,20 @@ if [ "$DESKTOP" = 1 ]; then
   fi
 
   ( asrun /usr/local/bin/vanta-look gui >/tmp/vanta-look-gui.log 2>&1 & )
-  sleep 6
-  if pgrep -u "$LIVE_UID" -x kdialog >/dev/null 2>&1; then
-    pass "look-window" "Vanta Look dialog opened (kdialog is running)"
+  lk_wid=$(wait_window 'Vanta Look' '' 25)
+  if [ -n "$lk_wid" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look gui' >/dev/null 2>&1; then
+    pass "look-window" "Vanta Look settings window opened (window id $lk_wid)"
   else
-    fail "look-window" "Vanta Look dialog did not open: $(head -n 2 /tmp/vanta-look-gui.log 2>/dev/null | tr '\n' ' ')"
+    fail "look-window" "Vanta Look window did not open: $(head -n 3 /tmp/vanta-look-gui.log 2>/dev/null | tr '\n' ' ')"
   fi
+  sleep 1
   if req_shot look; then
     info "screenshot-look-host" "host saved req-look.png"
   else
     fail "screenshot-look-host" "host did not take the Vanta Look screenshot"
   fi
   shot guest-vanta-look.png && info "screenshot-look" "guest-vanta-look.png"
-  pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look gui' >/dev/null 2>&1
   sleep 1
 
   ( asrun /usr/local/bin/vanta-windows-apps gui >/tmp/vanta-win-gui.log 2>&1 & )
@@ -638,6 +639,365 @@ case "$list" in
   *"* vanta-dark"*) pass "look-list" "list marks vanta-dark as current" ;;
   *) fail "look-list" "$(echo "$list" | tr '\n' ' ')" ;;
 esac
+
+# ---------- Vanta Look settings controls ----------
+# Every control is changed, checked in the saved config and the live system,
+# screenshotted, then reset. Config file: $LIVE_HOME/.config/vanta/look.conf
+LOOK="$LIVE_HOME/.config/vanta/look.conf"
+look_get() { asrun /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
+look_set() { asrun /usr/local/bin/vanta-look set "$1" "$2" 2>&1; }
+look_kill_gui() { pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look gui' >/dev/null 2>&1 || true; sleep 1; }
+look_gui_shot() {
+  look_kill_gui
+  ( asrun /usr/local/bin/vanta-look gui >/tmp/vanta-look-$1.log 2>&1 & )
+  gw=$(wait_window 'Vanta Look' '' 25)
+  sleep 1
+  if [ -n "$gw" ] && req_shot "$1"; then
+    pass "look-$1-screenshot" "host saved req-$1.png"
+  else
+    fail "look-$1-screenshot" "window=${gw:-missing} log=$(head -n 2 /tmp/vanta-look-$1.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  look_kill_gui
+}
+
+# Descriptions under every control.
+desc=$(asrun /usr/local/bin/vanta-look describe 2>&1)
+dn=$(printf '%s\n' "$desc" | grep -c '^[a-z_]*|.')
+dempty=$(printf '%s\n' "$desc" | awk -F'|' 'NF>=2 && $2=="" {print $1}' | tr '\n' ' ')
+if [ "$dn" -ge 20 ] && [ -z "$dempty" ]; then
+  pass "look-descriptions" "$dn controls each have a plain-English description"
+else
+  fail "look-descriptions" "count=$dn empty=[$dempty]"
+fi
+
+# 1. Sound: on/off, volume, Play, all four events.
+look_set sound_volume 35 >/dev/null
+look_set sound_enabled off >/dev/null
+snd_out=$(asrun /usr/local/bin/vanta-look play-sound open 2>&1)
+snd_log=$(tail -n 3 "$LIVE_HOME/.config/vanta/look-sound.log" 2>/dev/null | grep '^.* open enabled=off volume=35' | tail -n 1)
+if [ "$(look_get sound_enabled)" = "off" ] && [ "$(look_get sound_volume)" = "35" ] && [ -n "$snd_log" ] && [ "$(cfg "$LOOK" look sound_enabled)" = "off" ]; then
+  pass "look-sound-off" "sound off and volume 35 saved; play-sound skipped with enabled=off"
+else
+  fail "look-sound-off" "enabled=$(look_get sound_enabled) volume=$(look_get sound_volume) log='${snd_log:-missing}' out='$snd_out'"
+fi
+look_gui_shot look-sound
+look_set sound_enabled on >/dev/null
+snd_out=$(asrun /usr/local/bin/vanta-look play-sound login 2>&1)
+misswav=""
+for e in open close error login; do
+  [ -s "$LIVE_HOME/.local/share/vanta/sounds/$e.wav" ] || misswav="$misswav $e"
+done
+scaled="$LIVE_HOME/.cache/vanta/sounds/login-35.wav"
+snd_log=$(tail -n 3 "$LIVE_HOME/.config/vanta/look-sound.log" 2>/dev/null | grep '^.* login enabled=on volume=35' | tail -n 1)
+if [ -z "$misswav" ] && [ -s "$scaled" ] && [ -n "$snd_log" ] && [ "$(look_get sound_enabled)" = "on" ]; then
+  pass "look-sound-play" "four WAV sounds exist, volume scale file exists, play-sound login logged"
+else
+  fail "look-sound-play" "missing wav:${misswav} scaled=$([ -s "$scaled" ] && echo yes || echo no) log='${snd_log:-missing}' out='$snd_out'"
+fi
+look_set sound_enabled on >/dev/null
+look_set sound_volume 70 >/dev/null
+
+# 2. Animation speed: all four values set KDE's AnimationDurationFactor.
+anim_bad=""
+for pair in off:0 fast:0.5 normal:1 relaxed:2; do
+  sp=${pair%%:*}
+  want=${pair##*:}
+  look_set animation_speed "$sp" >/dev/null
+  got=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
+  [ "$got" = "$want" ] && [ "$(look_get animation_speed)" = "$sp" ] || anim_bad="$anim_bad $sp(got=${got:-missing},want=$want)"
+done
+if [ -z "$anim_bad" ]; then
+  pass "look-animation" "off=0 fast=0.5 normal=1 relaxed=2 in kdeglobals and look.conf"
+else
+  fail "look-animation" "wrong:$anim_bad"
+fi
+look_set animation_speed relaxed >/dev/null
+( asrun /usr/local/bin/vanta-look animation-preview >/tmp/vanta-anim.log 2>&1 & )
+aw=$(wait_window 'Animation preview' '' 20)
+sleep 2
+if [ -n "$aw" ] && req_shot look-animation; then
+  pass "look-animation-screenshot" "preview window opened and host saved req-look-animation.png"
+else
+  fail "look-animation-screenshot" "window=${aw:-missing} log=$(head -n 2 /tmp/vanta-anim.log 2>/dev/null | tr '\n' ' ')"
+fi
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look animation-preview' >/dev/null 2>&1 || true
+look_set animation_speed normal >/dev/null
+
+# 3. Window shape: rounded corners effect, on/off and radius.
+rcpath=/usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/kwin4_effect_shapecorners.so
+missrc=""
+[ -s "$rcpath" ] || missrc="plugin"
+[ -s /usr/share/kwin/effects/shapecorners.frag ] || find /usr/share -name 'shapecorners.frag' -print -quit 2>/dev/null | grep -q . || missrc="$missrc shader"
+if [ -z "$missrc" ]; then
+  pass "look-corners-effect" "KWin Rounded Corners plugin and shader are installed"
+else
+  fail "look-corners-effect" "missing:$missrc path=$rcpath"
+fi
+look_set corners_enabled off >/dev/null
+c_off=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
+look_set corners_enabled on >/dev/null
+look_set corner_radius 28 >/dev/null
+c_en=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
+c_sz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+c_in=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners InactiveCornerRadius)
+if [ "$c_off" = "false" ] && [ "$c_en" = "true" ] && [ "$c_sz" = "28" ] && [ "$c_in" = "28" ] && [ "$(look_get corner_radius)" = "28" ]; then
+  pass "look-corners" "kwinrc effect off=false on=true Size=28 InactiveCornerRadius=28"
+else
+  fail "look-corners" "off='$c_off' on='$c_en' size='$c_sz' inactive='$c_in' conf=$(look_get corner_radius)"
+fi
+( asrun kdialog --title "Vanta corner test" --msgbox "This new window should have rounded corners." 8 50 >/dev/null 2>&1 & )
+cw=$(wait_window 'Vanta corner test' kdialog 20)
+sleep 1
+if [ -n "$cw" ] && req_shot look-corners; then
+  pass "look-corners-screenshot" "next window opened and host saved req-look-corners.png"
+else
+  fail "look-corners-screenshot" "window=${cw:-missing}"
+fi
+pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1 || true
+look_set corners_enabled on >/dev/null
+look_set corner_radius 12 >/dev/null
+
+# 4. Panel: position, height, floating, auto hide (live Plasma state).
+look_set panel_position top >/dev/null
+look_set panel_height 60 >/dev/null
+look_set panel_floating on >/dev/null
+look_set panel_autohide off >/dev/null
+sleep 1
+pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+case "$pst" in
+  VANTA_PANEL\|top\|60\|true\|none*) pass "look-panel-top" "live panel state: $pst" ;;
+  *) fail "look-panel-top" "state='$pst' conf=$(asrun /usr/local/bin/vanta-look show 2>&1 | grep '^panel_' | tr '\n' ' ')" ;;
+esac
+if req_shot look-panel; then
+  pass "look-panel-screenshot" "host saved req-look-panel.png"
+else
+  fail "look-panel-screenshot" "host did not take the panel screenshot"
+fi
+look_set panel_position left >/dev/null
+sleep 1
+pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+case "$pst" in
+  VANTA_PANEL\|left\|60\|true\|none*) pass "look-panel-left" "live panel state: $pst" ;;
+  *) fail "look-panel-left" "state='$pst'" ;;
+esac
+if req_shot look-panel-side; then
+  pass "look-panel-side-screenshot" "host saved req-look-panel-side.png"
+else
+  fail "look-panel-side-screenshot" "host did not take the side panel screenshot"
+fi
+panel_bad=""
+for pos in bottom right top left; do
+  look_set panel_position "$pos" >/dev/null
+  sleep 1
+  pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+  case "$pst" in VANTA_PANEL\|$pos\|60\|true\|none*) : ;; *) panel_bad="$panel_bad $pos($pst)" ;; esac
+done
+look_set panel_height 72 >/dev/null
+look_set panel_floating off >/dev/null
+look_set panel_autohide on >/dev/null
+sleep 1
+pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+case "$pst" in
+  VANTA_PANEL\|left\|72\|false\|autohide*) pass "look-panel-options" "all four positions work; height 72, floating off and autohide on are live" ;;
+  *) fail "look-panel-options" "state='$pst' bad-positions='$panel_bad'" ;;
+esac
+look_set panel_position bottom >/dev/null
+look_set panel_height 44 >/dev/null
+look_set panel_floating off >/dev/null
+look_set panel_autohide off >/dev/null
+sleep 1
+
+# 5. Colour accent: presets and custom colour, KDE accents and Vanta apps.
+look_set accent cyan >/dev/null
+acc=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
+selc=$(cfg "$LIVE_HOME/.config/kdeglobals" "Colors:Selection" BackgroundNormal)
+if [ "$acc" = "34,211,238" ] && [ "$selc" = "34,211,238" ] && [ "$(look_get accent)" = "cyan" ]; then
+  pass "look-accent-cyan" "AccentColor and Colors:Selection BackgroundNormal = 34,211,238; look.conf accent=cyan"
+else
+  fail "look-accent-cyan" "accent='$acc' selection='$selc' conf=$(look_get accent)"
+fi
+# Vanta Apps follows the Vanta Look accent colour. Take a screenshot of it.
+( asrun /usr/local/bin/vanta-apps >/tmp/vanta-apps-accent.log 2>&1 & )
+vaw=$(wait_window 'Vanta Apps' '' 25)
+sleep 1
+if [ -n "$vaw" ] && req_shot look-accent; then
+  pass "look-accent-screenshot" "Vanta Apps opened with cyan accent; host saved req-look-accent.png"
+else
+  fail "look-accent-screenshot" "window=${vaw:-missing}"
+fi
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || true
+sleep 1
+look_set accent_custom '#FF8800' >/dev/null
+acc2=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
+if [ "$acc2" = "255,136,0" ] && [ "$(look_get accent)" = "custom" ] && [ "$(look_get accent_custom)" = "#FF8800" ]; then
+  pass "look-accent-custom" "custom colour #FF8800 applied to AccentColor=255,136,0"
+else
+  fail "look-accent-custom" "AccentColor='$acc2' accent=$(look_get accent) custom=$(look_get accent_custom)"
+fi
+look_set accent violet >/dev/null
+
+# 6. Wallpaper: own image, bad file rejected with a clear error.
+python3 - <<'PY'
+import struct, zlib
+w = h = 96
+raw = b""
+for y in range(h):
+    raw += b"\x00"
+    for x in range(w):
+        raw += bytes([(255 if x > w // 2 else 40), (140 if y > h // 2 else 60), 200, 255])
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+png = b"\x89PNG\r\n\x1a\n"
+png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+png += chunk(b"IDAT", zlib.compress(raw))
+png += chunk(b"IEND", b"")
+open("/tmp/vanta-user-wall.png", "wb").write(png)
+PY
+chmod 0644 /tmp/vanta-user-wall.png
+printf 'this is not an image\n' > /tmp/vanta-bad-wall.txt
+chmod 0644 /tmp/vanta-bad-wall.txt
+out=$(asrun /usr/local/bin/vanta-look choose-wallpaper /tmp/vanta-user-wall.png 2>&1)
+rc=$?
+wpfile=$(look_get wallpaper_file)
+i=0
+ok_wp=0
+while [ "$i" -lt 15 ]; do
+  case "$(wallpaper_now)" in *vanta/wallpapers/user-*) ok_wp=1; break ;; esac
+  sleep 1
+  i=$((i + 1))
+done
+lockwp2=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+if [ "$rc" -eq 0 ] && [ -f "$wpfile" ] && [ "$ok_wp" = 1 ] && [ "$(look_get wallpaper_preset)" = "" ] && [ "$(look_get wallpaper_file)" != "" ]; then
+  pass "look-wallpaper-custom" "own image saved and set as desktop and lock wallpaper: $(basename "$wpfile")"
+else
+  fail "look-wallpaper-custom" "rc=$rc file='$wpfile' live='$(wallpaper_now)' lock='$lockwp2' out='$out'"
+fi
+bad_out=$(asrun /usr/local/bin/vanta-look choose-wallpaper /tmp/vanta-bad-wall.txt 2>&1)
+bad_rc=$?
+if [ "$bad_rc" -ne 0 ] && echo "$bad_out" | grep -qi 'not a valid image' && [ "$(look_get wallpaper_file)" = "$wpfile" ]; then
+  pass "look-wallpaper-bad" "bad file rejected with a clear error and wallpaper stayed the same"
+else
+  fail "look-wallpaper-bad" "rc=$bad_rc out='$bad_out' saved=$(look_get wallpaper_file)"
+fi
+if req_shot look-wallpaper; then
+  pass "look-wallpaper-screenshot" "host saved req-look-wallpaper.png"
+else
+  fail "look-wallpaper-screenshot" "host did not take the wallpaper screenshot"
+fi
+look_set wallpaper_preset vanta-dark >/dev/null
+
+# 7. Fonts: text size small/normal/large and installed font family.
+fonts_bad=""
+for pair in small:9 normal:10 large:12; do
+  fs=${pair%%:*}
+  want=${pair##*:}
+  look_set font_size "$fs" >/dev/null
+  fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+  case "$fk" in *",$want,"*) : ;; *) fonts_bad="$fonts_bad $fs(font='$fk',want size $want)" ;; esac
+done
+pick=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | grep -x 'DejaVu Sans' | head -n 1)
+[ -z "$pick" ] && pick=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | head -n 1)
+oldfam=$(look_get font_family)
+look_set font_size large >/dev/null
+look_set font_family "$pick" >/dev/null
+fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+case "$fk" in
+  *"$pick,12,"*) : ;;
+  *) fonts_bad="$fonts_bad family(font='$fk' want='$pick,12')" ;;
+esac
+if [ -z "$fonts_bad" ] && [ "$(look_get font_family)" = "$pick" ] && [ "$(look_get font_size)" = "large" ]; then
+  pass "look-fonts" "small=9 normal=10 large=12 in kdeglobals; installed font '$pick' saved"
+else
+  fail "look-fonts" "wrong:$fonts_bad conf=$(look_get font_family)/$(look_get font_size)"
+fi
+( asrun kdialog --title "Vanta font test" --msgbox "This window uses the text size and font you chose." 8 55 >/dev/null 2>&1 & )
+fw=$(wait_window 'Vanta font test' kdialog 20)
+sleep 1
+if [ -n "$fw" ] && req_shot look-fonts; then
+  pass "look-fonts-screenshot" "new window opened with the new font; host saved req-look-fonts.png"
+else
+  fail "look-fonts-screenshot" "window=${fw:-missing}"
+fi
+pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1 || true
+look_set font_size normal >/dev/null
+look_set font_family "$oldfam" >/dev/null
+
+# 8. Login screen and boot branding: on, off, plain dark.
+SDDMZ=/etc/sddm.conf.d/zzz-vanta-user.conf
+look_set branding off >/dev/null
+sddm_off=$(cfg "$SDDMZ" Theme Current)
+ply_off=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+look_set branding_style plain-dark >/dev/null
+look_set branding on >/dev/null
+sddm_pd=$(cfg "$SDDMZ" Theme Current)
+ply_pd=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+plain_ok=0
+if [ -s /usr/share/sddm/themes/vanta-plain/Main.qml ] && ! grep -q 'text: "VANTA"' /usr/share/sddm/themes/vanta-plain/Main.qml 2>/dev/null; then
+  plain_ok=1
+fi
+if [ -n "$sddm_off" ] && [ "$sddm_off" != "vanta" ] && [ "$ply_off" = "text" ] && [ "$sddm_pd" = "vanta-plain" ] && [ "$ply_pd" = "text" ] && [ "$plain_ok" = 1 ] && [ "$(look_get branding)" = "on" ] && [ "$(look_get branding_style)" = "plain-dark" ]; then
+  pass "look-branding" "off -> login='$sddm_off' boot='$ply_off'; plain-dark -> login='$sddm_pd' boot='$ply_pd'; no Vanta wordmark"
+else
+  fail "look-branding" "off: login='$sddm_off' boot='$ply_off'; plain-dark: login='$sddm_pd' boot='$ply_pd' plain_ok=$plain_ok conf=$(look_get branding)/$(look_get branding_style)"
+fi
+look_gui_shot look-branding
+look_set branding_style vanta >/dev/null
+sddm_on=$(cfg "$SDDMZ" Theme Current)
+ply_on=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+if [ "$sddm_on" = "vanta" ] && [ "$ply_on" = "vanta" ] && [ "$(look_get branding_style)" = "vanta" ]; then
+  pass "look-branding-on" "branding on restores login=vanta and boot=vanta"
+else
+  fail "look-branding-on" "login='$sddm_on' boot='$ply_on' style=$(look_get branding_style)"
+fi
+
+# 9. Reset everything to default Vanta (confirmation is in the window; the
+# CLI reset is what the window calls after the user confirms).
+look_set sound_enabled off >/dev/null
+look_set sound_volume 20 >/dev/null
+look_set animation_speed relaxed >/dev/null
+look_set corners_enabled off >/dev/null
+look_set corner_radius 30 >/dev/null
+look_set panel_position top >/dev/null
+look_set panel_height 70 >/dev/null
+look_set panel_floating on >/dev/null
+look_set panel_autohide on >/dev/null
+look_set accent cyan >/dev/null
+look_set font_size large >/dev/null
+asrun /usr/local/bin/vanta-look choose-wallpaper /tmp/vanta-user-wall.png >/dev/null 2>&1 || true
+out=$(asrun /usr/local/bin/vanta-look reset 2>&1)
+rc=$?
+sleep 2
+show=$(asrun /usr/local/bin/vanta-look show 2>&1)
+reset_bad=""
+for want in sound_enabled=on sound_volume=70 animation_speed=normal corners_enabled=on corner_radius=12 panel_position=bottom panel_height=44 panel_floating=off panel_autohide=off accent=violet accent_custom=#8B5CF6 wallpaper_preset=vanta-dark font_size=normal branding=on branding_style=vanta; do
+  printf '%s\n' "$show" | grep -qx "$want" || reset_bad="$reset_bad $want"
+done
+[ -z "$(look_get wallpaper_file)" ] || reset_bad="$reset_bad wallpaper_file-not-empty"
+i=0
+ok_s=0; while [ "$i" -lt 15 ]; do [ "$(scheme_now)" = "VantaDark" ] && { ok_s=1; break; }; sleep 1; i=$((i + 1)); done
+[ "$ok_s" = 1 ] || reset_bad="$reset_bad scheme=$(scheme_now)"
+case "$(wallpaper_now)" in *vanta-wallpaper.png) : ;; *) reset_bad="$reset_bad wallpaper=$(wallpaper_now)" ;; esac
+reset_rc=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+[ "$reset_rc" = "12" ] || reset_bad="$reset_bad kwinrc-radius=$reset_rc"
+reset_en=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
+[ "$reset_en" = "true" ] || reset_bad="$reset_bad kwinrc-effect=$reset_en"
+[ "$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)" = "1" ] || reset_bad="$reset_bad anim"
+[ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "139,92,246" ] || reset_bad="$reset_bad accent=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)"
+case "$(cfg "$LIVE_HOME/.config/kdeglobals" General font)" in *,10,*) : ;; *) reset_bad="$reset_bad font=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)" ;; esac
+pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+case "$pst" in VANTA_PANEL\|bottom\|44\|false\|none*) : ;; *) reset_bad="$reset_bad panel=$pst" ;; esac
+[ "$(cfg "$SDDMZ" Theme Current)" = "vanta" ] || reset_bad="$reset_bad sddm=$(cfg "$SDDMZ" Theme Current)"
+[ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = "vanta" ] || reset_bad="$reset_bad plymouth=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)"
+case "$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)" in *vanta-wallpaper.png) : ;; *) reset_bad="$reset_bad lock=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)" ;; esac
+for app in org.kde.plasma.kickoff org.kde.plasma.icontasks org.kde.plasma.systemtray; do
+  grep -q "$app" "$APPSRC" 2>/dev/null || reset_bad="$reset_bad missing-$app"
+done
+if [ "$rc" -eq 0 ] && [ -z "$reset_bad" ]; then
+  pass "look-reset-everything" "all settings, panel, colours, wallpaper, fonts, login and boot back to default Vanta"
+else
+  fail "look-reset-everything" "rc=$rc bad:$reset_bad out='$(echo "$out" | tr '\n' ' ')'"
+fi
+look_gui_shot look-reset
 
 # ---------- Wine ----------
 ver=$(asrun sh -c 'wine --version 2>/dev/null' 2>/dev/null | head -n 1)

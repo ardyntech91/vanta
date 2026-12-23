@@ -13,6 +13,7 @@ Options used by the Vanta self-test:
   vanta-apps --test-stage-dir <dir>   (hold "Installing..." for a screenshot)
 """
 import argparse
+import configparser
 import os
 import re
 import shutil
@@ -33,6 +34,40 @@ DOWNLOAD_DIR = HOME / "Downloads" / "VantaApps"
 LOG_FILE = STATE_DIR / "vanta-apps.log"
 HELPER = "/usr/local/bin/vanta-windows-apps"
 USER_AGENT = "Vanta-Apps/%s (Vanta Linux)" % VERSION
+LOOK_CONF = STATE_DIR / "look.conf"
+LOOK_ACCENTS = {
+    "violet": "#8B5CF6",
+    "cyan": "#22D3EE",
+    "emerald": "#34D399",
+    "amber": "#F59E0B",
+    "rose": "#FB7185",
+}
+
+
+def look_accent():
+    """Read the Vanta Look accent colour so Vanta apps follow it."""
+    name = "violet"
+    custom = "#8B5CF6"
+    try:
+        cp = configparser.RawConfigParser(strict=False, interpolation=None)
+        cp.optionxform = str
+        cp.read(str(LOOK_CONF))
+        name = cp.get("look", "accent", fallback="violet")
+        custom = cp.get("look", "accent_custom", fallback="#8B5CF6")
+    except Exception:
+        pass
+    if name == "custom" and re.match(r"^#[0-9A-Fa-f]{6}$", custom):
+        return custom.upper()
+    return LOOK_ACCENTS.get(name, LOOK_ACCENTS["violet"])
+
+
+def play_vanta_sound(event):
+    """Ask vanta-look to play a Vanta system sound. Never blocks the window."""
+    try:
+        subprocess.Popen(["/usr/local/bin/vanta-look", "play-sound", event],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
 
 # Official download pages only. No third-party download sites.
 CATALOG = [
@@ -325,20 +360,22 @@ def run_gui(auto_install=None, test_choose=None, stage_dir=None, result_file=Non
             self.auto_exit = auto_exit
             self.installer_done = False
 
-            css = b"""
+            accent = look_accent()
+            css = ("""
             window.vanta-apps { background-color: #17131f; }
-            .title { font-size: 26px; font-weight: 800; color: #cfb5ff; }
+            .title { font-size: 26px; font-weight: 800; color: %s; }
             .subtitle { font-size: 13px; color: #d6cdea; }
             .appname { font-size: 15px; font-weight: 700; color: #ffffff; }
             .appdesc { font-size: 12px; color: #c7bddc; }
             .stat { font-size: 12px; font-weight: 700; }
             .ok { color: #7ef0c0; }
             .err { color: #ff8a9a; }
-            .info { color: #d9c7ff; }
+            .info { color: %s; }
             .footer { font-size: 11px; color: #b9aecf; }
             list { background-color: transparent; }
             list-row { background-color: transparent; }
-            """
+            selection { background-color: %s; color: #0b0b12; }
+            """ % (accent, accent, accent)).encode()
             provider = Gtk.CssProvider()
             provider.load_from_data(css)
             Gtk.StyleContext.add_provider_for_screen(
@@ -450,6 +487,8 @@ def run_gui(auto_install=None, test_choose=None, stage_dir=None, result_file=Non
                 ctx.add_class(css_class)
 
         def _set_global(self, text, css_class="info"):
+            if css_class == "err":
+                play_vanta_sound("error")
             self.global_status.set_text(text)
             ctx = self.global_status.get_style_context()
             for c in ("ok", "err", "info"):
@@ -690,6 +729,8 @@ def run_gui(auto_install=None, test_choose=None, stage_dir=None, result_file=Non
             return False
 
     win = VantaAppsWindow()
+    play_vanta_sound("open")
+    win.connect("destroy", lambda *a: play_vanta_sound("close"))
     Gtk.main()
     return win.exit_code
 
