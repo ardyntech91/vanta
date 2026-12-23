@@ -329,49 +329,47 @@ sleep 6
 shot_ocr "install-06-users" >/dev/null 2>&1 || true
 say "INFO|step users ocr=$(ocr_line | cut -c1-240)"
 
-# Users: full name is focused and pre-filled. Tab to the password boxes.
+# Users: full name and login name are pre-filled. Click each password box
+# by its fixed window position, clear it, and type the password slowly.
+# Then try Next. If the summary page is not shown, fill both boxes again.
 PASSWORD="Vanta2026Linux"
-xdo key --clearmodifiers Tab
-sleep 1
-xdo key --clearmodifiers Tab
-sleep 1
-xdo key --clearmodifiers Tab
-sleep 1
-xdo type --delay 60 "$PASSWORD"
-sleep 1
-xdo key --clearmodifiers Tab
-sleep 1
-xdo type --delay 60 "$PASSWORD"
-sleep 2
-shot_ocr "install-07-users-filled" >/dev/null 2>&1 || true
-say "INFO|step users-filled ocr=$(ocr_line | cut -c1-240)"
-
-xdo key --clearmodifiers alt+n
-sleep 6
-shot_ocr "install-08-summary" >/dev/null 2>&1 || true
-say "INFO|step summary ocr=$(ocr_line | cut -c1-240)"
-
-# If the users page is still shown (focus or password problem), click the
-# password placeholders directly and type again.
-if ocr_line | grep -qiE 'Repeat Password|Choose a password'; then
-  say "INFO|users page still open: using OCR click fallback"
-  if click_word '^Password$'; then
-    xdo type --delay 60 "$PASSWORD"
-    sleep 1
-  fi
-  if click_word '^Repeat$'; then
-    xdo type --delay 60 "$PASSWORD"
-    sleep 1
-  elif click_word '^Repeat Password$'; then
-    xdo type --delay 60 "$PASSWORD"
-    sleep 1
-  fi
+PWX1=$(( ${WX:-0} + 296 ))
+PWX2=$(( ${WX:-0} + 496 ))
+PWY=$(( ${WY:-0} + 282 ))
+STEP=0
+SUMMARY=0
+while [ "$STEP" -lt 4 ] && [ "$SUMMARY" = 0 ]; do
+  STEP=$((STEP + 1))
+  xdo mousemove --sync "$PWX1" "$PWY"
+  sleep 1
+  xdo click 1
+  sleep 1
+  xdo key --clearmodifiers ctrl+a
+  sleep 1
+  xdo key --clearmodifiers BackSpace
+  sleep 1
+  xdo type --delay 120 "$PASSWORD"
   sleep 2
+  xdo mousemove --sync "$PWX2" "$PWY"
+  sleep 1
+  xdo click 1
+  sleep 1
+  xdo key --clearmodifiers ctrl+a
+  sleep 1
+  xdo key --clearmodifiers BackSpace
+  sleep 1
+  xdo type --delay 120 "$PASSWORD"
+  sleep 2
+  shot_ocr "install-07-users-filled" >/dev/null 2>&1 || true
+  say "INFO|step users-filled($STEP) ocr=$(ocr_line | cut -c1-240)"
   xdo key --clearmodifiers alt+n
   sleep 6
-  shot_ocr "install-09-summary-retry" >/dev/null 2>&1 || true
-  say "INFO|step summary-retry ocr=$(ocr_line | cut -c1-240)"
-fi
+  shot_ocr "install-08-summary" >/dev/null 2>&1 || true
+  say "INFO|step summary($STEP) ocr=$(ocr_line | cut -c1-240)"
+  if ocr_line | grep -qiE 'overview|will happen once|Set timezone'; then
+    SUMMARY=1
+  fi
+done
 
 # Summary: start the installation with Alt+I ("&Install").
 say "INFO|starting installation"
