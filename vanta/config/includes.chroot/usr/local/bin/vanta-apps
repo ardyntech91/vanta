@@ -9,6 +9,8 @@ No terminal is needed. Download errors are shown in plain words.
 Options used by the Vanta self-test:
   vanta-apps --list
   vanta-apps --test-install <id> [--result-file <path>]
+  vanta-apps --test-choose <exe> [--result-file <path>]
+  vanta-apps --test-stage-dir <dir>   (hold "Installing..." for a screenshot)
 """
 import argparse
 import os
@@ -93,7 +95,7 @@ CATALOG = [
         "id": "office",
         "name": "Microsoft Office / Word",
         "kind": "note",
-        "desc": "No free installer. Click Read note for safe ways to open Word files.",
+        "desc": "No free installer. This button opens a note with safe ways to open Word files.",
     },
 ]
 
@@ -191,14 +193,14 @@ def download_file(app, dest, progress_cb):
         except OSError:
             pass
         log_line("download HTTP error: %s %s" % (app["name"], exc))
-        raise AppError("Could not download %s (server error %s). Check your internet connection and try again. Nothing was installed." % (app["name"], exc.code))
+        raise AppError("Could not download %s (server error %s). Check that you are connected to the internet (Wi-Fi or cable), then click Install again. Nothing was installed." % (app["name"], exc.code))
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         try:
             part.unlink(missing_ok=True)
         except OSError:
             pass
         log_line("download error: %s %s" % (app["name"], exc))
-        raise AppError("Could not download %s. Check your internet connection and try again. Nothing was installed." % app["name"])
+        raise AppError("Could not download %s. Check that you are connected to the internet (Wi-Fi or cable), then click Install again. Nothing was installed." % app["name"])
 
 
 def run_installer(app, installer_path, args, progress_cb):
@@ -270,7 +272,7 @@ def open_bottles():
     return "Bottles is opening. The first start can take a minute."
 
 
-def run_gui(auto_install=None, result_file=None, auto_exit=False):
+def run_gui(auto_install=None, test_choose=None, stage_dir=None, result_file=None, auto_exit=False):
     try:
         import gi
         gi.require_version("Gtk", "3.0")
@@ -293,6 +295,8 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
             self.exit_code = 0
             self.result_file = result_file
             self.auto_install = auto_install
+            self.test_choose = test_choose
+            self.stage_dir = stage_dir
             self.auto_exit = auto_exit
             self.installer_done = False
 
@@ -339,6 +343,9 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
             listbox = Gtk.ListBox()
             listbox.set_selection_mode(Gtk.SelectionMode.NONE)
             scroll.add(listbox)
+            self.scroll = scroll
+            self.listbox = listbox
+            self.row_widgets = {}
             outer.pack_start(scroll, True, True, 0)
 
             for app in CATALOG:
@@ -359,7 +366,7 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
                 left.pack_start(desc, False, False, 0)
                 left.pack_start(stat, False, False, 0)
                 box.pack_start(left, True, True, 0)
-                btn = Gtk.Button(label="Read note" if app["kind"] == "note" else "Install")
+                btn = Gtk.Button(label="Open note" if app["kind"] == "note" else "Install")
                 btn.set_valign(Gtk.Align.CENTER)
                 btn.set_size_request(120, -1)
                 btn.connect("clicked", self.on_row_button, app["id"])
@@ -368,6 +375,7 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
                 listbox.add(row)
                 self.row_status[app["id"]] = stat
                 self.row_buttons[app["id"]] = btn
+                self.row_widgets[app["id"]] = row
 
             self.progress = Gtk.ProgressBar()
             self.progress.set_show_text(False)
@@ -402,7 +410,7 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
 
             self.connect("destroy", Gtk.main_quit)
             self.show_all()
-            if self.auto_install:
+            if self.auto_install or self.test_choose:
                 GLib.timeout_add(900, self.auto_start)
 
         def _set_stat(self, app_id, text, css_class=None):
@@ -431,20 +439,34 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
             self.exe_btn.set_sensitive(not busy)
             self.bottles_btn.set_sensitive(not busy)
 
+        def _show_row(self, app_id):
+            row = self.row_widgets.get(app_id)
+            if row is not None:
+                row.grab_focus()
+
         def auto_start(self):
+            if self.test_choose:
+                # Use the real button handler, so the file picker is tested.
+                self.exe_btn.clicked()
+                return False
             app = self.apps.get(self.auto_install)
             if app is None:
                 self._finish_auto(False, "Unknown app id: %s" % self.auto_install)
-            elif app["kind"] == "note":
-                self._finish_auto(False, "Cannot install a note entry.")
+                return False
+            btn = self.row_buttons.get(self.auto_install)
+            if btn is None:
+                self._finish_auto(False, "Missing button for app id: %s" % self.auto_install)
             else:
-                self.start_install(app["id"])
+                self._show_row(self.auto_install)
+                # Use the real button signal, so the button path is tested.
+                btn.clicked()
             return False
 
         def on_row_button(self, _button, app_id):
             app = self.apps.get(app_id)
             if app is None:
                 return
+            self._show_row(app_id)
             if app["kind"] == "note":
                 dlg = Gtk.MessageDialog(
                     transient_for=self,
@@ -454,10 +476,25 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
                     text="Microsoft Office / Word",
                 )
                 dlg.format_secondary_text(OFFICE_NOTE)
+                if self.auto_exit:
+                    # Test mode: keep the note open for the screenshot, then close.
+                    GLib.timeout_add_seconds(10, self._close_office_note, dlg)
                 dlg.run()
                 dlg.destroy()
+                if self.auto_exit:
+                    msg = "Office note opened with safe ways to open Word files."
+                    self._set_stat(app_id, "Note opened.", "ok")
+                    self._set_global("Note opened: safe ways to open Word files.", "ok")
+                    self._finish_auto(True, msg)
                 return
             self.start_install(app_id)
+
+        def _close_office_note(self, dlg):
+            try:
+                dlg.response(Gtk.ResponseType.OK)
+            except Exception:
+                pass
+            return False
 
         def start_install(self, app_id, custom_file=None):
             if self.busy:
@@ -480,8 +517,23 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
             self._set_stat(app["id"], "Working...", "info")
             self._set_global("Working on %s..." % app["name"], "info")
 
+            stage_dir = Path(self.stage_dir) if self.stage_dir else None
+
             def progress_cb(text, frac):
                 GLib.idle_add(self._progress_update, app["id"], text, frac)
+                if stage_dir is not None and text.startswith("Installing "):
+                    # Test mode: let the self-test take the progress screenshot
+                    # while "Installing..." is on screen, before the installer runs.
+                    time.sleep(0.8)
+                    try:
+                        (stage_dir / ("stage-%s" % app["id"])).write_text(text, encoding="utf-8")
+                        go = stage_dir / ("stage-go-%s" % app["id"])
+                        for _ in range(300):
+                            if go.exists():
+                                break
+                            time.sleep(0.2)
+                    except OSError:
+                        pass
 
             def worker():
                 try:
@@ -501,6 +553,7 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
         def _progress_update(self, app_id, text, frac):
             self._set_stat(app_id, text, "info")
             self._set_global(text, "info")
+            self._show_row(app_id)
             if frac is None:
                 self.progress.pulse()
             else:
@@ -509,6 +562,7 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
 
         def _install_done(self, app, ok, msg):
             self._set_busy(False)
+            self._show_row(app["id"])
             if ok:
                 self._set_stat(app["id"], msg, "ok")
                 self._set_global(msg, "ok")
@@ -562,10 +616,25 @@ def run_gui(auto_install=None, result_file=None, auto_exit=False):
             downloads = HOME / "Downloads"
             if downloads.is_dir():
                 dlg.set_current_folder(str(downloads))
+            if self.test_choose:
+                target = Path(self.test_choose).expanduser()
+                dlg.set_current_folder(str(target.parent))
+                go = (Path(self.stage_dir) / "choose-go") if self.stage_dir else None
+
+                def auto_pick():
+                    if go is not None and not go.exists():
+                        return True
+                    dlg.set_filename(str(target))
+                    dlg.response(Gtk.ResponseType.OK)
+                    return False
+
+                GLib.timeout_add(300, auto_pick)
             resp = dlg.run()
             path = dlg.get_filename() if resp == Gtk.ResponseType.OK else None
             dlg.destroy()
             if not path:
+                if self.auto_exit:
+                    self._finish_auto(False, "No .exe file was chosen.")
                 return
             self.start_install("custom", custom_file=path)
 
@@ -603,6 +672,8 @@ def main():
     parser = argparse.ArgumentParser(description="Vanta Apps - install common Windows apps")
     parser.add_argument("--list", action="store_true", help="print the app list and exit")
     parser.add_argument("--test-install", metavar="ID", help="open the window and install ID automatically (test mode)")
+    parser.add_argument("--test-choose", metavar="EXE", help="open the window, click Choose your own .exe, pick EXE (test mode)")
+    parser.add_argument("--test-stage-dir", metavar="DIR", help="hold install progress for a screenshot (test mode)")
     parser.add_argument("--result-file", metavar="PATH", help="write the test result to PATH")
     args = parser.parse_args()
     if args.list:
@@ -610,8 +681,10 @@ def main():
         return 0
     return run_gui(
         auto_install=args.test_install,
+        test_choose=args.test_choose,
+        stage_dir=args.test_stage_dir,
         result_file=args.result_file,
-        auto_exit=bool(args.test_install),
+        auto_exit=bool(args.test_install or args.test_choose),
     )
 
 
