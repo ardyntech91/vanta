@@ -16,6 +16,71 @@ Rust is a good tool for what we build. It is not a compatibility layer.
 
 "Make everything Windows can run" is not possible safely. No tool runs every Windows program on Linux. Online games with kernel-level anti-cheat block Linux on purpose, and bypassing that is not allowed. The real goal is: **make as many Windows apps work as possible, and say clearly which ones will not.**
 
+## What was tested for real (installed Vanta in QEMU with KVM)
+
+In the installed-system test (`tools/install-test.sh`, phase 2), the test VM
+downloads two real, free Windows programs **inside the VM**, installs them
+with the **Vanta Windows Apps** helper, opens them on the Vanta desktop, saves
+files, and takes screenshots. The screenshots below are the real VM screen
+from that test.
+
+| App | Version and file | Installer size | Result |
+|---|---|---|---|
+| **Notepad++** | 8.9.9.1 x64 (`npp.8.9.9.1.Installer.x64.exe`) from `github.com/notepad-plus-plus/notepad-plus-plus` | 7,048,536 bytes, sha256 `ce3267f5c4e7e42f847e00f4b20234da6150647203033cdde34a69593efc3152` | Installed with `vanta-windows-apps install-app ... /S`. Opened `C:\vanta-test\npp-saved.txt`, typed `Vanta Windows app test: saved from Notepad++`, pressed Ctrl+S; the file on disk contains the text (44 bytes). Screenshot taken. |
+| **7-Zip** | 23.01 x64 (`7z2301-x64.exe`) from `www.7-zip.org` | 1,589,510 bytes, sha256 `26cb6e9f56333682122fafe79dbcdfd51e9f47cc7217dccd29ac6fc33b5598cd` | Installed with `vanta-windows-apps install-app ... /S`. `7z.exe a` made `C:\vanta-test\vanta-test.7z` from the Notepad++ file (178 bytes), and `7z.exe l` lists `npp-saved.txt`. 7-Zip File Manager (`7zFM.exe`) opened the archive in a window on the Vanta desktop. Screenshot taken. |
+
+### Notepad++ on the Vanta desktop
+
+![Notepad++ showing the saved file on the Vanta desktop](winapp-notepadpp.png)
+
+### 7-Zip File Manager on the Vanta desktop
+
+![7-Zip File Manager showing vanta-test.7z with npp-saved.txt on the Vanta desktop](winapp-7zip.png)
+
+The same two apps also passed in the 1024x768 BIOS run (Notepad++ window and
+7-Zip window screenshots `req-winapp-npp.png` and `req-winapp-7zip.png` in the
+`vanta-install-test-bios-1024x768` artifact). Wine reports version
+`wine-10.0 (Debian 10.0~repack-6)`.
+
+### What the test checks
+
+The Windows app test is `/usr/local/bin/vanta-winapp-test`. It runs only in
+the installed test VM when the host share is attached, after the normal
+self-test, and adds these checks to `report.txt`:
+
+| Check | What it proves |
+|---|---|
+| `winapp-download` | Both installers downloaded inside the VM (sizes above) |
+| `winapp-notepadpp-install` | Notepad++ installed by `vanta-windows-apps install-app` and `notepad++.exe` exists in the Wine prefix |
+| `winapp-notepadpp-save` | Text typed into the Notepad++ window and saved with Ctrl+S is in the file on disk |
+| `winapp-notepadpp-window` | A visible Notepad++ window was found and `req-winapp-npp.png` was saved |
+| `winapp-7zip-install` | 7-Zip installed by `vanta-windows-apps install-app` and `7z.exe` / `7zFM.exe` exist |
+| `winapp-7zip-archive` | 7-Zip created the `.7z` archive and lists `npp-saved.txt` |
+| `winapp-7zip-window` | A visible 7-Zip window was found and `req-winapp-7zip.png` was saved |
+
+The job also requires both screenshots and at least one `PASS|winapp-` line.
+Logs (`winapp-npp.log`, `winapp-7zip.log`, `winapp-files.txt`,
+`winapp-npp-saved.txt`, `winapp-vanta-test.7z`) are uploaded with the install
+test artifact.
+
+### Notes and fixes found during the test
+
+- The first measured run (51241038889) showed both apps working and both
+  window screenshots were taken, but the test script wrongly looked for the
+  screenshots inside the guest share (the host saves them in its own folder)
+  and looked for the 7-Zip window only by title. The script now uses the
+  host's screenshot acknowledgement and also matches the `7zFM` window class.
+  It also hides a race: the Notepad++ window screenshot request now happens
+  after the save check.
+- Notepad++ is downloaded from its fixed official release URL. Looking up
+  "latest" through the GitHub API hit the unauthenticated rate limit on one
+  shared GitHub runner; the fixed release URL avoids that. 7-Zip's link is
+  read from the official download page, with a verified fallback
+  (`7z2301-x64.exe`).
+- The test installs silently with `/S`, opens the text file through the
+  program arguments, and sends keys with `xdotool` in the X11 session. It does
+  not click through the installers' graphical wizard.
+
 ## Coverage ladder
 
 | Step | Tool | What it covers | Limits |
@@ -33,6 +98,7 @@ Rust is a good tool for what we build. It is not a compatibility layer.
 - **Vanta Windows Apps** helper: open the application menu and click **Vanta Windows Apps**. It can:
   - open Bottles (and install it from Flathub first if it is missing),
   - install Bottles from Flathub,
+  - install a Windows app from an `.exe` file (file picker, then runs the installer in the Wine prefix),
   - open Wine Notepad as a quick test,
   - set up Wine with sensible defaults: a 64-bit Wine prefix in `~/.wine`, Windows 10 mode, and no debug spam,
   - explain what works and what does not.
@@ -44,10 +110,30 @@ vanta-windows-apps bottles
 vanta-windows-apps install
 vanta-windows-apps notepad
 vanta-windows-apps wine-setup
+vanta-windows-apps install-app ~/Downloads/setup.exe /S
+vanta-windows-apps run "/home/vanta/.wine/drive_c/Program Files/Notepad++/notepad++.exe" 'C:\vanta-test\npp-saved.txt'
 ```
 
-**Sensible Wine defaults:** `vanta-windows-apps` sets `WINEDEBUG=-all` (quiet) and runs `winetricks -q win10` once, so apps see Windows 10. Each Bottle from Bottles has its own prefix and settings.
+`install-app` runs the installer in the Vanta Wine prefix and waits for the
+Wine server to finish; `run` starts a Windows `.exe` with optional arguments.
+Both accept a Linux path or a `C:\...` path.
+
+**Sensible Wine defaults:** `vanta-windows-apps` sets `WINEDEBUG=-all`
+(quiet) and writes `HKCU\Software\Wine\Version = win10` once (the same
+registry value that `winetricks win10` writes), so apps see Windows 10. No
+Mono or Gecko installer windows are needed for the two apps tested above.
+Each Bottle from Bottles has its own prefix and settings.
 
 **Steam (Proton):** not included. Install Steam from Steam's official site if you want Proton. Same anti-cheat limits apply.
 
 **A real Windows virtual machine:** needs a Windows licence. Not included in the zero-budget default.
+
+## Limits of the test
+
+- Only two apps were tested: Notepad++ 8.9.9.1 and 7-Zip 23.01. Other
+  Windows apps may fail; that is normal for Wine.
+- The test runs under X11 in QEMU with virtual graphics and no GPU. Games,
+  hardware acceleration, USB dongles, DRM and installers that need a real
+  Windows kernel were not tested.
+- Bottles was checked as installed (system Flatpak); running Bottles itself
+  and installing an app inside a Bottle was not part of this test.

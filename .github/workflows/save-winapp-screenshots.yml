@@ -1,0 +1,58 @@
+name: Save Windows app screenshots to docs
+
+# One-off helper: takes the real screenshots from an install-test artifact and
+# commits them to docs/ so docs/WINDOWS-APPS.md can show them.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Install-test workflow run id
+        required: true
+      artifact:
+        description: Install-test artifact name
+        required: true
+        default: vanta-install-test-uefi-1920x1080
+      ref:
+        description: Branch to commit to
+        required: true
+        default: main
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  save:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Download the install-test artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run download "${{ inputs.run_id }}" -n "${{ inputs.artifact }}" -D art
+          find art -name 'req-winapp-npp.png' -o -name 'req-winapp-7zip.png'
+
+      - name: Copy the screenshots into docs
+        run: |
+          NPP=$(find art -name 'req-winapp-npp.png' | head -n 1)
+          ZIP=$(find art -name 'req-winapp-7zip.png' | head -n 1)
+          test -s "$NPP" && test -s "$ZIP"
+          cp "$NPP" docs/winapp-notepadpp.png
+          cp "$ZIP" docs/winapp-7zip.png
+
+      - name: Commit the screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/winapp-notepadpp.png docs/winapp-7zip.png
+          if git diff --cached --quiet; then
+            echo "Screenshots are already up to date."
+          else
+            git commit -m "docs: add real Notepad++ and 7-Zip screenshots from install test run ${{ inputs.run_id }}"
+            git push origin "HEAD:${{ inputs.ref }}"
+          fi

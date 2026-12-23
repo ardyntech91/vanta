@@ -7,20 +7,21 @@ Vanta is Tarik's custom Linux operating system. It starts from Debian 13 (trixie
 | Part | State |
 |---|---|
 | ISO recipe | Works. GitHub Actions builds the ISO for free in the cloud. |
-| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 49 of 49 checks in both boots (run 51230410767). |
+| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 49 of 49 checks in both boots (run 51258117104). |
 | Vanta look before the desktop | Vanta boot menu (GRUB on UEFI and on the installed disk, ISOLINUX on BIOS), Vanta boot splash (Plymouth), Vanta startup splash, Vanta login screen and Vanta lock screen were seen in real QEMU boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. |
 | Vanta Look | Works in the live test: all four presets change colours and wallpaper, reset returns colours and wallpaper to Vanta Dark, and running the first-login script again does nothing. |
-| Windows apps | Tested in the live VM: Wine setup creates the Wine prefix and sets Windows 10 mode, Wine Notepad opens on the Vanta desktop, Bottles is installed from Flathub, and 32-bit and 64-bit Windows support are both installed. |
-| Installer | The automatic install test (run 51230410767) installed Vanta from the ISO to a 25 GiB virtual disk with Calamares in both boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. The installed disk boots with no live session, shows the Vanta GRUB menu, boots to the Vanta login and desktop, and the installed self-test passed 52 of 52 checks. The installed lock screen hides the Virtual Keyboard button and the Sleep and Switch User actions. |
+| Windows apps | Tested in the installed VM: Notepad++ 8.9.9.1 and 7-Zip 23.01 were downloaded inside the VM, installed with the Vanta Windows Apps helper (Wine), opened on the Vanta desktop, and used to save a text file and make and list a `.7z` archive, with real screenshots. Wine setup, Wine Notepad, Bottles and 32/64-bit Wine are also tested. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md). |
+| Speed | Installed-system test (run 51258117104): idle RAM 60 s after the desktop went from 1225 MB to 1009 MB (BIOS) and from 1324 MB to 1047 MB (UEFI). Boot from the GRUB menu to the desktop: 14.8 → 13.3 s (BIOS) and 14.2 → 13.0 s (UEFI); the boot change is close to run-to-run noise. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md). |
+| Installer | The automatic install test (run 51258117104) installed Vanta from the ISO to a 25 GiB virtual disk with Calamares in both boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. The installed disk boots with no live session, shows the Vanta GRUB menu, boots to the Vanta login and desktop, and the installed self-test passed 61 of 61 checks (52 self-test + 2 performance + 7 Windows app checks). The installed lock screen hides the Virtual Keyboard button and the Sleep and Switch User actions. |
 | Not tested yet | VirtualBox itself, real PC hardware, and an install to a real disk. |
 
 Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots it in a virtual machine, runs the self-test inside the live system, and saves the report and screenshots. A third job installs Vanta to a virtual disk and runs the self-test on the installed system. See [docs/SELF-TEST.md](docs/SELF-TEST.md).
 
 ## Download the tested ISO
 
-- Tested build (run 51230410767, 49 of 49 live checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080; installed self-test 52 of 52): https://github.com/ardyntech91/vanta/actions/runs/51230410767 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
+- Tested build (run 51258117104, 49 of 49 live checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080; installed self-test 61 of 61 in both boots, with Notepad++ and 7-Zip screenshots): https://github.com/ardyntech91/vanta/actions/runs/51258117104 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
 - Release page with steps and the ISO fingerprint: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test
-- ISO SHA-256: `f17802aad53257b3c1759177344ccc8dd8547a55b4fc8875a2b97bd94f9e4361`
+- ISO SHA-256: `c7fb27f7314cdb02b2031e750b9210850011ace3cba0012fd46c89281099f7f5`
 
 ## Start here
 
@@ -28,7 +29,8 @@ Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots 
 |---|---|
 | [docs/SELF-TEST.md](docs/SELF-TEST.md) | The automatic test: how it boots Vanta and what it checks |
 | [docs/DESIGN.md](docs/DESIGN.md) | The Vanta look, presets, and how to change every part |
-| [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md) | Windows apps, Wine, Bottles, and what Rust can and cannot do |
+| [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md) | Windows apps, Wine, Bottles, what works (with screenshots) and what Rust can and cannot do |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How boot time and idle RAM are measured, and the before/after numbers |
 | [docs/BUILD.md](docs/BUILD.md) | How the ISO is built, free on GitHub, and where to download it |
 | [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Safe test in VirtualBox with your own eyes |
 | [docs/INSTALLER-TEST-PLAN.md](docs/INSTALLER-TEST-PLAN.md) | Phase 3: test the installer on the virtual disk only |
@@ -50,9 +52,12 @@ Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots 
 | `vanta/config/includes.chroot/etc/xdg/kdeglobals` | Makes the Vanta startup splash the default for every user |
 | `vanta/config/includes.chroot/etc/sddm.conf.d/zz-vanta.conf` | Selects the Vanta login screen and the X11 Plasma session |
 | `vanta/config/includes.chroot/usr/local/bin/vanta-look` | "Vanta Look": switch presets, reset colours and wallpaper |
-| `vanta/config/includes.chroot/usr/local/bin/vanta-windows-apps` | "Vanta Windows Apps": set up Wine, install and open Bottles |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-windows-apps` | "Vanta Windows Apps": set up Wine, install and run Windows apps, install and open Bottles |
 | `vanta/config/includes.chroot/usr/local/bin/vanta-first-run` | Applies Vanta Dark colours and wallpaper once on first login |
 | `vanta/config/includes.chroot/usr/local/bin/vanta-selftest` | Self-test that runs only inside the automatic test VM |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-test-run` | Test wrapper: runs the self-test, plus the installed-only performance and Windows app tests |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-perf-test` | Installed-only boot time and idle RAM measurement (writes `PERF|` lines and diagnostics) |
+| `vanta/config/includes.chroot/usr/local/bin/vanta-winapp-test` | Installed-only real Windows app test (Notepad++ and 7-Zip) |
 | `vanta/config/includes.chroot/usr/local/bin/vanta-live-session` | Makes live automatic login use the X11 Plasma session |
 | `vanta/config/includes.chroot/etc/calamares/branding/vanta/` | Calamares installer branding |
 | `vanta/config/hooks/normal/` | Build hooks: Bottles from Flathub, 32-bit Wine, Calamares branding, Vanta installer icon, live units and install test, installed GRUB theme and lock screen patch (`0600-vanta-themes`), Calamares shellprocess module for installed tweaks |
