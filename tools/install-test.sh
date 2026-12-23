@@ -25,7 +25,7 @@ OUT=${2:?usage: install-test.sh <iso> <outdir> [timeout seconds]}
 TIMEOUT=${3:-2400}
 FW=${VANTA_FIRMWARE:-bios}
 VID=${VANTA_VIDEO:-std}
-BOOT_TIMEOUT=${VANTA_BOOT_TIMEOUT:-2400}
+BOOT_TIMEOUT=${VANTA_BOOT_TIMEOUT:-3000}
 
 if [ ! -f "$ISO" ]; then
   echo "ISO not found: $ISO"
@@ -251,14 +251,21 @@ if [ "$FAILS" -ne 0 ]; then
   echo "Some checks failed on the installed system."
   exit 1
 fi
-if [ "$PASSES" -lt 42 ]; then
-  echo "Expected at least 42 passing checks on the installed system, got $PASSES."
+if [ "$PASSES" -lt 90 ]; then
+  echo "Expected at least 90 passing checks on the installed system, got $PASSES."
   exit 1
 fi
 
 echo "== Screenshots:"
 ls -1 "$OUT/second"/req-*.png 2>/dev/null | head -n 20
-for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png; do
+for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png \
+  req-vanta-apps-firefox-progress.png req-vanta-apps-firefox-done.png req-vanta-apps-firefox-app.png \
+  req-vanta-apps-chrome-progress.png req-vanta-apps-chrome-done.png req-vanta-apps-chrome-app.png \
+  req-vanta-apps-vlc-progress.png req-vanta-apps-vlc-done.png req-vanta-apps-vlc-app.png \
+  req-vanta-apps-steam-progress.png req-vanta-apps-steam-done.png req-vanta-apps-steam-app.png \
+  req-vanta-apps-custom-choose.png req-vanta-apps-custom-progress.png req-vanta-apps-custom-done.png \
+  req-vanta-apps-custom-app.png req-vanta-apps-offline.png req-vanta-apps-office-dialog.png \
+  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
   if [ ! -s "$OUT/second/$f" ]; then
     echo "Missing required installed-system screenshot: $f"
     exit 1
@@ -267,4 +274,14 @@ done
 grep -q '^PERF|boot_grub_to_desktop_s|' "$OUT/second/share/report.txt" || { echo "Missing boot time measurement"; exit 1; }
 grep -q '^PERF|idle_ram_used_mb|' "$OUT/second/share/report.txt" || { echo "Missing idle RAM measurement"; exit 1; }
 grep -q '^PASS|winapp-' "$OUT/second/share/report.txt" || { echo "Missing Windows app test checks"; exit 1; }
+for c in vanta-apps-firefox-progress vanta-apps-firefox-done vanta-apps-firefox-install vanta-apps-firefox-app \
+  vanta-apps-chrome-progress vanta-apps-chrome-done vanta-apps-chrome-install vanta-apps-chrome-app \
+  vanta-apps-vlc-progress vanta-apps-vlc-done vanta-apps-vlc-install vanta-apps-vlc-app \
+  vanta-apps-steam-progress vanta-apps-steam-done vanta-apps-steam-install vanta-apps-steam-app \
+  vanta-apps-custom-choose vanta-apps-custom-progress vanta-apps-custom-done vanta-apps-custom-install vanta-apps-custom-app \
+  vanta-apps-office-label vanta-apps-office-shot vanta-apps-office \
+  vanta-apps-offline-shot vanta-apps-offline-error vanta-apps-offline-restore \
+  bottles-bottle-create bottles-bottle-install bottles-bottle-7zip bottles-bottle-gui; do
+  grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Apps button check: $c"; exit 1; }
+done
 echo "All install test checks passed on the installed system."
