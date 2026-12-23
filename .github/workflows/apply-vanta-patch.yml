@@ -3,8 +3,11 @@ name: Apply Vanta patch
 on:
   workflow_dispatch:
     inputs:
-      patch:
-        description: base64 xz tar patch
+      patch_url:
+        description: base64 xz tar patch URL
+        required: true
+      sha256:
+        description: sha256 of xz archive
         required: true
       message:
         description: commit message
@@ -22,10 +25,13 @@ jobs:
           ref: main
       - name: Apply patch to main
         env:
-          PATCH_B64: ${{ github.event.inputs.patch }}
+          PATCH_URL: ${{ github.event.inputs.patch_url }}
+          PATCH_SHA: ${{ github.event.inputs.sha256 }}
           MSG: ${{ github.event.inputs.message }}
         run: |
-          python3 -c 'import os,base64; open("/tmp/patch.txz","wb").write(base64.b64decode(os.environ["PATCH_B64"]))'
+          curl -fsSL --retry 3 "$PATCH_URL" -o /tmp/patch.b64
+          base64 -d /tmp/patch.b64 > /tmp/patch.txz
+          echo "$PATCH_SHA  /tmp/patch.txz" | sha256sum -c -
           tar -xJf /tmp/patch.txz
           git config user.name "Vanta Builder"
           git config user.email "vanta-builder@users.noreply.github.com"
