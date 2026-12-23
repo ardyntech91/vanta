@@ -1,0 +1,553 @@
+#!/bin/sh
+# Full Vanta Apps button test (installed system only).
+#
+# Runs after vanta-selftest in the installed-system test VM. Every button in
+# the Vanta Apps window is pressed through the real GTK button signal:
+#   Firefox, Google Chrome, VLC, Steam, Choose your own .exe..., Office note.
+# Each install gets a progress screenshot, an outcome screenshot, an install
+# check and a screenshot of the app itself open. This script also tests the
+# offline error, creates a real bottle with Bottles, installs 7-Zip into that
+# bottle and opens it, and checks the Bottles window afterwards.
+#
+# It writes PASS|/FAIL|/INFO lines to /tmp/vanta-apps-lines.txt; the
+# vanta-test-run wrapper appends them to report.txt.
+#
+# On a normal boot there is no host report, so this script does nothing.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+LINES=/tmp/vanta-apps-lines.txt
+: > "$LINES"
+
+[ -s "$HOST/report.txt" ] || exit 0
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
+  exit 0
+fi
+
+say() {
+  printf '%s\n' "$*" >> "$LINES"
+  printf 'VANTA-APPS-TEST|%s\n' "$*" >> /dev/ttyS0 2>/dev/null || true
+}
+pass() { say "PASS|$1|$2"; }
+fail() { say "FAIL|$1|$2"; }
+info() { say "INFO|$1|$2"; }
+
+say "START|vanta-apps-test $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+
+# Copy the session environment (display, dbus, runtime folder) from plasmashell.
+PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+  val=""
+  if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+    val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+  fi
+  export "$v=$val"
+done
+SESSION_TYPE=x11
+[ -n "$WAYLAND_DISPLAY" ] && SESSION_TYPE=wayland
+
+asrun() {
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE="$SESSION_TYPE" \
+    "$@"
+}
+
+# Ask the test host for a screenshot (the host saves req-<name>.png).
+req_shot() {
+  rm -f "$HOST/shot-ack"
+  printf '%s\n' "$1" > "$HOST/shot-request"
+  i=0
+  while [ "$i" -lt 30 ]; do
+    if [ -e "$HOST/shot-ack" ]; then
+      rm -f "$HOST/shot-ack" "$HOST/shot-request"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  rm -f "$HOST/shot-request"
+  return 1
+}
+
+# Wait for a visible X window whose name or class matches (up to N seconds).
+# Prints the first main window id and returns 0 when found. Small helper
+# windows are skipped: a real app window is at least 240 x 160 pixels.
+wait_window() {
+  name=$1
+  cls=${2:-}
+  max=${3:-60}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+    if [ -z "$wids" ] && [ -n "$cls" ]; then
+      wids=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null)
+    fi
+    for wid in $wids; do
+      geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+      w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+        echo "$wid"
+        return 0
+      fi
+    done
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  fail "vanta-apps-desktop" "plasmashell is not running; cannot run the Vanta Apps button test"
+  exit 0
+fi
+
+cat=$(asrun /usr/local/bin/vanta-apps --list 2>&1)
+
+wine_find_exe() {
+  find "$LIVE_HOME/.wine/drive_c" -maxdepth 7 -type f -iname "$1" 2>/dev/null | head -n 1
+}
+wait_app_closed() {
+  i=0
+  while [ "$i" -lt 18 ]; do
+    pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || break
+    sleep 1
+    i=$((i + 1))
+  done
+}
+
+# Press an Install button through the window and capture progress, outcome and
+# the result. --test-stage-dir holds the "Installing..." line until the host
+# takes the progress screenshot.
+vanta_install_and_shot() {
+  va_id=$1
+  va_name=$2
+  va_wait=$3
+  rm -f /tmp/vanta-apps-result "/tmp/vanta-apps-$va_id.log"
+  va_stage="/tmp/vanta-apps-stage-$va_id"
+  rm -rf "$va_stage"
+  mkdir -p "$va_stage"
+  ( asrun timeout 900 /usr/local/bin/vanta-apps --test-install "$va_id" \
+      --result-file /tmp/vanta-apps-result --test-stage-dir "$va_stage" \
+      > "/tmp/vanta-apps-$va_id.log" 2>&1 & )
+  i=0
+  while [ "$i" -lt "$va_wait" ] && [ ! -e "$va_stage/stage-$va_id" ] && [ ! -s /tmp/vanta-apps-result ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ -e "$va_stage/stage-$va_id" ]; then
+    sleep 1
+    if req_shot "vanta-apps-$va_id-progress"; then
+      pass "vanta-apps-$va_id-progress" "install progress for $va_name: $(cat "$va_stage/stage-$va_id" 2>/dev/null) (screenshot req-vanta-apps-$va_id-progress.png)"
+    else
+      fail "vanta-apps-$va_id-progress" "progress stage appeared but host did not save req-vanta-apps-$va_id-progress.png"
+    fi
+    touch "$va_stage/stage-go-$va_id"
+  else
+    fail "vanta-apps-$va_id-progress" "no Installing progress within ${va_wait}s: result=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null) log=$(tail -n 2 "/tmp/vanta-apps-$va_id.log" 2>/dev/null | tr '\n' ' ')"
+    touch "$va_stage/stage-go-$va_id" 2>/dev/null || true
+  fi
+  i=0
+  while [ "$i" -lt 600 ] && [ ! -s /tmp/vanta-apps-result ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 1
+  if req_shot "vanta-apps-$va_id-done"; then
+    pass "vanta-apps-$va_id-done" "outcome window for $va_name saved as req-vanta-apps-$va_id-done.png"
+  else
+    fail "vanta-apps-$va_id-done" "host did not save req-vanta-apps-$va_id-done.png"
+  fi
+  VA_RES=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null)
+  if echo "$VA_RES" | grep -q '^RESULT|ok|' && echo "$VA_RES" | grep -q "Done: $va_name is installed."; then
+    pass "vanta-apps-$va_id-install" "Vanta Apps button installed $va_name: $(echo "$VA_RES" | cut -d'|' -f3-)"
+  else
+    fail "vanta-apps-$va_id-install" "result='${VA_RES:-missing}' log=$(tail -n 4 "/tmp/vanta-apps-$va_id.log" 2>/dev/null | tr '\n' ' ')"
+  fi
+  wait_app_closed
+}
+
+# Open an installed app through the Vanta Windows Apps helper and capture it.
+vanta_app_window() {
+  va_id=$1
+  va_name=$2
+  va_exe=$3
+  va_title=$4
+  va_class=$5
+  va_kill=$6
+  shift 6
+  va_log="/tmp/vanta-app-$va_id.log"
+  ( asrun timeout 300 /usr/local/bin/vanta-windows-apps run "$va_exe" "$@" >"$va_log" 2>&1 & )
+  va_wid=$(wait_window "$va_title" "$va_class" 180)
+  if [ -n "$va_wid" ]; then
+    sleep 8
+    asrun xdotool windowactivate --sync "$va_wid" >/dev/null 2>&1 || true
+    sleep 3
+    info "vanta-apps-$va_id-window" "wid=$va_wid name=$(asrun xdotool getwindowname "$va_wid" 2>/dev/null) geo=$(asrun xdotool getwindowgeometry "$va_wid" 2>/dev/null | tr '\n' ' ')"
+    if req_shot "vanta-apps-$va_id-app"; then
+      pass "vanta-apps-$va_id-app" "$va_name opened from the Vanta Apps install (window id $va_wid, screenshot req-vanta-apps-$va_id-app.png)"
+    else
+      fail "vanta-apps-$va_id-app" "$va_name window found (id $va_wid) but host did not save req-vanta-apps-$va_id-app.png"
+    fi
+    asrun xdotool windowclose "$va_wid" >/dev/null 2>&1 || true
+  else
+    req_shot "vanta-apps-$va_id-app" >/dev/null 2>&1 || true
+    fail "vanta-apps-$va_id-app" "$va_name window did not open: $(tail -n 4 "$va_log" 2>/dev/null | tr '\n' ' ')"
+  fi
+  pkill -u "$LIVE_UID" -f "$va_kill" >/dev/null 2>&1 || true
+  sleep 2
+  asrun wineserver -k >/dev/null 2>&1 || true
+  sleep 1
+}
+
+# ---------- Firefox ----------
+vanta_install_and_shot firefox Firefox 180
+fi_path="$LIVE_HOME/Downloads/VantaApps/Firefox-Setup.exe"
+info "vanta-apps-firefox-installer" "size=$(stat -c%s "$fi_path" 2>/dev/null) sha256=$(sha256sum "$fi_path" 2>/dev/null | awk '{print $1}')"
+ff_exe=$(wine_find_exe firefox.exe)
+if [ -n "$ff_exe" ]; then
+  info "vanta-apps-firefox-exe" "$ff_exe"
+  vanta_app_window firefox Firefox "$ff_exe" '[Ff]irefox' 'firefox' 'firefox\.exe'
+else
+  fail "vanta-apps-firefox-app" "firefox.exe is missing after the Vanta Apps install"
+fi
+
+# ---------- Google Chrome ----------
+vanta_install_and_shot chrome "Google Chrome" 180
+ch_path="$LIVE_HOME/Downloads/VantaApps/Chrome-Setup.exe"
+info "vanta-apps-chrome-installer" "size=$(stat -c%s "$ch_path" 2>/dev/null) sha256=$(sha256sum "$ch_path" 2>/dev/null | awk '{print $1}')"
+ch_exe=$(wine_find_exe chrome.exe)
+if [ -n "$ch_exe" ]; then
+  info "vanta-apps-chrome-exe" "$ch_exe"
+  vanta_app_window chrome "Google Chrome" "$ch_exe" 'Chrome' '[Cc]hrome' 'chrome\.exe' --no-sandbox --disable-gpu --no-first-run
+else
+  fail "vanta-apps-chrome-app" "chrome.exe is missing after the Vanta Apps install"
+fi
+
+# ---------- VLC media player ----------
+vanta_install_and_shot vlc "VLC media player" 180
+vlc_path="$LIVE_HOME/Downloads/VantaApps/vlc-win64.exe"
+info "vanta-apps-vlc-installer" "size=$(stat -c%s "$vlc_path" 2>/dev/null) sha256=$(sha256sum "$vlc_path" 2>/dev/null | awk '{print $1}')"
+vl_exe=$(wine_find_exe vlc.exe)
+if [ -n "$vl_exe" ]; then
+  info "vanta-apps-vlc-exe" "$vl_exe"
+  vanta_app_window vlc "VLC media player" "$vl_exe" 'VLC' 'vlc' 'vlc\.exe' --no-qt-privacy-ask
+else
+  fail "vanta-apps-vlc-app" "vlc.exe is missing after the Vanta Apps install"
+fi
+
+# ---------- Steam ----------
+vanta_install_and_shot steam Steam 120
+st_path="$LIVE_HOME/Downloads/VantaApps/SteamSetup.exe"
+info "vanta-apps-steam-installer" "size=$(stat -c%s "$st_path" 2>/dev/null) sha256=$(sha256sum "$st_path" 2>/dev/null | awk '{print $1}')"
+st_exe=$(wine_find_exe steam.exe)
+if [ -n "$st_exe" ]; then
+  info "vanta-apps-steam-exe" "$st_exe"
+  vanta_app_window steam Steam "$st_exe" 'Steam' 'steam' 'steam.*\.exe' -no-cef-sandbox
+else
+  fail "vanta-apps-steam-app" "steam.exe is missing after the Vanta Apps install"
+fi
+
+# ---------- Choose your own .exe ----------
+# Use a small real .exe from the installed 7-Zip. Copy the whole 7-Zip
+# program folder so its DLLs sit next to 7zFM.exe.
+seven_fm=$(ls -1 "$LIVE_HOME/.wine/drive_c/Program Files/7-Zip/7zFM.exe" \
+                "$LIVE_HOME/.wine/drive_c/Program Files (x86)/7-Zip/7zFM.exe" 2>/dev/null | head -n 1)
+custom_dir="$LIVE_HOME/Downloads/VantaCustom"
+custom_exe="$custom_dir/7zFM.exe"
+if [ -n "$seven_fm" ] && [ -s "$seven_fm" ]; then
+  asrun rm -rf "$custom_dir"
+  asrun mkdir -p "$custom_dir"
+  asrun cp -a "$(dirname "$seven_fm")/." "$custom_dir/"
+fi
+rm -f /tmp/vanta-apps-result /tmp/vanta-apps-custom.log
+rm -rf /tmp/vanta-apps-stage-custom
+mkdir -p /tmp/vanta-apps-stage-custom
+if [ -s "$custom_exe" ]; then
+  ( asrun timeout 600 /usr/local/bin/vanta-apps --test-choose "$custom_exe" \
+      --result-file /tmp/vanta-apps-result --test-stage-dir /tmp/vanta-apps-stage-custom \
+      >/tmp/vanta-apps-custom.log 2>&1 & )
+  c_wid=$(wait_window 'Choose a Windows installer' '' 30)
+  if [ -n "$c_wid" ]; then
+    sleep 2
+    if req_shot vanta-apps-custom-choose; then
+      pass "vanta-apps-custom-choose" "Choose your own .exe button opened the file picker (window id $c_wid, screenshot req-vanta-apps-custom-choose.png)"
+    else
+      fail "vanta-apps-custom-choose" "file picker opened but host did not save req-vanta-apps-custom-choose.png"
+    fi
+  else
+    fail "vanta-apps-custom-choose" "file picker did not open: $(tail -n 3 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  touch /tmp/vanta-apps-stage-custom/choose-go
+  i=0
+  while [ "$i" -lt 60 ] && [ ! -e /tmp/vanta-apps-stage-custom/stage-custom ] && [ ! -s /tmp/vanta-apps-result ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ -e /tmp/vanta-apps-stage-custom/stage-custom ]; then
+    sleep 1
+    if req_shot vanta-apps-custom-progress; then
+      pass "vanta-apps-custom-progress" "custom .exe progress saved as req-vanta-apps-custom-progress.png"
+    else
+      fail "vanta-apps-custom-progress" "host did not save req-vanta-apps-custom-progress.png"
+    fi
+    touch /tmp/vanta-apps-stage-custom/stage-go-custom
+  else
+    fail "vanta-apps-custom-progress" "no custom progress stage; result=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null) log=$(tail -n 3 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
+    touch /tmp/vanta-apps-stage-custom/stage-go-custom 2>/dev/null || true
+  fi
+  cz_wid=$(wait_window '7-Zip' '7zFM' 60)
+  if [ -n "$cz_wid" ]; then
+    sleep 5
+    asrun xdotool windowactivate --sync "$cz_wid" >/dev/null 2>&1 || true
+    sleep 2
+    if req_shot vanta-apps-custom-app; then
+      pass "vanta-apps-custom-app" "the chosen .exe (7zFM.exe) opened 7-Zip File Manager (window id $cz_wid, screenshot req-vanta-apps-custom-app.png)"
+    else
+      fail "vanta-apps-custom-app" "chosen .exe window found but host did not save req-vanta-apps-custom-app.png"
+    fi
+    asrun xdotool windowclose "$cz_wid" >/dev/null 2>&1 || true
+    sleep 2
+  else
+    req_shot vanta-apps-custom-app >/dev/null 2>&1 || true
+    fail "vanta-apps-custom-app" "chosen .exe window did not open: $(tail -n 4 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+  i=0
+  while [ "$i" -lt 60 ] && [ ! -s /tmp/vanta-apps-result ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 1
+  if req_shot vanta-apps-custom-done; then
+    pass "vanta-apps-custom-done" "custom .exe outcome window saved as req-vanta-apps-custom-done.png"
+  else
+    fail "vanta-apps-custom-done" "host did not save req-vanta-apps-custom-done.png"
+  fi
+  VA_RES=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null)
+  if echo "$VA_RES" | grep -q '^RESULT|ok|' && echo "$VA_RES" | grep -q 'Done: 7zFM.exe finished.'; then
+    pass "vanta-apps-custom-install" "Vanta Apps ran the chosen .exe: $(echo "$VA_RES" | cut -d'|' -f3-)"
+  else
+    fail "vanta-apps-custom-install" "result='${VA_RES:-missing}' log=$(tail -n 4 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  wait_app_closed
+else
+  fail "vanta-apps-custom-choose" "no small real .exe was available to choose"
+  fail "vanta-apps-custom-progress" "skipped: no small real .exe was available"
+  fail "vanta-apps-custom-done" "skipped: no small real .exe was available"
+  fail "vanta-apps-custom-install" "skipped: no small real .exe was available"
+  fail "vanta-apps-custom-app" "skipped: no small real .exe was available"
+fi
+
+# ---------- Microsoft Office / Word note ----------
+if echo "$cat" | grep -q 'office|Microsoft Office / Word|note|No free installer. This button opens a note with safe ways to open Word files.'; then
+  pass "vanta-apps-office-label" "Office row says Open note and opens a note with safe ways to open Word files"
+else
+  fail "vanta-apps-office-label" "Office list entry: $(echo "$cat" | grep '^office|' | cut -c1-240)"
+fi
+rm -f /tmp/vanta-apps-result /tmp/vanta-apps-office.log
+( asrun timeout 120 /usr/local/bin/vanta-apps --test-install office --result-file /tmp/vanta-apps-result >/tmp/vanta-apps-office.log 2>&1 & )
+o_wid=$(wait_window 'Microsoft Office / Word' '' 30)
+if [ -n "$o_wid" ]; then
+  sleep 2
+  if req_shot vanta-apps-office-dialog; then
+    pass "vanta-apps-office-shot" "Office note dialog opened (window id $o_wid, screenshot req-vanta-apps-office-dialog.png)"
+  else
+    fail "vanta-apps-office-shot" "Office note dialog found but host did not save req-vanta-apps-office-dialog.png"
+  fi
+else
+  req_shot vanta-apps-office-dialog >/dev/null 2>&1 || true
+  fail "vanta-apps-office-shot" "Office note dialog did not open: $(tail -n 3 /tmp/vanta-apps-office.log 2>/dev/null | tr '\n' ' ')"
+fi
+i=0
+while [ "$i" -lt 30 ] && [ ! -s /tmp/vanta-apps-result ]; do
+  sleep 1
+  i=$((i + 1))
+done
+VA_RES=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null)
+if echo "$VA_RES" | grep -q '^RESULT|ok|Office note opened'; then
+  pass "vanta-apps-office" "pressing the Office button opened the note: $(echo "$VA_RES" | cut -d'|' -f3-)"
+else
+  fail "vanta-apps-office" "result='${VA_RES:-missing}' log=$(tail -n 4 /tmp/vanta-apps-office.log 2>/dev/null | tr '\n' ' ')"
+fi
+wait_app_closed
+asrun wineserver -k >/dev/null 2>&1 || true
+sleep 1
+
+# ---------- Bottles: create a real bottle, install 7-Zip in it ----------
+if asrun flatpak info --system com.usebottles.bottles >/dev/null 2>&1 || \
+   asrun flatpak info --user com.usebottles.bottles >/dev/null 2>&1; then
+  asrun flatpak kill com.usebottles.bottles >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -f 'com.usebottles.bottles' >/dev/null 2>&1 || true
+  sleep 2
+  BOTTLE=VantaTest
+  BDATA="$LIVE_HOME/.var/app/com.usebottles.bottles/data/bottles"
+  rm -f /tmp/vanta-bottles-cli.log /tmp/vanta-bottles-run.log
+  out=$(asrun timeout 600 flatpak run --filesystem=home --command=bottles-cli com.usebottles.bottles new --bottle-name "$BOTTLE" --environment application 2>&1)
+  rc=$?
+  printf 'new rc=%s\n%s\n' "$rc" "$out" > /tmp/vanta-bottles-cli.log
+  bottle_yml=$(find "$BDATA" -name bottle.yml -exec grep -l "Name:.*$BOTTLE" {} \; 2>/dev/null | head -n 1)
+  bottle_dir=""
+  [ -n "$bottle_yml" ] && bottle_dir=$(dirname "$bottle_yml")
+  if [ "$rc" = 0 ] && [ -n "$bottle_yml" ] && [ -d "$bottle_dir/drive_c" ]; then
+    pass "bottles-bottle-create" "Bottles created bottle $BOTTLE inside Bottles (bottle.yml: $bottle_yml)"
+  else
+    fail "bottles-bottle-create" "rc=$rc bottle_yml='${bottle_yml:-missing}' out=$(echo "$out" | tail -n 5 | tr '\n' ' ')"
+  fi
+  installer="$LIVE_HOME/Downloads/VantaApps/7z2301-x64.exe"
+  if [ -n "$bottle_dir" ] && [ -d "$bottle_dir/drive_c" ] && [ -s "$installer" ]; then
+    out2=$(asrun timeout 180 flatpak run --filesystem=home --command=bottles-cli com.usebottles.bottles run -b "$BOTTLE" -e "$installer" /S 2>&1)
+    rc2=$?
+    printf 'run installer rc=%s\n%s\n' "$rc2" "$out2" > /tmp/vanta-bottles-run.log
+    bfm=""
+    i=0
+    while [ "$i" -lt 90 ]; do
+      bfm=$(find "$bottle_dir/drive_c" -type f -iname '7zFM.exe' 2>/dev/null | head -n 1)
+      [ -n "$bfm" ] && break
+      sleep 1
+      i=$((i + 1))
+    done
+    asrun timeout 60 flatpak run --filesystem=home --command=bottles-cli com.usebottles.bottles stop -b "$BOTTLE" >/tmp/vanta-bottles-stop.log 2>&1 || true
+    sleep 1
+    b7z=$(find "$bottle_dir/drive_c" -type f -iname '7z.exe' 2>/dev/null | head -n 1)
+    if [ -n "$bfm" ] && [ -n "$b7z" ]; then
+      pass "bottles-bottle-install" "7-Zip installed inside bottle $BOTTLE (7z.exe: $b7z, 7zFM.exe: $bfm)"
+    else
+      fail "bottles-bottle-install" "rc=$rc2 7zFM='${bfm:-missing}' 7z='${b7z:-missing}' out=$(echo "$out2" | tail -n 5 | tr '\n' ' ') runlog=$(tail -n 5 /tmp/vanta-bottles-run.log 2>/dev/null | tr '\n' ' ')"
+    fi
+    if [ -n "$bfm" ]; then
+      ( asrun timeout 240 flatpak run --filesystem=home --command=bottles-cli com.usebottles.bottles run -b "$BOTTLE" -e "$bfm" >/tmp/vanta-bottles-7zip.log 2>&1 & )
+      bb_wid=$(wait_window '7-Zip' '7zFM' 90)
+      if [ -n "$bb_wid" ]; then
+        sleep 6
+        asrun xdotool windowactivate --sync "$bb_wid" >/dev/null 2>&1 || true
+        sleep 2
+        if req_shot vanta-apps-bottle-7zip; then
+          pass "bottles-bottle-7zip" "7-Zip File Manager opened from bottle $BOTTLE (window id $bb_wid, screenshot req-vanta-apps-bottle-7zip.png)"
+        else
+          fail "bottles-bottle-7zip" "7-Zip window found (id $bb_wid) but host did not save req-vanta-apps-bottle-7zip.png"
+        fi
+        asrun xdotool windowclose "$bb_wid" >/dev/null 2>&1 || true
+        sleep 2
+      else
+        req_shot vanta-apps-bottle-7zip >/dev/null 2>&1 || true
+        fail "bottles-bottle-7zip" "7-Zip window from bottle did not open: $(tail -n 5 /tmp/vanta-bottles-7zip.log 2>/dev/null | tr '\n' ' ')"
+      fi
+      pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+      asrun timeout 60 flatpak run --filesystem=home --command=bottles-cli com.usebottles.bottles stop -b "$BOTTLE" >/dev/null 2>&1 || true
+    else
+      fail "bottles-bottle-7zip" "skipped: 7zFM.exe was not installed in bottle $BOTTLE"
+    fi
+  else
+    fail "bottles-bottle-install" "skipped: bottle or 7-Zip installer is missing"
+    fail "bottles-bottle-7zip" "skipped: bottle or 7-Zip installer is missing"
+  fi
+  # Bottles GUI after bottle creation: no first-run welcome screen now.
+  ( asrun timeout 240 flatpak run com.usebottles.bottles >/tmp/vanta-bottles-gui2.log 2>&1 & )
+  b2_wid=$(wait_window 'Bottles' '.*[Bb]ottles.*' 120)
+  if [ -n "$b2_wid" ]; then
+    sleep 12
+    asrun xdotool windowactivate --sync "$b2_wid" >/dev/null 2>&1 || true
+    sleep 3
+    if req_shot vanta-apps-bottle; then
+      pass "bottles-bottle-gui" "Bottles window with created bottle $BOTTLE saved as req-vanta-apps-bottle.png"
+    else
+      fail "bottles-bottle-gui" "Bottles window found but host did not save req-vanta-apps-bottle.png"
+    fi
+    asrun xdotool windowclose "$b2_wid" >/dev/null 2>&1 || true
+  else
+    req_shot vanta-apps-bottle >/dev/null 2>&1 || true
+    fail "bottles-bottle-gui" "Bottles window did not open after bottle creation: $(tail -n 4 /tmp/vanta-bottles-gui2.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  asrun flatpak kill com.usebottles.bottles >/dev/null 2>&1 || true
+  sleep 2
+else
+  fail "bottles-bottle-create" "skipped: Bottles is not installed"
+  fail "bottles-bottle-install" "skipped: Bottles is not installed"
+  fail "bottles-bottle-7zip" "skipped: Bottles is not installed"
+  fail "bottles-bottle-gui" "skipped: Bottles is not installed"
+fi
+
+# ---------- Offline error: turn the network off, press Firefox Install ----------
+# Remove the cached Firefox installer, delete the default route, press the
+# Firefox button, check the clear error, then restore the route.
+asrun rm -f "$LIVE_HOME/Downloads/VantaApps/Firefox-Setup.exe" \
+             "$LIVE_HOME/Downloads/VantaApps/Firefox-Setup.exe.part"
+rm -f /tmp/vanta-offline-route.log
+route_line=$(ip route show default 2>/dev/null | head -n 1)
+gw=$(echo "$route_line" | awk '{print $3}')
+dev=$(echo "$route_line" | awk '{print $5}')
+net_off=0
+if [ -n "$gw" ] && [ -n "$dev" ]; then
+  if ip route del default >>/tmp/vanta-offline-route.log 2>&1; then
+    net_off=1
+  fi
+fi
+rm -f /tmp/vanta-apps-result /tmp/vanta-apps-offline.log
+t0=$(date +%s)
+( asrun timeout 180 /usr/local/bin/vanta-apps --test-install firefox --result-file /tmp/vanta-apps-result >/tmp/vanta-apps-offline.log 2>&1 & )
+i=0
+while [ "$i" -lt 120 ] && [ ! -s /tmp/vanta-apps-result ]; do
+  sleep 1
+  i=$((i + 1))
+done
+t1=$(date +%s)
+if [ "$net_off" = 1 ]; then
+  ip route replace default via "$gw" dev "$dev" >>/tmp/vanta-offline-route.log 2>&1 || \
+    ip route add default via "$gw" dev "$dev" >>/tmp/vanta-offline-route.log 2>&1 || true
+fi
+sleep 1
+VA_RES=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null)
+if req_shot vanta-apps-offline; then
+  pass "vanta-apps-offline-shot" "offline error window saved as req-vanta-apps-offline.png"
+else
+  fail "vanta-apps-offline-shot" "host did not save req-vanta-apps-offline.png"
+fi
+if echo "$VA_RES" | grep -q '^RESULT|fail|' && echo "$VA_RES" | grep -q 'Could not download Firefox' && echo "$VA_RES" | grep -q 'connected to the internet' && echo "$VA_RES" | grep -q 'Nothing was installed'; then
+  if [ "$net_off" = 1 ] && [ $((t1 - t0)) -lt 90 ]; then
+    pass "vanta-apps-offline-error" "network off (default route removed); clear error in $((t1 - t0))s: $(echo "$VA_RES" | cut -d'|' -f3-)"
+  else
+    fail "vanta-apps-offline-error" "net_off=$net_off elapsed=$((t1 - t0))s result='$VA_RES'"
+  fi
+else
+  fail "vanta-apps-offline-error" "net_off=$net_off elapsed=$((t1 - t0))s result='${VA_RES:-missing}' log=$(tail -n 3 /tmp/vanta-apps-offline.log 2>/dev/null | tr '\n' ' ')"
+fi
+wait_app_closed
+net_ok=0
+i=0
+while [ "$i" -lt 20 ]; do
+  if asrun timeout 15 python3 -c 'import urllib.request; urllib.request.urlopen("https://www.example.com", timeout=10).read(64)' >/dev/null 2>&1; then
+    net_ok=1
+    break
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+if [ "$net_ok" = 1 ]; then
+  pass "vanta-apps-offline-restore" "default route restored and internet works again"
+else
+  fail "vanta-apps-offline-restore" "route=$(ip route show default | tr '\n' ' ') log=$(cat /tmp/vanta-offline-route.log 2>/dev/null | tr '\n' ' ')"
+fi
+
+# Copy logs and result files to the test host.
+for f in /tmp/vanta-apps-*.log /tmp/vanta-app-*.log /tmp/vanta-bottles-*.log /tmp/vanta-offline-route.log; do
+  [ -f "$f" ] && cp "$f" "$HOST/vanta-apps-test-$(basename "$f")" 2>/dev/null || true
+done
+cp "$LINES" "$HOST/vanta-apps-test-lines.txt" 2>/dev/null || true
+say "DONE|vanta-apps-test"
+exit 0
