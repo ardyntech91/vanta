@@ -111,17 +111,10 @@ WA="$LIVE_HOME/.wine/drive_c/vanta-test"
 asrun mkdir -p "$WA"
 
 # ---------- download the installers inside the VM ----------
-npp_url=$(python3 - <<'PYU' 2>/dev/null
-import json, urllib.request
-req = urllib.request.Request("https://api.github.com/repos/notepad-plus-plus/notepad-plus-plus/releases/latest", headers={"User-Agent": "Vanta-test"})
-d = json.load(urllib.request.urlopen(req, timeout=40))
-for a in d.get("assets", []):
-    n = a.get("name", "").lower()
-    if n.startswith("npp.") and n.endswith(".installer.x64.exe"):
-        print(a["browser_download_url"])
-        break
-PYU
-)
+# Fixed official download links (no API calls, so no rate limit).
+# Notepad++ 8.9.9.1 x64 installer, verified in the installed Vanta VM.
+npp_url="https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.Installer.x64.exe"
+# 7-Zip x64 installer: read the current link from the official download page.
 seven_url=$(python3 - <<'PYU' 2>/dev/null
 import re, urllib.request
 html = urllib.request.urlopen("https://www.7-zip.org/download.html", timeout=40).read().decode("utf-8", "replace")
@@ -130,14 +123,15 @@ if m:
     print("https://www.7-zip.org/" + m.group(1))
 PYU
 )
-[ -n "$seven_url" ] || seven_url="https://www.7-zip.org/a/7z2409-x64.exe"
+# Verified working fallback if the 7-zip.org page cannot be read.
+[ -n "$seven_url" ] || seven_url="https://www.7-zip.org/a/7z2301-x64.exe"
 info "winapp-urls" "Notepad++: ${npp_url:-none} ; 7-Zip: ${seven_url:-none}"
 
 download() {
   python3 - "$1" "$2" <<'PYD'
 import sys, urllib.request
 url, dest = sys.argv[1], sys.argv[2]
-req = urllib.request.Request(url, headers={"User-Agent": "Vanta-test"})
+req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Vanta-test"})
 with urllib.request.urlopen(req, timeout=180) as r, open(dest, "wb") as f:
     while True:
         b = r.read(65536)
