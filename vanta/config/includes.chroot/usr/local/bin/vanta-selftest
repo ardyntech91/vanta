@@ -741,10 +741,15 @@ look_set corner_radius 28 >/dev/null
 c_en=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
 c_sz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
 c_in=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners InactiveCornerRadius)
-if [ "$c_off" = "false" ] && [ "$c_en" = "true" ] && [ "$c_sz" = "28" ] && [ "$c_in" = "28" ] && [ "$(look_get corner_radius)" = "28" ]; then
-  pass "look-corners" "kwinrc effect off=false on=true Size=28 InactiveCornerRadius=28"
+c_loaded=0
+for ifc in org.kde.kwin.Effects org.kde.KWin.Effects; do
+  cv=$(asrun qdbus6 org.kde.KWin /Effects "$ifc.isEffectLoaded" kwin4_effect_shapecorners 2>/dev/null | head -n 1)
+  [ "$cv" = "true" ] && { c_loaded=1; break; }
+done
+if [ "$c_off" = "false" ] && [ "$c_en" = "true" ] && [ "$c_sz" = "28" ] && [ "$c_in" = "28" ] && [ "$(look_get corner_radius)" = "28" ] && [ "$c_loaded" = 1 ]; then
+  pass "look-corners" "kwinrc effect off=false on=true Size=28 InactiveCornerRadius=28; effect loaded live"
 else
-  fail "look-corners" "off='$c_off' on='$c_en' size='$c_sz' inactive='$c_in' conf=$(look_get corner_radius)"
+  fail "look-corners" "off='$c_off' on='$c_en' size='$c_sz' inactive='$c_in' loaded=$c_loaded conf=$(look_get corner_radius)"
 fi
 ( asrun kdialog --title "Vanta corner test" --msgbox "This new window should have rounded corners." 8 50 >/dev/null 2>&1 & )
 cw=$(wait_window 'Vanta corner test' kdialog 20 100)

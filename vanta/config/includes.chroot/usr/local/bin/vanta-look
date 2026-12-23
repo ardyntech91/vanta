@@ -198,6 +198,20 @@ def kwin_reconfigure():
         run([b, "org.kde.KWin", "/KWin", "reconfigure"], timeout=8)
 
 
+def kwin_effects_call(method, effect):
+    """Call a KWin /Effects D-Bus method (loadEffect, unloadEffect, reconfigureEffect)."""
+    b = qdbus_bin()
+    if not b:
+        return 1, "", "qdbus6 is not installed"
+    last = (1, "", "")
+    for iface in ("org.kde.kwin.Effects", "org.kde.KWin.Effects"):
+        rc, out, err = run([b, "org.kde.KWin", "/Effects", "%s.%s" % (iface, method), effect], timeout=8)
+        if rc == 0 and "No such" not in (err or "") and "Unknown" not in (err or ""):
+            return rc, out, err
+        last = (rc, out, err)
+    return last
+
+
 def kwrite(file_name, groups_keys, value):
     tool = "kwriteconfig6" if have("kwriteconfig6") else ("kwriteconfig5" if have("kwriteconfig5") else "")
     if not tool:
@@ -327,6 +341,11 @@ def apply_corners(cfg):
     kwrite("kwinrc", ["Round-Corners"], ("Size", str(radius)))
     kwrite("kwinrc", ["Round-Corners"], ("InactiveCornerRadius", str(radius)))
     kwin_reconfigure()
+    if enabled:
+        kwin_effects_call("loadEffect", "kwin4_effect_shapecorners")
+        kwin_effects_call("reconfigureEffect", "kwin4_effect_shapecorners")
+    else:
+        kwin_effects_call("unloadEffect", "kwin4_effect_shapecorners")
     return radius
 
 
