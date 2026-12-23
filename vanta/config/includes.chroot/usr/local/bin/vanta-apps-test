@@ -338,15 +338,29 @@ if [ -s "$custom_exe" ]; then
     else
       fail "vanta-apps-custom-app" "chosen .exe window found but host did not save req-vanta-apps-custom-app.png"
     fi
-    asrun xdotool windowclose "$cz_wid" >/dev/null 2>&1 || true
-    sleep 2
   else
     req_shot vanta-apps-custom-app >/dev/null 2>&1 || true
     fail "vanta-apps-custom-app" "chosen .exe window did not open: $(tail -n 4 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
   fi
-  pkill -u "$LIVE_UID" -x '7zFM.exe' >/dev/null 2>&1 || true
+  # Close the chosen app the way a user does (Alt+F4), so it can exit with
+  # code 0. Only force-kill it if it is still open after 30 seconds.
+  if [ -n "$cz_wid" ]; then
+    asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 20 ] && [ ! -s /tmp/vanta-apps-result ]; do
+      sleep 1
+      i=$((i + 1))
+    done
+    if [ ! -s /tmp/vanta-apps-result ]; then
+      asrun xdotool windowclose "$cz_wid" >/dev/null 2>&1 || true
+      sleep 8
+    fi
+  fi
+  if [ ! -s /tmp/vanta-apps-result ]; then
+    pkill -u "$LIVE_UID" -x '7zFM.exe' >/dev/null 2>&1 || true
+  fi
   i=0
-  while [ "$i" -lt 120 ] && [ ! -s /tmp/vanta-apps-result ]; do
+  while [ "$i" -lt 60 ] && [ ! -s /tmp/vanta-apps-result ]; do
     sleep 1
     i=$((i + 1))
   done
