@@ -20,7 +20,8 @@ Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots 
 ## Download the tested ISO
 
 - Tested build (run 51258117104, 49 of 49 live checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080; installed self-test 61 of 61 in both boots, with Notepad++ and 7-Zip screenshots): https://github.com/ardyntech91/vanta/actions/runs/51258117104 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
-- Release page with steps and the ISO fingerprint: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test
+- Release page with the ISO parts, checksum files, `Join-Vanta-ISO.bat` and steps: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test . The build workflow attaches the tested parts and checksums to the release automatically after all tests pass.
+- Guide for Windows 11 users (download, check SHA-256, join parts, USB with Rufus, VirtualBox live boot): [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md)
 - ISO SHA-256: `c7fb27f7314cdb02b2031e750b9210850011ace3cba0012fd46c89281099f7f5`
 
 ## Start here
@@ -32,6 +33,7 @@ Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots 
 | [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md) | Windows apps, Wine, Bottles, what works (with screenshots) and what Rust can and cannot do |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How boot time and idle RAM are measured, and the before/after numbers |
 | [docs/BUILD.md](docs/BUILD.md) | How the ISO is built, free on GitHub, and where to download it |
+| [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md) | Step-by-step guide for Windows 11: download from the release page, check SHA-256, join the parts, make a USB stick, start Vanta in VirtualBox (live only) |
 | [docs/TEST-PLAN.md](docs/TEST-PLAN.md) | Safe test in VirtualBox with your own eyes |
 | [docs/INSTALLER-TEST-PLAN.md](docs/INSTALLER-TEST-PLAN.md) | Phase 3: test the installer on the virtual disk only |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What is done, and later phases that need real hardware |

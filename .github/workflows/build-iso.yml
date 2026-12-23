@@ -77,6 +77,19 @@ jobs:
           sha256sum vanta-iso.part* > vanta-iso.parts.sha256
           cat vanta-iso.parts.sha256
 
+      - name: Check the ISO parts are under the release asset limit
+        run: |
+          cd vanta
+          for f in vanta-iso.part*; do
+            size=$(stat -c%s "$f")
+            echo "$f: $size bytes"
+            if [ "$size" -ge 2147483648 ]; then
+              echo "ERROR: $f is $size bytes. GitHub release assets must be under 2 GiB (2147483648 bytes)."
+              exit 1
+            fi
+          done
+          echo "All parts are under 2 GiB."
+
       - name: Upload the ISO
         uses: actions/upload-artifact@v4
         with:
@@ -116,6 +129,14 @@ jobs:
         with:
           name: vanta-iso-parts-sha256
           path: vanta/vanta-iso.parts.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload the ISO checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-iso-sha256
+          path: vanta/live-image-amd64.hybrid.iso.sha256
           retention-days: 14
           if-no-files-found: error
 
@@ -315,3 +336,78 @@ jobs:
           grep -E '^(PASS|FAIL)\|winapp-' install-test/second/share/report.txt || true
           grep -q '^PASS|winapp-' install-test/second/share/report.txt || { echo "Missing Windows app test result"; exit 1; }
           echo "The install test passed."
+
+  # Attach the tested ISO parts, checksums and Windows join helper to the
+  # v1.0-test release. This job runs only after the build, both live boot
+  # tests and both install tests pass.
+  release:
+    needs: [build, boot-test, install-test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+
+      - name: Get ISO part 1
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-iso-part1
+          path: release
+
+      - name: Get ISO part 2
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-iso-part2
+          path: release
+
+      - name: Get ISO part 3
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-iso-part3
+          path: release
+
+      - name: Get part checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-iso-parts-sha256
+          path: release
+
+      - name: Get ISO checksum
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-iso-sha256
+          path: release
+
+      - name: Check the release files before upload
+        run: |
+          ls -l release Join-Vanta-ISO.bat
+          for f in release/vanta-iso.part1 release/vanta-iso.part2 release/vanta-iso.part3; do
+            test -s "$f"
+            size=$(stat -c%s "$f")
+            echo "$f: $size bytes"
+            if [ "$size" -ge 2147483648 ]; then
+              echo "ERROR: $f is $size bytes. GitHub release assets must be under 2 GiB (2147483648 bytes)."
+              exit 1
+            fi
+          done
+          test -s release/vanta-iso.parts.sha256
+          test -s release/live-image-amd64.hybrid.iso.sha256
+          echo "Release files are ready."
+
+      - name: Attach the ISO parts and checksums to the v1.0-test release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view v1.0-test --repo "$GITHUB_REPOSITORY"
+          gh release upload v1.0-test \
+            release/vanta-iso.part1 \
+            release/vanta-iso.part2 \
+            release/vanta-iso.part3 \
+            release/vanta-iso.parts.sha256 \
+            release/live-image-amd64.hybrid.iso.sha256 \
+            Join-Vanta-ISO.bat \
+            --clobber --repo "$GITHUB_REPOSITORY"
+          echo "== Release assets after upload:"
+          gh release view v1.0-test --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size) bytes"'
