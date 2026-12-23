@@ -11,12 +11,13 @@ Every push builds the ISO on GitHub Actions and then boots it in a virtual machi
 | 1 | Debian 13 + KDE Plasma live ISO, Vanta wallpaper and logo, boot menu that starts after 5 seconds, first-login script | `vanta/`, `tools/` | live desktop starts as `vanta`; Vanta Dark colours and wallpaper; bottom panel with Kickoff, pager, icon tasks, tray, clock, show desktop |
 | 2 | Four presets, Vanta Dark global theme (selectable in System Settings), Vanta panel layout template, Vanta Look helper, Vanta Windows Apps helper, Wine (32-bit and 64-bit), Bottles from Flathub, no KDE Welcome Center | `vanta/config/includes.chroot/`, `vanta/config/hooks/` | all presets apply and reset; helper windows open; Wine Notepad runs; Bottles is installed |
 | 3 | Calamares installer with Vanta branding, "Install Vanta" desktop icon and menu entry | `etc/calamares/branding/vanta/`, hooks | Calamares starts headless and logs `Loaded branding component "vanta"`; icon says Install Vanta |
-| 3b | Vanta look before the desktop: Plymouth boot splash (BIOS and UEFI), Plasma startup splash, SDDM login screen, lock screen with Vanta logo, clock and wallpaper, Archivo Black and Barlow Condensed fonts | `/usr/share/plymouth/themes/vanta/`, `/usr/share/sddm/themes/vanta/`, `org.vanta.dark.desktop/contents/splash/`, `/etc/xdg/kdeglobals`, hook `0600-vanta-themes` | theme files, fonts, settings and initramfs are checked; screenshots show the boot splash (BIOS 1024x768, UEFI 1920x1080), startup splash, lock screen and login screen in QEMU |
+| 3c | Full disk install test: automatic Calamares install from the ISO to a 25 GiB virtual disk, then boot the installed disk alone | `vanta-install-test`, `tools/install-test.sh`, workflow `install-test` job, `vanta-install-tweaks` shellprocess module | run 51230410767: BIOS and UEFI installs finished (`DONE|ok=1|installed`), the installed disks booted with no live session, and the installed self-test passed 52/52 checks in both (desktop, user, login screen, lock screen, GRUB theme, no live-boot) |
+| 3b | Vanta look before the desktop: Vanta GRUB boot menu (UEFI and installed disk) and ISOLINUX menu (BIOS), Plymouth boot splash, Plasma startup splash, SDDM login screen, lock screen with Vanta logo, clock, wallpaper and hidden Virtual Keyboard / Sleep / Switch User actions, Archivo Black and Barlow Condensed fonts | `/usr/share/vanta/grub-theme/`, `/boot/grub/themes/vanta/`, `/usr/share/plymouth/themes/vanta/`, `/usr/share/sddm/themes/vanta/`, `org.vanta.dark.desktop/contents/splash/`, `/etc/xdg/kdeglobals`, hook `0600-vanta-themes` | theme files, fonts, settings and initramfs are checked; screenshots show the boot menu (BIOS ISOLINUX and UEFI and installed GRUB), boot splash, startup splash, lock screen and login screen in QEMU |
 
 ## What the automatic test cannot cover
 
 - VirtualBox graphics and USB behaviour (QEMU is used for the automatic test). Use [TEST-PLAN.md](TEST-PLAN.md) for a VirtualBox check with your eyes.
-- A full disk install. Use [INSTALLER-TEST-PLAN.md](INSTALLER-TEST-PLAN.md) on the virtual disk only.
+- An install on real hardware or to a real disk. Use [INSTALLER-TEST-PLAN.md](INSTALLER-TEST-PLAN.md) on a virtual disk only.
 
 ## Phase 4: real hardware test (Tarik's Windows PC or a USB stick test)
 
@@ -40,7 +41,6 @@ What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, s
 
 ## Phase 6: later desktop work (needs screen testing)
 
-- GRUB boot menu theme (the boot menu is still the plain text menu).
 - Further lock screen layout changes, sound pack and animation preset.
 - A real "Vanta Settings" app with a visual colour editor (maybe in Rust, as a Vanta tool, not as a Windows compatibility layer).
 - Installer refinements: automatic Vanta theming for the new user, optional extra apps, "Try or Install" boot menu.
