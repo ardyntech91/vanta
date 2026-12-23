@@ -25,7 +25,7 @@ OUT=${2:?usage: install-test.sh <iso> <outdir> [timeout seconds]}
 TIMEOUT=${3:-2400}
 FW=${VANTA_FIRMWARE:-bios}
 VID=${VANTA_VIDEO:-std}
-BOOT_TIMEOUT=${VANTA_BOOT_TIMEOUT:-1800}
+BOOT_TIMEOUT=${VANTA_BOOT_TIMEOUT:-2400}
 
 if [ ! -f "$ISO" ]; then
   echo "ISO not found: $ISO"
@@ -131,7 +131,8 @@ run_phase() {
   mkdir -p "$SHARE"
   rm -f "$SHARE/report.txt" "$SHARE/install-report.txt" "$SHARE/shot-request" \
     "$SHARE/shot-ack" "$SHARE/shot-ocr.txt" "$SHARE/shot-ocr.tsv" \
-    "$SHARE/install-mode"
+    "$SHARE/install-mode" "$SHARE/desktop-ready" "$SHARE/host-desktop-elapsed.txt" \
+    "$SHARE/final-ready"
   MON="$DIR/monitor.sock"
   rm -f "$MON" "$DIR/qemu.pid"
   if [ "$MODE" = install ]; then
@@ -166,6 +167,12 @@ run_phase() {
     sleep 1
     NOW=$(date +%s)
     ELAPSED=$((NOW - START))
+    # Installed system only: note when the guest reports its desktop is up.
+    if [ "$MODE" = installed ] && [ -s "$SHARE/desktop-ready" ] && [ ! -s "$DIR/desktop-time.txt" ]; then
+      echo "host_elapsed_s=$ELAPSED" > "$DIR/desktop-time.txt"
+      echo "$ELAPSED" > "$SHARE/host-desktop-elapsed.txt"
+      echo "t=${ELAPSED}s: guest desktop is up"
+    fi
     if [ "$ELAPSED" -lt 60 ]; then
       INTERVAL=2
     elif [ "$MODE" = install ]; then
@@ -191,7 +198,7 @@ run_phase() {
       fi
     fi
     if [ -s "$REPORT" ]; then
-      if grep -q '^DONE|' "$REPORT"; then
+      if grep -q '^DONE|' "$REPORT" && { [ "$MODE" != installed ] || [ -e "$SHARE/final-ready" ]; }; then
         echo "t=${ELAPSED}s: $(tail -n 1 "$REPORT")"
         READY=1
         break
@@ -251,10 +258,13 @@ fi
 
 echo "== Screenshots:"
 ls -1 "$OUT/second"/req-*.png 2>/dev/null | head -n 20
-for f in req-desktop.png req-look.png req-lock.png req-login.png; do
+for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png; do
   if [ ! -s "$OUT/second/$f" ]; then
     echo "Missing required installed-system screenshot: $f"
     exit 1
   fi
 done
+grep -q '^PERF|boot_grub_to_desktop_s|' "$OUT/second/share/report.txt" || { echo "Missing boot time measurement"; exit 1; }
+grep -q '^PERF|idle_ram_used_mb|' "$OUT/second/share/report.txt" || { echo "Missing idle RAM measurement"; exit 1; }
+grep -q '^PASS|winapp-' "$OUT/second/share/report.txt" || { echo "Missing Windows app test checks"; exit 1; }
 echo "All install test checks passed on the installed system."

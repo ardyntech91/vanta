@@ -3,8 +3,8 @@ Description=Vanta self-test (runs only when a test host share is attached)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/vanta-selftest
-TimeoutStartSec=1800
+ExecStart=/bin/sh /usr/local/bin/vanta-test-run
+TimeoutStartSec=3600
 
 [Install]
 WantedBy=multi-user.target

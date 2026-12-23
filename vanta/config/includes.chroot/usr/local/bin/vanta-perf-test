@@ -1,0 +1,127 @@
+#!/bin/sh
+# Vanta performance test (installed system only).
+#
+# Runs before vanta-selftest in the installed-system test VM. It mounts the
+# host share (tag "hostshare"), waits for the Vanta desktop, and measures:
+#   - cold boot: GRUB menu wait (5 s) + kernel start to plasmashell running
+#     (from /proc/uptime), and the host's elapsed time from VM start
+#   - idle RAM at 60 s after the desktop came up, before any app is opened
+# It writes PERF| and PASS| lines to /tmp/vanta-perf-lines.txt (the wrapper
+# appends them to report.txt) and diagnostics to perf-diagnostics.txt.
+#
+# On a normal boot there is no host share, so this script does nothing.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+mkdir -p "$HOST"
+modprobe 9p 2>/dev/null || true
+modprobe 9pnet_virtio 2>/dev/null || true
+mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null || exit 0
+
+# Only the installed-system test (never live ISO, never the installer boot).
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ] || [ -e "$HOST/install-mode" ]; then
+  umount "$HOST" 2>/dev/null || true
+  exit 0
+fi
+
+LINES=/tmp/vanta-perf-lines.txt
+: > "$LINES"
+add_line() {
+  echo "$*" >> "$LINES"
+}
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+if [ -z "$LIVE_USER" ]; then
+  umount "$HOST" 2>/dev/null || true
+  exit 0
+fi
+LIVE_UID=$(id -u "$LIVE_USER")
+
+# Wait for the Vanta desktop (plasmashell) with 0.5 s steps.
+i=0
+while [ "$i" -lt 720 ]; do
+  pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && break
+  sleep 0.5
+  i=$((i + 1))
+done
+if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  add_line "PERF|boot_grub_to_desktop_s|missing"
+  umount "$HOST" 2>/dev/null || true
+  exit 0
+fi
+DESKTOP_UPTIME=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+
+# Tell the test host that the desktop is up, so it can record its own time
+# from QEMU start. The host writes host-desktop-elapsed.txt into the share.
+printf '%s\n' "$DESKTOP_UPTIME" > "$HOST/desktop-ready" 2>/dev/null || true
+
+# Idle RAM at 60 s after the desktop came up, with nothing open.
+now_up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+wait_s=$(awk -v d="$DESKTOP_UPTIME" -v n="$now_up" 'BEGIN { v = d + 60 - n; if (v < 0) v = 0; printf "%.1f", v }')
+sleep "$wait_s"
+now_up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+mtotal=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+mavail=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+mfree=$(awk '/^MemFree:/ {print $2}' /proc/meminfo)
+mcache=$(awk '/^Cached:/ {print $2}' /proc/meminfo)
+mused=$(( (mtotal - mavail) / 1024 ))
+mtotal_mb=$(( mtotal / 1024 ))
+mavail_mb=$(( mavail / 1024 ))
+boot_total=$(awk -v u="$DESKTOP_UPTIME" 'BEGIN { printf "%.1f", 5 + u }')
+host_elapsed=$(tr -dc '0-9' < "$HOST/host-desktop-elapsed.txt" 2>/dev/null)
+
+add_line "PERF|boot_grub_to_desktop_s|$boot_total"
+add_line "PERF|boot_kernel_to_desktop_s|$DESKTOP_UPTIME"
+add_line "PERF|boot_grub_wait_s|5"
+[ -n "$host_elapsed" ] && add_line "PERF|boot_vm_start_to_desktop_s|$host_elapsed"
+add_line "PERF|idle_uptime_s|$now_up"
+add_line "PERF|idle_ram_used_mb|$mused"
+add_line "PERF|idle_ram_available_mb|$mavail_mb"
+add_line "PERF|idle_ram_total_mb|$mtotal_mb"
+add_line "PERF|idle_memfree_mb|$(( mfree / 1024 ))"
+add_line "PERF|idle_cached_mb|$(( mcache / 1024 ))"
+add_line "PASS|installed-boot-time|cold boot from GRUB menu to desktop: ${boot_total} s (GRUB wait 5 s + kernel to plasmashell ${DESKTOP_UPTIME} s)"
+add_line "PASS|installed-idle-ram|idle at ${now_up}s uptime (60 s after desktop): ${mused} MB used of ${mtotal_mb} MB (available ${mavail_mb} MB)"
+
+{
+  echo "== Vanta performance diagnostics $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "== uptime=$(cut -d' ' -f1 /proc/uptime) desktop_uptime=$DESKTOP_UPTIME host_elapsed=$host_elapsed"
+  echo "== systemd-analyze"
+  systemd-analyze 2>&1 || true
+  echo "== systemd-analyze blame (top 35)"
+  systemd-analyze blame 2>&1 | head -n 35 || true
+  echo "== systemd-analyze critical-chain"
+  systemd-analyze critical-chain 2>&1 | head -n 35 || true
+  echo "== running services"
+  systemctl list-units --type=service --state=running --no-pager --no-legend 2>&1 || true
+  echo "== enabled unit files"
+  systemctl list-unit-files --state=enabled --no-pager --no-legend 2>&1 || true
+  echo "== failed units"
+  systemctl --failed --no-pager --no-legend 2>&1 || true
+  echo "== selected unit states"
+  for u in bluetooth.service cups.service cups-browsed.service avahi-daemon.service avahi-daemon.socket ModemManager.service NetworkManager-wait-online.service packagekit.service power-profiles-daemon.service upower.service; do
+    printf '%s enabled=%s active=%s\n' "$u" "$(systemctl is-enabled "$u" 2>&1)" "$(systemctl is-active "$u" 2>&1)"
+  done
+  echo "== user autostart files"
+  ls -1 /etc/xdg/autostart 2>&1 || true
+  echo "== user autostart overrides"
+  ls -la "$(getent passwd "$LIVE_USER" | cut -d: -f6)/.config/autostart" 2>&1 || true
+  echo "== processes of $LIVE_USER by RSS"
+  ps -u "$LIVE_UID" -o pid,rss,pmem,comm,args --sort=-rss 2>&1 | head -n 35 || true
+  echo "== all processes by RSS (top 25)"
+  ps -eo pid,user,rss,comm,args --sort=-rss 2>&1 | head -n 25 || true
+  echo "== free"
+  free -m 2>&1 || true
+  echo "== hardware"
+  echo "bluetooth sysfs: $(ls /sys/class/bluetooth 2>&1 | tr '\n' ' ')"
+  lsusb 2>&1 | head -n 10 || true
+  echo "== listening sockets"
+  ss -ltnup 2>&1 | head -n 30 || true
+} > "$HOST/perf-diagnostics.txt" 2>&1 || true
+
+umount "$HOST" 2>/dev/null || true
+exit 0

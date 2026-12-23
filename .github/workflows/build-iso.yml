@@ -215,7 +215,7 @@ jobs:
   install-test:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -281,6 +281,7 @@ jobs:
             install-test/second/req-*.png
             install-test/second/latest.png
             install-test/second/serial.log
+            install-test/second/desktop-time.txt
             install-test/second/share/*
           retention-days: 14
           if-no-files-found: warn
@@ -303,7 +304,14 @@ jobs:
             echo "Expected at least 42 passing checks on the installed system."
             exit 1
           fi
-          for f in req-desktop.png req-look.png req-lock.png req-login.png; do
+          for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png; do
             test -s "install-test/second/$f" || { echo "Missing screenshot $f"; exit 1; }
           done
+          echo "== Performance:"
+          grep '^PERF|' install-test/second/share/report.txt || true
+          grep -q '^PERF|boot_grub_to_desktop_s|' install-test/second/share/report.txt || { echo "Missing boot time measurement"; exit 1; }
+          grep -q '^PERF|idle_ram_used_mb|' install-test/second/share/report.txt || { echo "Missing idle RAM measurement"; exit 1; }
+          echo "== Windows app test:"
+          grep -E '^(PASS|FAIL)\|winapp-' install-test/second/share/report.txt || true
+          grep -q '^PASS|winapp-' install-test/second/share/report.txt || { echo "Missing Windows app test result"; exit 1; }
           echo "The install test passed."

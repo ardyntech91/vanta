@@ -61,6 +61,55 @@ open_notepad() {
   (wine notepad >/dev/null 2>&1 &)
 }
 
+# Turn a Linux path into a Windows path that Wine understands. A Windows
+# path (C:\...) is returned unchanged.
+win_path() {
+  case "$1" in
+    [A-Za-z]:*) printf '%s' "$1" ;;
+    *)
+      if [ -e "$1" ]; then
+        winepath -w "$1" 2>/dev/null | head -n 1
+      else
+        printf '%s' "$1"
+      fi
+      ;;
+  esac
+}
+
+# Run a Windows .exe (or installer) inside the Vanta Wine prefix.
+# Extra arguments are passed to the program unchanged.
+run_app() {
+  [ -n "${1:-}" ] || { echo "Usage: vanta-windows-apps run <app.exe> [args...]" >&2; return 1; }
+  exe="$1"
+  shift
+  setup_wine
+  win_exe="$(win_path "$exe")"
+  if [ -z "$win_exe" ]; then
+    echo "Could not find $exe" >&2
+    return 1
+  fi
+  wine "$win_exe" "$@"
+}
+
+# Install a Windows program with its own installer. Some installers accept /S
+# for a silent install: vanta-windows-apps install-app setup.exe /S
+install_app() {
+  [ -n "${1:-}" ] || { echo "Usage: vanta-windows-apps install-app <installer.exe> [args...]" >&2; return 1; }
+  exe="$1"
+  shift
+  setup_wine
+  win_exe="$(win_path "$exe")"
+  if [ -z "$win_exe" ]; then
+    echo "Could not find $exe" >&2
+    return 1
+  fi
+  echo "Starting the Windows installer: $exe"
+  wine "$win_exe" "$@"
+  rc=$?
+  wineserver -w >/dev/null 2>&1 || true
+  return $rc
+}
+
 gui() {
   if ! command -v kdialog >/dev/null 2>&1; then
     echo "kdialog is not installed. Try: vanta-windows-apps bottles"
@@ -70,6 +119,7 @@ gui() {
     --menu "Run Windows programs on Vanta with Wine and Bottles." \
     bottles "Open Bottles (manage Windows apps)" \
     install "Install Bottles from Flathub" \
+    installapp "Install a Windows app (.exe)..." \
     notepad "Open Wine Notepad (quick test)" \
     setupwine "Set up Wine now (Windows 10 mode)" \
     info "What works and what does not")" || return 0
@@ -91,6 +141,13 @@ gui() {
         kdialog --title "Vanta Windows Apps" --passivepopup "Bottles installed." 4
       else
         kdialog --title "Vanta Windows Apps" --error "Bottles could not be installed. Check your internet."
+      fi
+      ;;
+    installapp)
+      file="$(kdialog --title "Vanta Windows Apps" --getopenfilename "$HOME" "*.exe|Windows programs (*.exe)")" || return 0
+      if [ -n "$file" ]; then
+        (setup_wine; wine "$(win_path "$file")" >/tmp/vanta-windows-install.log 2>&1 &)
+        kdialog --title "Vanta Windows Apps" --passivepopup "Opening the Windows installer...\nFollow its windows to install the app." 6
       fi
       ;;
     notepad)
@@ -115,6 +172,11 @@ Vanta Windows Apps - Wine and Bottles helper.
   vanta-windows-apps install      Install Bottles from Flathub
   vanta-windows-apps notepad      Open Wine Notepad (quick test)
   vanta-windows-apps wine-setup   Set up Wine with Windows 10 defaults
+  vanta-windows-apps run <app.exe> [args...]
+                                  Run a Windows program in the Vanta Wine prefix
+  vanta-windows-apps install-app <installer.exe> [args...]
+                                  Run a Windows installer in the Vanta Wine prefix
+                                  (for example: install-app setup.exe /S)
 EOF
 }
 
@@ -124,6 +186,8 @@ case "${1:-gui}" in
   install) install_bottles ;;
   notepad) open_notepad ;;
   wine-setup) setup_wine ;;
+  run) shift; run_app "$@" ;;
+  install-app) shift; install_app "$@" ;;
   -h|--help|help) usage ;;
   *) usage; exit 1 ;;
 esac

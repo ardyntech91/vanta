@@ -1,0 +1,34 @@
+#!/bin/sh
+# Runs the Vanta test steps for the vanta-selftest service.
+#
+# Live ISO: just the normal self-test.
+# Installed test VM (host share present): performance measurement (before any
+# test window opens), then the normal self-test, then the real Windows app
+# test. The performance and Windows app results are appended to report.txt and
+# final-ready is written so the test host knows all results are complete.
+# Normal boot (no host share): the scripts exit at once and nothing happens.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
+  exec /usr/local/bin/vanta-selftest
+fi
+
+/bin/sh /usr/local/bin/vanta-perf-test || true
+/usr/local/bin/vanta-selftest || true
+/bin/sh /usr/local/bin/vanta-winapp-test || true
+
+REPORT=/mnt/vanta-host/report.txt
+if [ -s "$REPORT" ]; then
+  T=/tmp/vanta-report-final.txt
+  grep -v '^DONE|' "$REPORT" > "$T" 2>/dev/null || cp "$REPORT" "$T"
+  [ -f /tmp/vanta-perf-lines.txt ] && cat /tmp/vanta-perf-lines.txt >> "$T"
+  [ -f /tmp/vanta-winapp-lines.txt ] && cat /tmp/vanta-winapp-lines.txt >> "$T"
+  P=$(grep -c '^PASS|' "$T" 2>/dev/null || echo 0)
+  F=$(grep -c '^FAIL|' "$T" 2>/dev/null || echo 0)
+  echo "DONE|pass=$P fail=$F" >> "$T"
+  cat "$T" > "$REPORT"
+  touch /mnt/vanta-host/final-ready
+fi
+exit 0
