@@ -718,8 +718,8 @@ def gui():
             .row-title { font-size: 14px; font-weight: 700; color: #ffffff; }
             .desc { font-size: 12px; color: #b8aed0; }
             .status { font-size: 12px; color: #22D3EE; }
-            .card { background-color: #211b2d; border-radius: 12px; padding: 12px 14px 12px 14px; margin-bottom: 10px; }
-            button.apply { background-image: none; background-color: %s; color: #0b0b12; font-weight: 700; border-radius: 8px; }
+            .card { background-color: #211b2d; border-radius: 12px; padding: 8px 12px 8px 12px; margin-bottom: 8px; }
+            button.apply { background-image: none; background-color: %s; color: #0b0b12; font-weight: 700; border-radius: 8px; padding: 4px 8px; }
             button { border-radius: 8px; }
             combobox button, colorbutton button { border-radius: 8px; }
             """ % (accent_hex(cfg), accent_hex(cfg))).encode()
@@ -727,8 +727,8 @@ def gui():
             provider.load_from_data(css)
             Gtk.StyleContext.add_provider_for_screen(self.get_screen(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-            outer.set_border_width(18)
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            outer.set_border_width(14)
             self.add(outer)
 
             head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -782,7 +782,7 @@ def gui():
             d.set_line_wrap(True)
             d.set_max_width_chars(88)
             box.pack_start(d, False, False, 0)
-            parent.pack_start(box, False, False, 5)
+            parent.pack_start(box, False, False, 3)
 
         def combo(self, key, items, value):
             c = Gtk.ComboBoxText()
@@ -996,8 +996,8 @@ def gui():
             .row-title { font-size: 14px; font-weight: 700; color: #ffffff; }
             .desc { font-size: 12px; color: #b8aed0; }
             .status { font-size: 12px; color: %s; }
-            .card { background-color: #211b2d; border-radius: 12px; padding: 12px 14px 12px 14px; margin-bottom: 10px; }
-            button.apply { background-image: none; background-color: %s; color: #0b0b12; font-weight: 700; border-radius: 8px; }
+            .card { background-color: #211b2d; border-radius: 12px; padding: 8px 12px 8px 12px; margin-bottom: 8px; }
+            button.apply { background-image: none; background-color: %s; color: #0b0b12; font-weight: 700; border-radius: 8px; padding: 4px 8px; }
             """ % (hexv, hexv, hexv)).encode()
             provider = Gtk.CssProvider()
             provider.load_from_data(css)
