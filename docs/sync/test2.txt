@@ -1,0 +1,2 @@
+alpha "quoted" line
+beta 'single' line
