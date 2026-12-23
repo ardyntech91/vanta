@@ -1,2 +1,0 @@
-line one "quoted" and 'single'
-line two $HOME `echo` \ slash
