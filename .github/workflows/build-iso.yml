@@ -40,9 +40,13 @@ jobs:
           for f in tools/*.sh build-iso.sh vanta/auto/config \
                    vanta/config/includes.chroot/usr/local/bin/* \
                    vanta/config/hooks/normal/*.hook.chroot; do
+            if head -n 1 "$f" | grep -q python; then
+              python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f" || { echo "Syntax error in $f"; exit 1; }
+              continue
+            fi
             sh -n "$f" || { echo "Syntax error in $f"; exit 1; }
           done
-          echo "All shell scripts parse."
+          echo "All scripts parse."
 
       - name: Build the ISO in an official Debian 13 container
         run: |
