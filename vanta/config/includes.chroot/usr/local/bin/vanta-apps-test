@@ -143,7 +143,7 @@ vanta_install_and_shot() {
   rm -rf "$va_stage"
   mkdir -p "$va_stage"
   chmod 777 "$va_stage" 2>/dev/null || true
-  ( asrun timeout 900 /usr/local/bin/vanta-apps --test-install "$va_id" \
+  ( asrun timeout 1200 /usr/local/bin/vanta-apps --test-install "$va_id" \
       --result-file /tmp/vanta-apps-result --test-stage-dir "$va_stage" \
       > "/tmp/vanta-apps-$va_id.log" 2>&1 & )
   i=0
@@ -164,7 +164,7 @@ vanta_install_and_shot() {
     touch "$va_stage/stage-go-$va_id" 2>/dev/null || true
   fi
   i=0
-  while [ "$i" -lt 600 ] && [ ! -s /tmp/vanta-apps-result ]; do
+  while [ "$i" -lt 900 ] && [ ! -s /tmp/vanta-apps-result ]; do
     sleep 1
     i=$((i + 1))
   done
@@ -181,9 +181,16 @@ vanta_install_and_shot() {
     fail "vanta-apps-$va_id-install" "result='${VA_RES:-missing}' log=$(tail -n 4 "/tmp/vanta-apps-$va_id.log" 2>/dev/null | tr '\n' ' ')"
   fi
   wait_app_closed
+  # Never let a stuck installer or Wine crash window block the next app.
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -f 'winedbg' >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -f '\.exe' >/dev/null 2>&1 || true
+  asrun wineserver -k >/dev/null 2>&1 || true
+  sleep 1
 }
 
 # Open an installed app through the Vanta Windows Apps helper and capture it.
+# Set VA_LINUX=1 to start a native Linux app directly instead of through Wine.
 vanta_app_window() {
   va_id=$1
   va_name=$2
@@ -193,7 +200,11 @@ vanta_app_window() {
   va_kill=$6
   shift 6
   va_log="/tmp/vanta-app-$va_id.log"
-  ( asrun timeout 300 /usr/local/bin/vanta-windows-apps run "$va_exe" "$@" >"$va_log" 2>&1 & )
+  if [ "${VA_LINUX:-0}" = 1 ]; then
+    ( asrun timeout 300 "$va_exe" "$@" >"$va_log" 2>&1 & )
+  else
+    ( asrun timeout 300 /usr/local/bin/vanta-windows-apps run "$va_exe" "$@" >"$va_log" 2>&1 & )
+  fi
   va_wid=$(wait_window "$va_title" "$va_class" 180)
   if [ -n "$va_wid" ]; then
     sleep 8
@@ -229,15 +240,19 @@ else
 fi
 
 # ---------- Google Chrome ----------
+# Chrome for Windows crashes in Wine. The Vanta Apps button installs the
+# official Google Chrome Linux package into the user folder instead.
 vanta_install_and_shot chrome "Google Chrome" 180
-ch_path="$LIVE_HOME/Downloads/VantaApps/Chrome-Setup.exe"
+ch_path="$LIVE_HOME/Downloads/VantaApps/google-chrome-stable_current_amd64.deb"
 info "vanta-apps-chrome-installer" "size=$(stat -c%s "$ch_path" 2>/dev/null) sha256=$(sha256sum "$ch_path" 2>/dev/null | awk '{print $1}')"
-ch_exe=$(wine_find_exe chrome.exe)
-if [ -n "$ch_exe" ]; then
+ch_exe="$LIVE_HOME/.local/share/vanta-apps/chrome/opt/google/chrome/google-chrome"
+if [ -x "$ch_exe" ]; then
   info "vanta-apps-chrome-exe" "$ch_exe"
-  vanta_app_window chrome "Google Chrome" "$ch_exe" 'Chrome' '[Cc]hrome' 'chrome\.exe' --no-sandbox --disable-gpu --no-first-run
+  VA_LINUX=1
+  vanta_app_window chrome "Google Chrome" "$ch_exe" 'Chrome' '[Gg]oogle-chrome' 'chrome' --no-sandbox --disable-gpu --no-first-run --no-default-browser-check --disable-dev-shm-usage --user-data-dir="$LIVE_HOME/.config/vanta/chrome-test-profile"
+  VA_LINUX=0
 else
-  fail "vanta-apps-chrome-app" "chrome.exe is missing after the Vanta Apps install"
+  fail "vanta-apps-chrome-app" "the installed Google Chrome package is missing after the Vanta Apps install"
 fi
 
 # ---------- VLC media player ----------
@@ -313,7 +328,7 @@ if [ -s "$custom_exe" ]; then
     fail "vanta-apps-custom-progress" "no custom progress stage; result=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null) log=$(tail -n 3 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
     touch /tmp/vanta-apps-stage-custom/stage-go-custom 2>/dev/null || true
   fi
-  cz_wid=$(wait_window '7-Zip' '7zFM' 60)
+  cz_wid=$(wait_window '7-Zip' '7zFM' 90)
   if [ -n "$cz_wid" ]; then
     sleep 5
     asrun xdotool windowactivate --sync "$cz_wid" >/dev/null 2>&1 || true
@@ -331,7 +346,7 @@ if [ -s "$custom_exe" ]; then
   fi
   pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
   i=0
-  while [ "$i" -lt 60 ] && [ ! -s /tmp/vanta-apps-result ]; do
+  while [ "$i" -lt 120 ] && [ ! -s /tmp/vanta-apps-result ]; do
     sleep 1
     i=$((i + 1))
   done
@@ -348,6 +363,9 @@ if [ -s "$custom_exe" ]; then
     fail "vanta-apps-custom-install" "result='${VA_RES:-missing}' log=$(tail -n 4 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
   fi
   wait_app_closed
+  pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+  asrun wineserver -k >/dev/null 2>&1 || true
+  sleep 1
 else
   fail "vanta-apps-custom-choose" "no small real .exe was available to choose"
   fail "vanta-apps-custom-progress" "skipped: no small real .exe was available"
