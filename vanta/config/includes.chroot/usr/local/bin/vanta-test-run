@@ -4,7 +4,7 @@
 # Live ISO: just the normal self-test.
 # Installed test VM (host share present): performance measurement (before any
 # test window opens), then the normal self-test, then the real Windows app
-# test. The performance and Windows app results are appended to report.txt and
+# test. The performance, Vanta Apps and Windows app results are appended to report.txt and
 # final-ready is written so the test host knows all results are complete.
 # Normal boot (no host share): the scripts exit at once and nothing happens.
 
@@ -21,6 +21,7 @@ fi
 
 /bin/sh /usr/local/bin/vanta-perf-test || true
 /usr/local/bin/vanta-selftest || true
+/bin/sh /usr/local/bin/vanta-apps-test || true
 /bin/sh /usr/local/bin/vanta-winapp-test || true
 
 REPORT=/mnt/vanta-host/report.txt
@@ -28,6 +29,7 @@ if [ -s "$REPORT" ]; then
   T=/tmp/vanta-report-final.txt
   grep -v '^DONE|' "$REPORT" > "$T" 2>/dev/null || cp "$REPORT" "$T"
   [ -f /tmp/vanta-perf-lines.txt ] && cat /tmp/vanta-perf-lines.txt >> "$T"
+  [ -f /tmp/vanta-apps-lines.txt ] && cat /tmp/vanta-apps-lines.txt >> "$T"
   [ -f /tmp/vanta-winapp-lines.txt ] && cat /tmp/vanta-winapp-lines.txt >> "$T"
   P=$(grep -c '^PASS|' "$T" 2>/dev/null || echo 0)
   F=$(grep -c '^FAIL|' "$T" 2>/dev/null || echo 0)

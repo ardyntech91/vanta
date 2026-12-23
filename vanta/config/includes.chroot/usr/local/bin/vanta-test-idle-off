@@ -40,9 +40,9 @@ for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADD
   export "$v=$val"
 done
 
-# Keep the display awake for the whole test (about 15 minutes).
+# Keep the display awake for the whole test (up to 60 minutes).
 i=0
-while [ "$i" -lt 40 ]; do
+while [ "$i" -lt 180 ]; do
   runuser -u "$LIVE_USER" -- env \
     HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
     PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
