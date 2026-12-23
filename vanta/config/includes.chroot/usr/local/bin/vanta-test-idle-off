@@ -51,6 +51,23 @@ while [ "$i" -lt 40 ]; do
     DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
     XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=x11 \
     xset s off s noblank -dpms >/dev/null 2>&1 || true
+  # Move the mouse a little, so KDE does not lock the screen while idle.
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=x11 \
+    xdotool mousemove_relative 2 0 >/dev/null 2>&1 || true
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=x11 \
+    xdotool mousemove_relative -- -2 0 >/dev/null 2>&1 || true
   sleep 20
   i=$((i + 1))
 done

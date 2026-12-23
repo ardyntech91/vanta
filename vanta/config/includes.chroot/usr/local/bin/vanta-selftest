@@ -162,21 +162,29 @@ req_shot() {
 }
 
 # Wait for a visible X window whose name or class matches (up to N seconds).
-# Prints the first window id and returns 0 when found.
+# Prints the first main window id and returns 0 when found. Small helper
+# windows are skipped: a real app window is at least 240 x 160 pixels.
 wait_window() {
   name=$1
   cls=${2:-}
   max=${3:-60}
   i=0
   while [ "$i" -lt "$max" ]; do
-    wid=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null | head -n 1)
-    if [ -z "$wid" ] && [ -n "$cls" ]; then
-      wid=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null | head -n 1)
+    wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+    if [ -z "$wids" ] && [ -n "$cls" ]; then
+      wids=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null)
     fi
-    if [ -n "$wid" ]; then
-      echo "$wid"
-      return 0
-    fi
+    for wid in $wids; do
+      geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+      w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+        echo "$wid"
+        return 0
+      fi
+    done
     sleep 1
     i=$((i + 1))
   done
@@ -708,12 +716,21 @@ if [ "$DESKTOP" = 1 ]; then
     i=$((i + 1))
   done
   if [ -n "$seven_fm" ]; then
-    ( asrun timeout 240 /usr/local/bin/vanta-windows-apps run "$seven_fm" >/tmp/vanta-apps-7zip.log 2>&1 & )
+    # Open a small test archive, like a user double-clicks an archive. This
+    # also makes 7-Zip draw its normal file list window.
+    python3 - <<'ZIPPY' >/dev/null 2>&1 || true
+import zipfile
+with zipfile.ZipFile('/tmp/vanta-apps-7zip-test.zip', 'w') as z:
+    z.writestr('vanta-apps-test.txt', 'Installed with the Vanta Apps window.\n')
+ZIPPY
+    ( asrun timeout 240 /usr/local/bin/vanta-windows-apps run "$seven_fm" /tmp/vanta-apps-7zip-test.zip >/tmp/vanta-apps-7zip.log 2>&1 & )
     z_wid=$(wait_window '7-Zip' '7zFM' 60)
     if [ -n "$z_wid" ]; then
-      sleep 3
+      # Give Wine time to draw the window before the screenshot.
+      sleep 8
       asrun xdotool windowactivate --sync "$z_wid" >/dev/null 2>&1 || true
-      sleep 1
+      sleep 3
+      info "vanta-apps-7zip-window" "wid=$z_wid name=$(asrun xdotool getwindowname "$z_wid" 2>/dev/null) geo=$(asrun xdotool getwindowgeometry "$z_wid" 2>/dev/null | tr '\n' ' ')"
       if req_shot vanta-apps-7zip; then
         pass "vanta-apps-run" "7-Zip File Manager from the Vanta Apps install shows its window (id $z_wid, screenshot req-vanta-apps-7zip.png)"
       else
@@ -753,7 +770,11 @@ if [ "$BOTTLES_OK" = 1 ] && [ "$DESKTOP" = 1 ]; then
   ( asrun timeout 240 flatpak run com.usebottles.bottles >/tmp/vanta-bottles.log 2>&1 & )
   b_wid=$(wait_window 'Bottles' '.*[Bb]ottles.*' 120)
   if [ -n "$b_wid" ]; then
-    sleep 4
+    # First Flatpak start can take a while to draw the main window.
+    sleep 12
+    asrun xdotool windowactivate --sync "$b_wid" >/dev/null 2>&1 || true
+    sleep 3
+    info "bottles-window" "wid=$b_wid name=$(asrun xdotool getwindowname "$b_wid" 2>/dev/null) geo=$(asrun xdotool getwindowgeometry "$b_wid" 2>/dev/null | tr '\n' ' ')"
     if req_shot bottles; then
       pass "bottles-launch" "Bottles window opened in the VM (window id $b_wid, screenshot req-bottles.png)"
     else
