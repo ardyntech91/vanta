@@ -1,0 +1,34 @@
+name: Apply Vanta patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        description: base64 xz tar patch
+        required: true
+      message:
+        description: commit message
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch to main
+        env:
+          PATCH_B64: ${{ github.event.inputs.patch }}
+          MSG: ${{ github.event.inputs.message }}
+        run: |
+          python3 -c 'import os,base64; open("/tmp/patch.txz","wb").write(base64.b64decode(os.environ["PATCH_B64"]))'
+          tar -xJf /tmp/patch.txz
+          git config user.name "Vanta Builder"
+          git config user.email "vanta-builder@users.noreply.github.com"
+          git add -A
+          git commit -m "$MSG"
+          git push origin HEAD:main
