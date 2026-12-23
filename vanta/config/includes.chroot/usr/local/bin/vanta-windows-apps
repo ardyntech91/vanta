@@ -106,7 +106,9 @@ install_app() {
   echo "Starting the Windows installer: $exe"
   wine "$win_exe" "$@"
   rc=$?
-  wineserver -w >/dev/null 2>&1 || true
+  # Wait for helper processes, but do not hang if the installer started the
+  # app itself (for example Steam). Sixty seconds is plenty for cleanup.
+  timeout 60 wineserver -w >/dev/null 2>&1 || true
   return $rc
 }
 
