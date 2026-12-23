@@ -35,7 +35,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh run download "${{ inputs.run_id }}" -n "${{ inputs.artifact }}" -D art
-          for name in req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png; do
+          for name in req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png req-vanta-apps-firefox-app.png req-vanta-apps-chrome-app.png req-vanta-apps-vlc-app.png req-vanta-apps-steam-app.png req-vanta-apps-custom-app.png req-vanta-apps-office-dialog.png req-vanta-apps-offline.png req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
             find art -name "$name"
           done
 
@@ -47,19 +47,38 @@ jobs:
           APPSI=$(find art -name 'req-vanta-apps-install.png' | head -n 1)
           APPSZ=$(find art -name 'req-vanta-apps-7zip.png' | head -n 1)
           BOT=$(find art -name 'req-bottles.png' | head -n 1)
+          FF=$(find art -name 'req-vanta-apps-firefox-app.png' | head -n 1)
+          CH=$(find art -name 'req-vanta-apps-chrome-app.png' | head -n 1)
+          VL=$(find art -name 'req-vanta-apps-vlc-app.png' | head -n 1)
+          ST=$(find art -name 'req-vanta-apps-steam-app.png' | head -n 1)
+          CU=$(find art -name 'req-vanta-apps-custom-app.png' | head -n 1)
+          OF=$(find art -name 'req-vanta-apps-office-dialog.png' | head -n 1)
+          OL=$(find art -name 'req-vanta-apps-offline.png' | head -n 1)
+          BG=$(find art -name 'req-vanta-apps-bottle.png' | head -n 1)
+          B7=$(find art -name 'req-vanta-apps-bottle-7zip.png' | head -n 1)
           test -s "$NPP" && test -s "$ZIP" && test -s "$APPS" && test -s "$APPSI" && test -s "$APPSZ" && test -s "$BOT"
+          test -s "$FF" && test -s "$CH" && test -s "$VL" && test -s "$ST" && test -s "$CU" && test -s "$OF" && test -s "$OL" && test -s "$BG" && test -s "$B7"
           cp "$NPP" docs/winapp-notepadpp.png
           cp "$ZIP" docs/winapp-7zip.png
           cp "$APPS" docs/vanta-apps.png
           cp "$APPSI" docs/vanta-apps-install.png
           cp "$APPSZ" docs/vanta-apps-7zip.png
           cp "$BOT" docs/bottles.png
+          cp "$FF" docs/winapp-firefox.png
+          cp "$CH" docs/winapp-chrome.png
+          cp "$VL" docs/winapp-vlc.png
+          cp "$ST" docs/winapp-steam.png
+          cp "$CU" docs/winapp-custom.png
+          cp "$OF" docs/winapp-office.png
+          cp "$OL" docs/winapp-offline.png
+          cp "$BG" docs/winapp-bottle.png
+          cp "$B7" docs/winapp-bottle-7zip.png
 
       - name: Commit the screenshots
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/winapp-notepadpp.png docs/winapp-7zip.png docs/vanta-apps.png docs/vanta-apps-install.png docs/vanta-apps-7zip.png docs/bottles.png
+          git add docs/winapp-notepadpp.png docs/winapp-7zip.png docs/vanta-apps.png docs/vanta-apps-install.png docs/vanta-apps-7zip.png docs/bottles.png docs/winapp-firefox.png docs/winapp-chrome.png docs/winapp-vlc.png docs/winapp-steam.png docs/winapp-custom.png docs/winapp-office.png docs/winapp-offline.png docs/winapp-bottle.png docs/winapp-bottle-7zip.png
           if git diff --cached --quiet; then
             echo "Screenshots are already up to date."
           else
