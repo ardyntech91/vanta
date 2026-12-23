@@ -58,7 +58,7 @@ if [ "$VID" = 1920 ]; then
   VIDEO_ARGS="-device virtio-vga,xres=1920,yres=1080"
 fi
 
-[ -f "$DISK" ] || qemu-img create -f qcow2 "$DISK" 25G >/dev/null || exit 1
+[ -f "$DISK" ] || qemu-img create -f qcow2 "$DISK" 40G >/dev/null || exit 1
 
 # Send one or more commands to the QEMU monitor.
 mon() {
