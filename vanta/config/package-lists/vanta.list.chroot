@@ -34,6 +34,10 @@ plasma-discover-backend-flatpak
 # Small KDE dialog tool, used by the Vanta Look and Vanta Windows Apps helpers
 kdialog
 
+# GTK 3 Python packages for the Vanta Apps window
+python3-gi
+gir1.2-gtk-3.0
+
 # Small X11 automation tool, used by the Vanta self-test to move the mouse
 # on the lock screen (wakes the password box, like a real user would) and by
 # the install test to drive the installer.

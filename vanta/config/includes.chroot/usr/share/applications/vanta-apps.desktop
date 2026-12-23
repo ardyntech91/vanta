@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Apps
+Comment=Install common Windows apps with one click
+Exec=/usr/local/bin/vanta-apps
+Icon=/usr/share/pixmaps/vanta-logo.svg
+Terminal=false
+StartupNotify=false
+Categories=Utility;System;
+Keywords=windows;apps;wine;bottles;install;

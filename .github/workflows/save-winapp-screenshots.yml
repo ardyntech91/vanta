@@ -35,24 +35,34 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh run download "${{ inputs.run_id }}" -n "${{ inputs.artifact }}" -D art
-          find art -name 'req-winapp-npp.png' -o -name 'req-winapp-7zip.png'
+          for name in req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png; do
+            find art -name "$name"
+          done
 
       - name: Copy the screenshots into docs
         run: |
           NPP=$(find art -name 'req-winapp-npp.png' | head -n 1)
           ZIP=$(find art -name 'req-winapp-7zip.png' | head -n 1)
-          test -s "$NPP" && test -s "$ZIP"
+          APPS=$(find art -name 'req-vanta-apps.png' | head -n 1)
+          APPSI=$(find art -name 'req-vanta-apps-install.png' | head -n 1)
+          APPSZ=$(find art -name 'req-vanta-apps-7zip.png' | head -n 1)
+          BOT=$(find art -name 'req-bottles.png' | head -n 1)
+          test -s "$NPP" && test -s "$ZIP" && test -s "$APPS" && test -s "$APPSI" && test -s "$APPSZ" && test -s "$BOT"
           cp "$NPP" docs/winapp-notepadpp.png
           cp "$ZIP" docs/winapp-7zip.png
+          cp "$APPS" docs/vanta-apps.png
+          cp "$APPSI" docs/vanta-apps-install.png
+          cp "$APPSZ" docs/vanta-apps-7zip.png
+          cp "$BOT" docs/bottles.png
 
       - name: Commit the screenshots
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/winapp-notepadpp.png docs/winapp-7zip.png
+          git add docs/winapp-notepadpp.png docs/winapp-7zip.png docs/vanta-apps.png docs/vanta-apps-install.png docs/vanta-apps-7zip.png docs/bottles.png
           if git diff --cached --quiet; then
             echo "Screenshots are already up to date."
           else
-            git commit -m "docs: add real Notepad++ and 7-Zip screenshots from install test run ${{ inputs.run_id }}"
+            git commit -m "docs: add real screenshots from install test run ${{ inputs.run_id }}"
             git push origin "HEAD:${{ inputs.ref }}"
           fi

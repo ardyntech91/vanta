@@ -258,7 +258,7 @@ fi
 
 echo "== Screenshots:"
 ls -1 "$OUT/second"/req-*.png 2>/dev/null | head -n 20
-for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png; do
+for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png; do
   if [ ! -s "$OUT/second/$f" ]; then
     echo "Missing required installed-system screenshot: $f"
     exit 1
