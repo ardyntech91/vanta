@@ -11,6 +11,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <style>
+    .rel-list{display:flex;flex-direction:column;gap:8px}.rel-row{display:flex;align-items:center;gap:12px;padding:12px 13px;border:1px solid #a78bfa5c;border-radius:8px;background:linear-gradient(120deg,#7c3aed38,#22d3ee0f);font-family:var(--mn);font-size:.8rem;line-height:1.3;color:var(--is);transition:.25s}.rel-row:hover{border-color:var(--cy);transform:translateY(-1px)}.rel-name{display:flex;flex-direction:column;flex:1;min-width:0;overflow-wrap:anywhere;color:#fff;font-weight:600}.rel-name small{margin-top:2px;font-family:var(--bd);font-weight:400;font-size:.72rem;color:var(--m)}.rel-go{flex:none;font-family:var(--bd);font-size:1rem;line-height:1;color:var(--cl)}.ext.bat{background:#22d3ee24;border:1px solid #22d3ee52;color:var(--cl)}.artifact-note strong{color:var(--is);font-weight:600}a.afile{transition:.25s}a.afile:hover{border-color:#22d3ee8c;background:#22d3ee12;color:#fff}.afile small{display:block;margin-top:2px;font-family:var(--bd);font-size:.72rem;color:var(--m)}.afile-bat{border-color:#a78bfa5c;background:#7c3aed1f}.cmd{display:block;grid-column:2;margin-top:9px;padding:8px 10px;border-radius:6px;font-size:.76rem;line-height:1.55;white-space:normal;overflow-wrap:anywhere}.section-install{border-top:1px solid var(--l)}
+  </style>
   <noscript><style>.rv { opacity: 1 !important; transform: none !important; }</style></noscript>
 </head>
 <body>
@@ -218,8 +221,8 @@
         <ol class="steps">
           <li class="step rv">
             <span class="step-num" aria-hidden="true">01</span>
-            <h3>Download the build</h3>
-            <p>Open the GitHub Actions page and pick the latest green <strong>Build Vanta live ISO</strong> run. Download the <strong>vanta-live-iso</strong> ZIP and unzip it.</p>
+            <h3>Download the files</h3>
+            <p>Open the <strong>v1.0-test</strong> release page. Download the three parts, the two checksum files and <strong>Join-Vanta-ISO.bat</strong>. Put all six files in one folder.</p>
           </li>
           <li class="step rv">
             <span class="step-num" aria-hidden="true">02</span>
@@ -234,7 +237,7 @@
           <li class="step rv">
             <span class="step-num" aria-hidden="true">04</span>
             <h3>Attach the ISO</h3>
-            <p>In the machine settings, open <strong>Storage</strong> and choose the <code>.iso</code> file you unzipped from the build.</p>
+            <p>In the machine settings, open <strong>Storage</strong> and choose <code>live-image-amd64.hybrid.iso</code>. The <a href="#install">install steps</a> show how to join the parts and check the hash.</p>
           </li>
           <li class="step rv">
             <span class="step-num" aria-hidden="true">05</span>
@@ -263,37 +266,88 @@
           <div class="download-copy">
             <p class="eyebrow"><span class="num">03</span> Download</p>
             <h2>Built in the open.<br><em>Still in testing.</em></h2>
-            <p class="dl-lede">GitHub Actions builds the Vanta ISO for free in the cloud. Every run is public. The project is still in testing, and the ISO is unsigned.</p>
+            <p class="dl-lede">Vanta is on the <strong>v1.0-test</strong> release page in three parts. GitHub Actions builds each new test build in the open. The ISO is unsigned.</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/ardyntech91/vanta/actions" target="_blank" rel="noopener">Open GitHub Actions <span class="btn-arrow" aria-hidden="true">↗</span></a>
+              <a class="btn btn-primary" href="https://github.com/ardyntech91/vanta/releases/tag/v1.0-test" target="_blank" rel="noopener">Open the release page <span class="btn-arrow" aria-hidden="true">↗</span></a>
+              <a class="btn btn-ghost" href="https://github.com/ardyntech91/vanta/blob/main/docs/INSTALL-FROM-WINDOWS.md" target="_blank" rel="noopener">Windows 11 guide</a>
               <a class="btn btn-ghost" href="https://github.com/ardyntech91/vanta/issues" target="_blank" rel="noopener">Report a problem</a>
             </div>
             <dl class="spec">
-              <div><dt>Status</dt><dd><span class="status-dot" aria-hidden="true"></span>In testing</dd></div>
+              <div><dt>Release</dt><dd>v1.0-test · test build</dd></div>
               <div><dt>Signature</dt><dd>Unsigned</dd></div>
               <div><dt>Build</dt><dd>GitHub Actions · free</dd></div>
               <div><dt>Base</dt><dd>Debian 13 · KDE Plasma</dd></div>
               <div><dt>Cost</dt><dd>Free and open source</dd></div>
-              <div><dt>Build files</dt><dd>Kept for 14 days</dd></div>
+              <div><dt>Checksums</dt><dd>SHA-256 files included</dd></div>
             </dl>
           </div>
 
-          <div class="artifact" aria-hidden="true">
-            <div class="artifact-head"><span class="pulse"></span> Build output</div>
-            <span class="stamp">Unsigned<br>test build</span>
-            <div class="artifact-zip">
-              <span class="zip-ico">ZIP</span>
-              <div><strong>vanta-live-iso</strong><small>GitHub Actions artifact</small></div>
+          <div class="artifact" id="files">
+            <div class="artifact-head"><span class="pulse"></span> Release files · v1.0-test</div>
+            <span class="stamp" aria-hidden="true">Unsigned<br>test build</span>
+            <div class="rel-list">
+              <a class="rel-row" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/vanta-iso.part1" target="_blank" rel="noopener"><span class="ext iso">PART 1</span><span class="rel-name">vanta-iso.part1<small>about 1.5 GB</small></span><span class="rel-go" aria-hidden="true">↓</span></a>
+              <a class="rel-row" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/vanta-iso.part2" target="_blank" rel="noopener"><span class="ext iso">PART 2</span><span class="rel-name">vanta-iso.part2<small>about 1.5 GB</small></span><span class="rel-go" aria-hidden="true">↓</span></a>
+              <a class="rel-row" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/vanta-iso.part3" target="_blank" rel="noopener"><span class="ext iso">PART 3</span><span class="rel-name">vanta-iso.part3<small>about 1.5 GB</small></span><span class="rel-go" aria-hidden="true">↓</span></a>
             </div>
             <div class="artifact-files">
-              <div class="afile"><span class="ext iso">ISO</span><span>live-image-amd64.hybrid.iso</span></div>
-              <div class="afile"><span class="ext sum">SHA</span><span>live-image-amd64.hybrid.iso.sha256</span></div>
+              <a class="afile" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/vanta-iso.parts.sha256" target="_blank" rel="noopener"><span class="ext sum">SHA</span><span>vanta-iso.parts.sha256<small>Hashes for the three parts</small></span></a>
+              <a class="afile" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/live-image-amd64.hybrid.iso.sha256" target="_blank" rel="noopener"><span class="ext sum">SHA</span><span>live-image-amd64.hybrid.iso.sha256<small>Hash for the joined ISO</small></span></a>
+              <a class="afile afile-bat" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/Join-Vanta-ISO.bat" target="_blank" rel="noopener"><span class="ext bat">BAT</span><span>Join-Vanta-ISO.bat<small>Joins the three parts into one ISO</small></span></a>
             </div>
-            <p class="artifact-note">Open the newest green run on the Actions page. The download is under Artifacts at the bottom.</p>
+            <p class="artifact-note"><strong>Join-Vanta-ISO.bat</strong> sits next to the three parts. Save all six files in one folder and do not rename them.</p>
           </div>
         </div>
 
-        <p class="dl-warning rv"><strong>Test software.</strong> Vanta is still in testing, and the ISO is unsigned. Use a build you trust, and try it in a virtual machine first.</p>
+        <p class="dl-warning rv"><strong>Test release.</strong> v1.0-test is still in testing, and the ISO is unsigned. Do not install it to a real disk yet. Try it in VirtualBox first.</p>
+      </div>
+    </section>
+
+    <!-- How to install -->
+    <section class="section section-install" id="install">
+      <div class="wrap">
+        <header class="sec-head rv">
+          <p class="eyebrow"><span class="num">04</span> How to install</p>
+          <h2>Six files.<br><em>Five short steps.</em></h2>
+          <p class="sec-lede">These steps follow the Windows 11 guide in the repo. Start with the files in the download section above.</p>
+        </header>
+
+        <ol class="steps">
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">01</span>
+            <h3>Get the six files</h3>
+            <p>Download the three parts, the two checksum files and <strong>Join-Vanta-ISO.bat</strong>. Put all six files in one folder, such as <code>Downloads\Vanta</code>. Do not rename them.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">02</span>
+            <h3>Check the hashes</h3>
+            <p>Open Command Prompt in that folder. Run this command for each part and compare the value with the line in <code>vanta-iso.parts.sha256</code>.</p>
+            <code class="cmd">certutil -hashfile vanta-iso.part1 SHA256</code>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">03</span>
+            <h3>Join the parts</h3>
+            <p>Double-click <strong>Join-Vanta-ISO.bat</strong> in the same folder. It makes one ISO file. If that does not work, run this command in Command Prompt:</p>
+            <code class="cmd">copy /b vanta-iso.part1+vanta-iso.part2+vanta-iso.part3 live-image-amd64.hybrid.iso</code>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">04</span>
+            <h3>Open it in VirtualBox</h3>
+            <p>Make a virtual machine with <strong>4096 MB</strong> of RAM and attach the ISO. Start it. A black screen for a minute or two is normal. This is the recommended way to test Vanta.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">05</span>
+            <h3>Or make a USB stick</h3>
+            <p>Optional. Open the ISO in <a href="https://rufus.ie/" target="_blank" rel="noopener">Rufus</a> and write it to a USB stick of 8 GB or more. Rufus erases the whole stick. Use it for a live test only.</p>
+          </li>
+          <li class="step rv">
+            <span class="step-num" aria-hidden="true">→</span>
+            <h3>Full guide</h3>
+            <p>The Windows 11 guide has the joined ISO hash check, the exact Rufus options and VirtualBox fixes. <a href="https://github.com/ardyntech91/vanta/blob/main/docs/INSTALL-FROM-WINDOWS.md" target="_blank" rel="noopener">Open the guide on GitHub</a></p>
+          </li>
+        </ol>
+
+        <p class="dl-warning rv"><strong>Test release.</strong> Do not install Vanta to a real disk yet. Do not click the <strong>Install Vanta</strong> icon. Keep the session live only.</p>
       </div>
     </section>
   </main>
