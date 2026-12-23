@@ -49,10 +49,10 @@ CATALOG = [
         "id": "chrome",
         "name": "Google Chrome",
         "kind": "install",
-        "desc": "Web browser from Google. Downloads the official 64-bit Windows installer (about 167 MB).",
-        "url": "https://dl.google.com/chrome/install/standalonesetup64.exe",
-        "filename": "Chrome-Setup.exe",
-        "args": ["/silent", "/install"],
+        "desc": "Web browser from Google. Installs the official Linux package for this computer (about 145 MB). Windows Chrome does not work well in Wine.",
+        "url": "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "filename": "google-chrome-stable_current_amd64.deb",
+        "linux": True,
     },
     {
         "id": "7zip",
@@ -77,8 +77,7 @@ CATALOG = [
         "name": "VLC media player",
         "kind": "install",
         "desc": "Video and audio player. Downloads the official Windows installer (about 45 MB).",
-        "url": "https://get.videolan.org/vlc/last/win64/",
-        "resolve": "vlc",
+        "url": "https://download.videolan.org/pub/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.exe",
         "filename": "vlc-win64.exe",
         "args": ["/S"],
     },
@@ -130,22 +129,8 @@ def list_apps():
 
 
 def resolve_url(app):
-    """Return the real installer URL. VLC has a version in its file name."""
-    url = app.get("url", "")
-    if app.get("resolve") != "vlc":
-        return url
-    page = "https://get.videolan.org/vlc/last/win64/"
-    try:
-        req = urllib.request.Request(page, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            html = r.read(200000).decode("utf-8", "replace")
-        names = re.findall(r'href="(vlc-[0-9][0-9.]*-win64\.exe)"', html)
-        if names:
-            return urllib.parse.urljoin(page, sorted(names)[-1])
-    except Exception:
-        pass
-    # Verified fallback when the directory page cannot be read.
-    return "https://get.videolan.org/vlc/last/win64/vlc-3.0.24-win64.exe"
+    """Return the real installer URL."""
+    return app.get("url", "")
 
 
 def download_file(app, dest, progress_cb):
@@ -159,48 +144,51 @@ def download_file(app, dest, progress_cb):
     except OSError:
         pass
     log_line("download start: %s -> %s" % (app["name"], url))
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=45) as r:
-            total = 0
+    # Try three times: mirrors sometimes time out for one attempt.
+    for attempt in range(1, 4):
+        try:
             try:
-                total = int(r.headers.get("Content-Length") or 0)
-            except (TypeError, ValueError):
+                part.unlink(missing_ok=True)
+            except OSError:
+                pass
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=90) as r:
                 total = 0
-            done = 0
-            with open(part, "wb") as f:
-                while True:
-                    chunk = r.read(65536)
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    done += len(chunk)
-                    frac = min(0.70, 0.05 + 0.65 * (done / total)) if total > 0 else None
-                    progress_cb("Downloading %s... %d MB" % (app["name"], done // (1024 * 1024)), frac)
-        if part.stat().st_size < 100000:
-            raise AppError("The download of %s was too small. It may be broken. Check your internet and try again." % app["name"])
-        part.replace(dest)
-        log_line("download ok: %s %d bytes" % (app["name"], dest.stat().st_size))
-    except AppError:
-        try:
-            part.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    except urllib.error.HTTPError as exc:
-        try:
-            part.unlink(missing_ok=True)
-        except OSError:
-            pass
-        log_line("download HTTP error: %s %s" % (app["name"], exc))
-        raise AppError("Could not download %s (server error %s). Check that you are connected to the internet (Wi-Fi or cable), then click Install again. Nothing was installed." % (app["name"], exc.code))
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        try:
-            part.unlink(missing_ok=True)
-        except OSError:
-            pass
-        log_line("download error: %s %s" % (app["name"], exc))
-        raise AppError("Could not download %s. Check that you are connected to the internet (Wi-Fi or cable), then click Install again. Nothing was installed." % app["name"])
+                try:
+                    total = int(r.headers.get("Content-Length") or 0)
+                except (TypeError, ValueError):
+                    total = 0
+                done = 0
+                with open(part, "wb") as f:
+                    while True:
+                        chunk = r.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        done += len(chunk)
+                        frac = min(0.70, 0.05 + 0.65 * (done / total)) if total > 0 else None
+                        progress_cb("Downloading %s... %d MB" % (app["name"], done // (1024 * 1024)), frac)
+            if part.stat().st_size < 100000:
+                raise AppError("The download of %s was too small. It may be broken. Check your internet and try again." % app["name"])
+            part.replace(dest)
+            log_line("download ok: %s %d bytes" % (app["name"], dest.stat().st_size))
+            return
+        except AppError:
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:
+                pass
+            log_line("download error try %d: %s %s" % (attempt, app["name"], exc))
+            if attempt < 3:
+                progress_cb("Download problem for %s. Trying again..." % app["name"], 0.03)
+                time.sleep(3)
+    raise AppError("Could not download %s. Check that you are connected to the internet (Wi-Fi or cable), then click Install again. Nothing was installed." % app["name"])
 
 
 def run_installer(app, installer_path, args, progress_cb):
@@ -228,6 +216,40 @@ def run_installer(app, installer_path, args, progress_cb):
     progress_cb("Finishing %s..." % app["name"], 0.97)
 
 
+def install_linux_package(app, dest, progress_cb):
+    """Unpack an official .deb into the user folder (Google Chrome for Linux)."""
+    target = HOME / ".local" / "share" / "vanta-apps" / "chrome"
+    progress_cb("Installing %s... This can take a few minutes." % app["name"], 0.80)
+    log_line("linux install start: %s -> %s" % (app["name"], target))
+    try:
+        shutil.rmtree(target, ignore_errors=True)
+        target.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run(
+            ["dpkg-deb", "-x", str(dest), str(target)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            timeout=300,
+        )
+    except FileNotFoundError:
+        raise AppError("dpkg-deb is missing. Vanta cannot unpack %s." % app["name"])
+    except subprocess.TimeoutExpired:
+        raise AppError("Unpacking %s took too long and was stopped. Try again." % app["name"])
+    wrapper = target / "opt" / "google" / "chrome" / "google-chrome"
+    chrome_bin = target / "opt" / "google" / "chrome" / "chrome"
+    if proc.returncode != 0 or not wrapper.is_file() or not chrome_bin.is_file():
+        log_line("linux install failed: %s rc=%s output=%s" % (app["name"], proc.returncode, (proc.stdout or "")[-2000:]))
+        raise AppError("The installer for %s failed (exit code %s). See %s for details." % (app["name"], proc.returncode, LOG_FILE))
+    try:
+        wrapper.chmod(wrapper.stat().st_mode | 0o111)
+        chrome_bin.chmod(chrome_bin.stat().st_mode | 0o111)
+    except OSError:
+        pass
+    log_line("linux install end: %s ok" % app["name"])
+    progress_cb("Finishing %s..." % app["name"], 0.97)
+
+
 def install_app(app, progress_cb, custom_file=None):
     """Download and install one app, or run a user-chosen installer."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -247,7 +269,10 @@ def install_app(app, progress_cb, custom_file=None):
     else:
         progress_cb("Starting download of %s..." % app["name"], 0.02)
         download_file(app, dest, progress_cb)
-    run_installer(app, dest, app.get("args", []), progress_cb)
+    if app.get("linux"):
+        install_linux_package(app, dest, progress_cb)
+    else:
+        run_installer(app, dest, app.get("args", []), progress_cb)
     progress_cb("Done: %s is installed." % app["name"], 1.0)
     return "Done: %s is installed." % app["name"]
 
