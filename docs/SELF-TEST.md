@@ -28,7 +28,7 @@ Every time GitHub builds the Vanta ISO, two boot jobs start the ISO in a virtual
 | Vanta Apps | the window lists Firefox, Chrome, 7-Zip, Notepad++, VLC, Office and Steam; the window opens from the menu entry (`vanta-apps-window`) and a screenshot is saved; a scripted install of 7-Zip through the same window code writes `Done: 7-Zip is installed.` and the result screenshot is saved; the installed 7-Zip File Manager opens on the desktop with a test archive and a screenshot is saved |
 | Vanta Windows Apps | the dialog opens; `wine --version` works; `wine-setup` creates the Wine prefix, sets Windows 10 mode, and a second run is quick; `wine notepad` opens |
 | Bottles | installed as a system Flatpak; flatpak remote `flathub` exists; Bottles itself starts and shows a window on the desktop (`bottles-launch`, screenshot `req-bottles.png`) |
-| Installer | `settings.conf` says `branding: vanta`; `branding.desc`, `show.qml` and the two PNG images exist; Calamares starts headless and logs `Loaded branding component "vanta"` |
+| Installer | `settings.conf` says `branding: vanta`; `branding.desc`, `show.qml` and the two PNG images exist; Calamares starts headless and logs `Loaded branding component \"vanta\"` |
 | Vanta login screen | SDDM theme files (`theme.conf`, `Main.qml`, `metadata.desktop` with `QtVersion=6`, `bg.png`, `logo.png`) are installed; `/etc/sddm.conf.d/zz-vanta.conf` selects `Theme Current=vanta`; the SDDM greeter starts with the theme; screenshot `req-login.png` is taken; automatic login works again afterwards (`login-autologin`) |
 | Vanta fonts | Archivo Black and Barlow Condensed files are installed and known to fontconfig |
 | Vanta boot splash | Plymouth theme files (`vanta.plymouth`, `vanta.script`, pictures) are installed; `/etc/plymouth/plymouthd.conf` uses `Theme=vanta`; the Vanta theme is inside the initramfs |
@@ -61,5 +61,12 @@ sh tools/boot-test.sh vanta/live-image-amd64.hybrid.iso boot-test 1500
 The script boots the ISO, presses nothing (the boot menu starts by itself after 5 seconds), waits for `report.txt` to end with `DONE`, stops the virtual machine, and prints the report and the list of files. To boot UEFI at 1920x1080 instead, run:
 
 ```sh
-VANTA_FUJITSU=1
+VANTA_FIRMWARE=uefi VANTA_VIDEO=1920 sh tools/boot-test.sh vanta/live-image-amd64.hybrid.iso boot-test-uefi 1800
 ```
+
+This needs the `ovmf` package for the UEFI firmware files.
+
+## Limits
+
+- QEMU is not VirtualBox. The test proves the ISO boots, installs to a virtual disk and starts again from that disk on emulated hardware. VirtualBox has its own graphics and USB code, so a VirtualBox test in [TEST-PLAN.md](TEST-PLAN.md) is still worth doing with your own eyes. The test screenshots show the boot menu, boot splash, startup splash, lock screen and login screen in QEMU only.
+- The install test uses a virtual disk in QEMU only. It does not touch a real disk, and it does not test Wi-Fi, sound, suspend or real graphics cards. That is Phase 4 in [ROADMAP.md](ROADMAP.md).
