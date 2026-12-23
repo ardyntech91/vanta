@@ -142,6 +142,7 @@ vanta_install_and_shot() {
   va_stage="/tmp/vanta-apps-stage-$va_id"
   rm -rf "$va_stage"
   mkdir -p "$va_stage"
+  chmod 777 "$va_stage" 2>/dev/null || true
   ( asrun timeout 900 /usr/local/bin/vanta-apps --test-install "$va_id" \
       --result-file /tmp/vanta-apps-result --test-stage-dir "$va_stage" \
       > "/tmp/vanta-apps-$va_id.log" 2>&1 & )
@@ -278,6 +279,7 @@ fi
 rm -f /tmp/vanta-apps-result /tmp/vanta-apps-custom.log
 rm -rf /tmp/vanta-apps-stage-custom
 mkdir -p /tmp/vanta-apps-stage-custom
+chmod 777 /tmp/vanta-apps-stage-custom 2>/dev/null || true
 if [ -s "$custom_exe" ]; then
   ( asrun timeout 600 /usr/local/bin/vanta-apps --test-choose "$custom_exe" \
       --result-file /tmp/vanta-apps-result --test-stage-dir /tmp/vanta-apps-stage-custom \
@@ -549,5 +551,6 @@ for f in /tmp/vanta-apps-*.log /tmp/vanta-app-*.log /tmp/vanta-bottles-*.log /tm
   [ -f "$f" ] && cp "$f" "$HOST/vanta-apps-test-$(basename "$f")" 2>/dev/null || true
 done
 cp "$LINES" "$HOST/vanta-apps-test-lines.txt" 2>/dev/null || true
+cp "$LIVE_HOME/.config/vanta/vanta-apps.log" "$HOST/vanta-apps-test-apps-log.txt" 2>/dev/null || true
 say "DONE|vanta-apps-test"
 exit 0
