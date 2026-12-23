@@ -330,6 +330,7 @@ jobs:
         env:
           VANTA_FIRMWARE: ${{ matrix.firmware }}
           VANTA_VIDEO: ${{ matrix.video }}
+          VANTA_BOOT_TIMEOUT: 3600
         run: |
           ls -lh iso/
           sh tools/install-test.sh iso/live-image-amd64.hybrid.iso install-test 2400
@@ -368,11 +369,19 @@ jobs:
           fi
           PASSES=$(grep -c '^PASS|' install-test/second/share/report.txt 2>/dev/null || echo 0)
           echo "Installed-system checks passed: $PASSES"
-          if [ "$PASSES" -lt 42 ]; then
-            echo "Expected at least 42 passing checks on the installed system."
+          if [ "$PASSES" -lt 90 ]; then
+            echo "Expected at least 90 passing checks on the installed system."
             exit 1
           fi
-          for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png; do
+          for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png \
+            req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png \
+            req-vanta-apps-firefox-progress.png req-vanta-apps-firefox-done.png req-vanta-apps-firefox-app.png \
+            req-vanta-apps-chrome-progress.png req-vanta-apps-chrome-done.png req-vanta-apps-chrome-app.png \
+            req-vanta-apps-vlc-progress.png req-vanta-apps-vlc-done.png req-vanta-apps-vlc-app.png \
+            req-vanta-apps-steam-progress.png req-vanta-apps-steam-done.png req-vanta-apps-steam-app.png \
+            req-vanta-apps-custom-choose.png req-vanta-apps-custom-progress.png req-vanta-apps-custom-done.png \
+            req-vanta-apps-custom-app.png req-vanta-apps-offline.png req-vanta-apps-office-dialog.png \
+            req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
             test -s "install-test/second/$f" || { echo "Missing screenshot $f"; exit 1; }
           done
           echo "== Performance:"
@@ -382,6 +391,17 @@ jobs:
           echo "== Windows app test:"
           grep -E '^(PASS|FAIL)\|winapp-' install-test/second/share/report.txt || true
           grep -q '^PASS|winapp-' install-test/second/share/report.txt || { echo "Missing Windows app test result"; exit 1; }
+          echo "== Vanta Apps button coverage:"
+          for c in vanta-apps-firefox-progress vanta-apps-firefox-done vanta-apps-firefox-install vanta-apps-firefox-app \
+            vanta-apps-chrome-progress vanta-apps-chrome-done vanta-apps-chrome-install vanta-apps-chrome-app \
+            vanta-apps-vlc-progress vanta-apps-vlc-done vanta-apps-vlc-install vanta-apps-vlc-app \
+            vanta-apps-steam-progress vanta-apps-steam-done vanta-apps-steam-install vanta-apps-steam-app \
+            vanta-apps-custom-choose vanta-apps-custom-progress vanta-apps-custom-done vanta-apps-custom-install vanta-apps-custom-app \
+            vanta-apps-office-label vanta-apps-office-shot vanta-apps-office \
+            vanta-apps-offline-shot vanta-apps-offline-error vanta-apps-offline-restore \
+            bottles-bottle-create bottles-bottle-install bottles-bottle-7zip bottles-bottle-gui; do
+            grep -q "^PASS|$c|" install-test/second/share/report.txt || { echo "Missing Vanta Apps button check: $c"; exit 1; }
+          done
           echo "The install test passed."
 
   # Attach the tested ISO parts, checksums and Windows join helper to the
