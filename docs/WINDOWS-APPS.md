@@ -88,20 +88,20 @@ click **Vanta Apps**.
 
 The window lists common Windows programs:
 
-- Firefox and Google Chrome installers (browsers)
+- Firefox (official Windows installer)
+- Google Chrome (official Linux package; see the note below)
 - 7-Zip
 - Notepad++
 - VLC media player
 - Steam
-- Microsoft Office / Word: a helper note explains that Vanta does not download
-  Office from unknown sites. Use an official Microsoft installer, or a native
-  app such as LibreOffice.
+- Microsoft Office / Word: the row says **Open note** and opens a note with safe
+  ways to open Word files. It does not download Office from unknown sites.
 
 For each app, click **Install**. The window downloads the installer and runs it
-in the Vanta Wine folder (`~/.wine`) with the existing `vanta-windows-apps`
-helper. It shows a progress bar and a clear success or error message. If the
-download fails, for example with no internet, it says plainly that the
-download failed and the app was not installed.
+in the Vanta Wine folder (`~/.wine`) with the `vanta-windows-apps` helper. It
+shows a progress bar and a clear success or error message. If the download
+fails, for example with no internet, it says plainly that the download failed
+and that nothing was installed.
 
 The window also has **Open Bottles**, **Choose your own .exe...** and **Close**
 buttons.
@@ -110,17 +110,99 @@ buttons.
 
 ![Vanta Apps after it installed 7-Zip](vanta-apps-install.png)
 
-In the live test, **Vanta Apps** is opened from its menu entry. The test checks
-the list, runs a scripted install of 7-Zip through the same window code, saves
-the result screenshot above, then opens the installed 7-Zip File Manager on
-the desktop:
+## Every Vanta Apps button tested in the VM
+
+The installed-system test runs `/usr/local/bin/vanta-apps-test` on both
+firmwares: BIOS at 1024x768 and UEFI at 1920x1080. It presses each button in
+the real Vanta Apps window, saves screenshots of progress, outcome and the app
+open, and checks the text in the window. It adds 31 checks to the installed
+report. With the older 69 installed checks, the full installed report has
+**100 checks** (the live ISO self-test still has 57 checks).
+
+The results below are from the real VM on both firmwares:
+
+| Button or case | What the test does | Result |
+|---|---|---|
+| **Firefox** | Presses Install. Downloads the official Firefox Windows installer (about 93 MB), installs it with `/S`, opens `firefox.exe`. | Works. `Done: Firefox is installed.` message, Firefox window and all screenshots saved. |
+| **Google Chrome** | Presses Install. Downloads the official Google Chrome **Linux** package (about 145 MB) and extracts it into `~/.local/share/vanta-apps/chrome` (no root). Opens the native Chrome window. | Works as a native Linux app. Chrome for Windows crashes in Wine (Wine Debugger: "Chrome-Setup.exe has encountered a serious problem"; WineHQ AppDB rates Chrome 120-139 "Garbage"), so the button and its row description say plainly that it installs the Linux package. Windows Chrome itself is not supported. |
+| **VLC media player** | Presses Install. Downloads VLC 3.0.24 win64 from the fixed official VideoLAN URL (about 46 MB), installs it with `/S`, opens `vlc.exe`. | Works. `Done: VLC media player is installed.` message, VLC window and all screenshots saved. |
+| **Steam** | Presses Install. Downloads `SteamSetup.exe` (about 2.4 MB) from Steam's official CDN, installs it with `/S`, opens `steam.exe`. | Works. `Done: Steam is installed.` message and the Steam window (splash and sign-in) open. Playing games and Steam downloads were not tested. |
+| **Choose your own .exe...** | Opens the file picker, picks a real small Windows program: `7zFM.exe` copied from the installed 7-Zip folder to `~/Downloads/VantaCustom` (with its DLLs). Shows progress, opens 7-Zip File Manager, closes it with Alt+F4. | Works end to end. `Done: 7zFM.exe finished.` message and screenshots saved. |
+| **Microsoft Office / Word** | Checks the row text says it opens a note. Presses the button and finds the note dialog. | Works. The row is honest (Open note) and the note opens. It is a note, not a download. |
+| **Network off** | Removes the default route (network off), deletes the cached Firefox installer, presses the Firefox Install button, restores the route afterwards. | Works. A clear error appears in about 9 seconds: "Could not download Firefox. Check that you are connected to the internet (Wi-Fi or cable), then click Install again. Nothing was installed." It does not hang or stay silent. |
+| **Bottles bottle** | Creates a bottle named `VantaTest` with Bottles' own `bottles-cli` inside the Bottles Flatpak, installs 7-Zip into that bottle with `/S`, opens 7-Zip File Manager from that bottle, then opens the Bottles window. | Works. `7z.exe` and `7zFM.exe` exist inside the `VantaTest` bottle, 7-Zip opens from that bottle, and the Bottles window screenshot is saved. The bottle was made with Bottles' command-line tool, not by clicking **Create bottle** in the GUI. |
+
+### Screenshots from the VM
+
+Firefox open:
+
+![Firefox opened after the Vanta Apps install](winapp-firefox.png)
+
+Google Chrome open (native Linux package):
+
+![Google Chrome opened after the Vanta Apps install](winapp-chrome.png)
+
+VLC media player open:
+
+![VLC media player opened after the Vanta Apps install](winapp-vlc.png)
+
+Steam open:
+
+![Steam opened after the Vanta Apps install](winapp-steam.png)
+
+Chosen `.exe` open (`7zFM.exe` from Choose your own .exe...):
+
+![7-Zip File Manager opened through Choose your own .exe...](winapp-custom.png)
+
+Office note dialog:
+
+![Office note dialog with safe ways to open Word files](winapp-office.png)
+
+Offline error when the network is off:
+
+![Clear offline error in the Vanta Apps window](winapp-offline.png)
+
+Bottles window with the created bottle:
+
+![Bottles window with the created VantaTest bottle](winapp-bottle.png)
+
+The Bottles window shows its "Eagle just got smarter" popup on this first run.
+The test checks the `VantaTest` bottle on disk (`bottle.yml`, `7z.exe` and
+`7zFM.exe` inside it) and opens 7-Zip from that bottle, so the bottle is real
+even though the popup covers the bottle list in this screenshot.
+
+7-Zip opened from the VantaTest bottle:
+
+![7-Zip File Manager opened from the VantaTest bottle](winapp-bottle-7zip.png)
+
+The older 7-Zip and Bottles screenshots still show the same window and helper:
 
 ![7-Zip File Manager opened after the Vanta Apps install](vanta-apps-7zip.png)
 
-The same test starts **Bottles** itself (not only the `vanta-windows-apps`
-helper) and takes a screenshot of its window:
-
 ![Bottles window on the Vanta desktop](bottles.png)
+
+The install-test artifacts also contain the progress and outcome screenshots for
+each app: `req-vanta-apps-{firefox,chrome,vlc,steam}-{progress,done,app}.png`,
+`req-vanta-apps-custom-{choose,progress,done,app}.png`,
+`req-vanta-apps-office-dialog.png`, `req-vanta-apps-offline.png`,
+`req-vanta-apps-bottle.png` and `req-vanta-apps-bottle-7zip.png`.
+
+### New Vanta Apps checks (installed test only)
+
+| Check | What it proves |
+|---|---|
+| `vanta-apps-{firefox,chrome,vlc,steam}-progress` | The Installing... message appeared in the window and its screenshot was saved |
+| `vanta-apps-{firefox,chrome,vlc,steam}-done` | The outcome window screenshot was saved |
+| `vanta-apps-{firefox,chrome,vlc,steam}-install` | The window shows `Done: X is installed.` |
+| `vanta-apps-{firefox,chrome,vlc,steam}-app` | The installed app opened a real window; screenshot saved |
+| `vanta-apps-custom-{choose,progress,done,install,app}` | File picker opened; progress, 7-Zip window and outcome screenshot saved; window shows `Done: 7zFM.exe finished.` |
+| `vanta-apps-office-label`, `vanta-apps-office-shot`, `vanta-apps-office` | Row text is honest, note dialog opens and is screenshotted, pressing the button opens the note |
+| `vanta-apps-offline-shot`, `vanta-apps-offline-error`, `vanta-apps-offline-restore` | Error screenshot saved; clear offline error in under 90 s; network works again |
+| `bottles-bottle-create`, `bottles-bottle-install`, `bottles-bottle-7zip`, `bottles-bottle-gui` | Bottle `VantaTest` exists; 7-Zip installed inside it; 7-Zip opens from it; Bottles window screenshot saved |
+
+The build workflow runs these checks after the installed self-test. It fails if
+the installed report has a `FAIL` line, fewer than 90 passes, a missing check
+name, or a missing required screenshot.
 
 ## Coverage ladder
 
@@ -172,22 +254,10 @@ Each Bottle from Bottles has its own prefix and settings.
 
 ## Limits of the test
 
-- Only two apps were tested: Notepad++ 8.9.9.1 and 7-Zip 23.01. Other
-  Windows apps may fail; that is normal for Wine.
-- The test runs under X11 in QEMU with virtual graphics and no GPU. Games,
-  hardware acceleration, USB dongles, DRM and installers that need a real
-  Windows kernel were not tested.
-- Bottles was started in the VM and its window was seen in the screenshot.
-  Installing an app inside a Bottle, and creating a new Bottle, were not
-  tested.
-- The Vanta Apps buttons for Firefox, Chrome, VLC, Steam and Office were not
-  tested by the automatic test. Only the 7-Zip install was run through the
-  window. The Office row is a note, not a download.
-- The **Choose your own .exe...** file picker was not tested by the automatic
-  test. The **Open Bottles** button uses the same helper path that starts
-  Bottles in the test.
-- The offline error message was not triggered in the automatic test (the test
-  VM has internet). The download code catches network errors and shows a plain
-  failure message in the window.
-- Another test point: the window list at 1024x768 may need a scroll to see the
-  Office row. The list scrolls with the mouse wheel or the scrollbar.
+- Tested apps: Notepad++ 8.9.9.1, 7-Zip 23.01, Firefox (Windows installer), Google Chrome (official Linux package), VLC 3.0.24, Steam installer and 7zFM.exe through Choose your own .exe. Other Windows apps may fail; that is normal for Wine.
+- The test runs under X11 in QEMU with virtual graphics and no GPU. Games, Steam game downloads, hardware acceleration, audio and video playback, USB dongles, DRM and installers that need a real Windows kernel were not tested.
+- Chrome for Windows is not supported because it crashes in Wine. The Chrome button installs the official Linux package instead. The Windows Chrome path was tested in an earlier run and failed with a Wine Debugger crash, so it is disabled.
+- The test starts installs by pressing the real buttons in the Vanta Apps window. The installers themselves run silently (`/S`); the test does not click through their graphical install wizards.
+- The VantaTest bottle was created with Bottles' own `bottles-cli` inside the Bottles Flatpak, and 7-Zip was installed with `bottles-cli run`. The test does not click **Create bottle** or the install buttons in the Bottles GUI with the mouse. It does open the Bottles GUI and screenshot the window with the bottle present.
+- The **Open Bottles** and **Close** buttons in the Vanta Apps window are not pressed by this automatic test. Bottles is started directly with `flatpak run` in the test.
+- Another test point: the window list at 1024x768 may need a scroll to see the Office row. The list scrolls with the mouse wheel or the scrollbar.
