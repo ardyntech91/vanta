@@ -1,0 +1,79 @@
+#!/bin/sh
+# Vanta Look settings app support: permissions, plain-dark login theme,
+# and the KDE Rounded Corners effect.
+set -e
+
+chmod 0755 /usr/local/bin/vanta-look /usr/local/bin/vanta-look-system
+chown root:root /etc/sudoers.d/vanta-look
+chmod 0440 /etc/sudoers.d/vanta-look
+
+# ---------- plain-dark SDDM login theme (copy of vanta without branding) ----------
+python3 - <<'PY'
+import os, re, shutil, struct, zlib
+
+src = "/usr/share/sddm/themes/vanta"
+dst = "/usr/share/sddm/themes/vanta-plain"
+if os.path.isdir(src):
+    if os.path.isdir(dst):
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
+
+    def png_solid(path, rgba, size=16):
+        r, g, b, a = rgba
+        raw = b"".join(b"\x00" + bytes([r, g, b, a]) * size for _ in range(size))
+        def chunk(tag, data):
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+        png = b"\x89PNG\r\n\x1a\n"
+        png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+        png += chunk(b"IDAT", zlib.compress(raw))
+        png += chunk(b"IEND", b"")
+        with open(path, "wb") as f:
+            f.write(png)
+
+    png_solid(os.path.join(dst, "bg.png"), (14, 14, 21, 255))
+    png_solid(os.path.join(dst, "logo.png"), (0, 0, 0, 0))
+
+    qml_path = os.path.join(dst, "Main.qml")
+    qml = open(qml_path).read()
+    # Remove the Vanta brand block (logo, wordmark, tagline).
+    qml = re.sub(r"    // Brand: Vanta logo.*?\n    }\n\n(?=    // Login box\.)", "    // Plain dark: no brand block.\n\n", qml, flags=re.S)
+    # Remove the Vanta Linux footer text.
+    qml = qml.replace('text: "VANTA LINUX"', 'text: ""')
+    # Neutral grey accents instead of violet and cyan.
+    for old, new in (
+        ("#8B5CF6", "#4A4A57"),
+        ("#22D3EE", "#8A8A99"),
+        ("#A78BFA", "#A0A0B0"),
+        ("#738B5CF6", "#734A4A57"),
+        ("#4D8B5CF6", "#4D4A4A57"),
+        ("#4D22D3EE", "#4D8A8A99"),
+    ):
+        qml = qml.replace(old, new)
+    qml = qml.replace("Vanta login screen (SDDM greeter theme).", "Vanta Plain Dark login screen (no branding).")
+    open(qml_path, "w").write(qml)
+
+    with open(os.path.join(dst, "theme.conf"), "w") as f:
+        f.write("[General]\nbackground=/usr/share/sddm/themes/vanta-plain/bg.png\nlogo=/usr/share/sddm/themes/vanta-plain/logo.png\n")
+    meta = os.path.join(dst, "metadata.desktop")
+    if os.path.exists(meta):
+        m = open(meta).read().replace("Name=Vanta", "Name=Vanta Plain Dark")
+        open(meta, "w").write(m)
+    print("Vanta: plain-dark login theme installed at", dst)
+PY
+
+# ---------- KDE Rounded Corners effect (third-party, GPL) ----------
+URL="https://sourceforge.net/projects/kde-rounded-corners/files/nightly/debian13/kwin4_effect_shapecorners_debian13.deb/download"
+SHA="77d1bb30f540137498f8682415bee247591ed3792c5cf61a33f6c9260ff42dfe"
+TMP="/tmp/kwin-rounded-corners.deb"
+if curl -fsSL --retry 3 --retry-delay 3 --max-time 150 -o "$TMP" "$URL" \
+   && echo "$SHA  $TMP" | sha256sum -c -; then
+  if dpkg -i "$TMP" >/tmp/rc-install.log 2>&1; then
+    echo "Vanta: KDE Rounded Corners effect installed"
+  else
+    cat /tmp/rc-install.log
+    echo "Vanta: note: Rounded Corners deb install reported a problem"
+  fi
+else
+  echo "Vanta: note: could not download the Rounded Corners effect; window corner settings will be saved but the effect is missing"
+fi
+rm -f "$TMP"

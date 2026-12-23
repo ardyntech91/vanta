@@ -1,193 +1,1238 @@
-#!/bin/sh
-# Vanta Look - switch between the Vanta colour and wallpaper presets.
-# It changes only the current user's desktop. Every detail can still be
-# changed in System Settings -> Colors & Themes, and it stays changed.
-set -u
+#!/usr/bin/env python3
+"""Vanta Look - the Vanta settings app.
 
-BG="/usr/share/backgrounds/vanta"
-MARKER="$HOME/.config/vanta-preset"
-KDEGLOBALS="$HOME/.config/kdeglobals"
+Changes the Vanta look and behaviour for the current user:
+presets, sounds, animation speed, window shape, panel, accent colour,
+wallpaper, fonts, login/boot branding and a full reset.
 
-list_presets() {
-  cat <<'EOF'
-vanta-dark|Vanta Dark|VantaDark|vanta-wallpaper.png
-vanta-cyber|Vanta Cyber|VantaCyber|vanta-cyber.png
-vanta-amethyst|Vanta Amethyst|VantaAmethyst|vanta-amethyst.png
-vanta-light|Vanta Light|VantaLight|vanta-light.png
-EOF
+Every change is applied live and saved in ~/.config/vanta/look.conf.
+
+Command line (also used by the Vanta self-test):
+  vanta-look gui
+  vanta-look list
+  vanta-look apply <preset>
+  vanta-look reset
+  vanta-look set <key> <value>
+  vanta-look get <key>
+  vanta-look show
+  vanta-look choose-wallpaper <file>
+  vanta-look play-sound <open|close|error|login>
+  vanta-look panel-state
+  vanta-look font-list
+  vanta-look describe
+  vanta-look animation-preview
+"""
+import configparser
+import hashlib
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+HOME = Path(os.environ.get("HOME", str(Path.home())))
+CONFIG_DIR = HOME / ".config" / "vanta"
+LOOK_CONF = CONFIG_DIR / "look.conf"
+PRESET_MARKER = HOME / ".config" / "vanta-preset"
+SOUND_DIR = HOME / ".local" / "share" / "vanta" / "sounds"
+SOUND_CACHE = HOME / ".cache" / "vanta" / "sounds"
+SOUND_LOG = CONFIG_DIR / "look-sound.log"
+WALLPAPER_DIR = HOME / ".local" / "share" / "vanta" / "wallpapers"
+BG = Path("/usr/share/backgrounds/vanta")
+SYSTEM_HELPER = "/usr/local/bin/vanta-look-system"
+
+PRESETS = [
+    ("vanta-dark", "Vanta Dark", "VantaDark", "vanta-wallpaper.png"),
+    ("vanta-cyber", "Vanta Cyber", "VantaCyber", "vanta-cyber.png"),
+    ("vanta-amethyst", "Vanta Amethyst", "VantaAmethyst", "vanta-amethyst.png"),
+    ("vanta-light", "Vanta Light", "VantaLight", "vanta-light.png"),
+]
+PRESET_IDS = [p[0] for p in PRESETS]
+
+ANIMATION_FACTORS = {"off": "0", "fast": "0.5", "normal": "1", "relaxed": "2"}
+ACCENTS = {
+    "violet": "#8B5CF6",
+    "cyan": "#22D3EE",
+    "emerald": "#34D399",
+    "amber": "#F59E0B",
+    "rose": "#FB7185",
+}
+SOUND_EVENTS = ["open", "close", "error", "login"]
+FONT_SIZES = {"small": 9, "normal": 10, "large": 12}
+FONT_KEYS = ["font", "fixed", "smallestReadableFont", "toolBarFont", "menuFont"]
+
+# Every control in the window has a short plain-English description below it.
+DESCRIPTIONS = {
+    "preset": "Change the colour scheme and wallpaper together.",
+    "sound_enabled": "Turn Vanta system sounds on or off. Off stops every Vanta sound.",
+    "sound_event": "Pick a Vanta sound to hear before you choose: open, close, error or login.",
+    "sound_volume": "Set how loud Vanta system sounds play. 0 is silent, 100 is full.",
+    "play_sound": "Play the chosen sound now so you can hear it.",
+    "animation_speed": "Set how fast KDE animations move: off, fast, normal or relaxed.",
+    "corners_enabled": "Turn rounded window corners on or off.",
+    "corner_radius": "Set how round the window corners are. It shows on the next window you open.",
+    "panel_position": "Move the panel to the top, bottom, left or right edge of the screen.",
+    "panel_height": "Set how thick the panel is: 28 is thin, 96 is thick.",
+    "panel_floating": "Keep the panel floating away from the screen edge instead of touching it.",
+    "panel_autohide": "Hide the panel until the mouse goes to the screen edge.",
+    "accent": "Pick the highlight colour used for selections, focus and Vanta apps.",
+    "accent_custom": "Choose any colour you like for the highlight and selection colour.",
+    "wallpaper_preset": "Pick one of the Vanta wallpapers for the desktop and lock screen.",
+    "wallpaper_custom": "Use your own picture as the desktop and lock screen wallpaper.",
+    "font_size": "Set text size for KDE windows: small, normal or large.",
+    "font_family": "Pick the font family for KDE windows. Only fonts on this computer are listed.",
+    "branding": "Turn the Vanta logo and wordmark on the login screen and boot splash on or off.",
+    "branding_style": "Use the full Vanta branding or a plain dark login and boot screen.",
+    "reset": "Put every Vanta setting back to the default look. This asks first.",
 }
 
-# Prints the colour scheme name that is saved in kdeglobals.
-scheme_in_file() {
-  [ -f "$KDEGLOBALS" ] || return 0
-  awk -F= '/^\[/ { section=$0 } section=="[General]" && $1=="ColorScheme" { print $2; exit }' "$KDEGLOBALS"
-}
 
-# Applies a colour scheme to the running desktop and saves it in kdeglobals.
-# The direct file write makes the choice stick even when the desktop is still
-# busy. It tries a few times because right after login the desktop can be slow.
-set_scheme() {
-  want="$1"
-  i=0
-  while [ "$i" -lt 3 ]; do
-    if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-      timeout 20 plasma-apply-colorscheme "$want" >/dev/null 2>&1 || true
-    fi
-    if command -v kwriteconfig6 >/dev/null 2>&1; then
-      kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
-    elif command -v kwriteconfig5 >/dev/null 2>&1; then
-      kwriteconfig5 --file kdeglobals --group General --key ColorScheme "$want" >/dev/null 2>&1 || true
-    fi
-    j=0
-    while [ "$j" -lt 12 ]; do
-      [ "$(scheme_in_file)" = "$want" ] && return 0
-      sleep 0.5
-      j=$((j + 1))
-    done
-    i=$((i + 1))
-    sleep 1
-  done
-  echo "Could not save the colour scheme $want in kdeglobals." >&2
-  return 1
-}
+def installed_fonts():
+    fams = set()
+    try:
+        out = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        out = ""
+    for line in out.splitlines():
+        for part in line.split(","):
+            name = part.strip()
+            if name:
+                fams.add(name)
+    if not fams:
+        fams = {"DejaVu Sans", "Noto Sans"}
+    return sorted(fams, key=str.lower)
 
-# Sets the lock screen wallpaper to the same picture as the desktop wallpaper.
-# The lock screen keeps its own wallpaper in kscreenlockerrc (Plasma 6).
-set_lock_wallpaper() {
-  wall="$1"
-  if command -v kwriteconfig6 >/dev/null 2>&1; then
-    kwriteconfig6 --file kscreenlockerrc \
-      --group Greeter --group Wallpaper --group org.kde.image --group General \
-      --key Image "file://$wall" >/dev/null 2>&1 || true
-  elif command -v kwriteconfig5 >/dev/null 2>&1; then
-    kwriteconfig5 --file kscreenlockerrc \
-      --group Greeter --group Wallpaper --group org.kde.image --group General \
-      --key Image "file://$wall" >/dev/null 2>&1 || true
-  fi
-}
 
-# Sets the desktop wallpaper. Tries a few times while the desktop settles.
-set_wallpaper() {
-  wall="$1"
-  if ! command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-    echo "plasma-apply-wallpaperimage is missing." >&2
+def default_font():
+    fams = installed_fonts()
+    for want in ("Noto Sans", "DejaVu Sans", "Liberation Sans"):
+        if want in fams:
+            return want
+    return fams[0]
+
+
+def defaults():
+    return {
+        "sound_enabled": "on",
+        "sound_volume": "70",
+        "animation_speed": "normal",
+        "corners_enabled": "on",
+        "corner_radius": "12",
+        "panel_position": "bottom",
+        "panel_height": "44",
+        "panel_floating": "off",
+        "panel_autohide": "off",
+        "accent": "violet",
+        "accent_custom": "#8B5CF6",
+        "wallpaper_preset": "vanta-dark",
+        "wallpaper_file": "",
+        "font_size": "normal",
+        "font_family": default_font(),
+        "branding": "on",
+        "branding_style": "vanta",
+    }
+
+
+def load_config():
+    cfg = defaults()
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    try:
+        if LOOK_CONF.exists():
+            cp.read(LOOK_CONF)
+            if cp.has_section("look"):
+                for k, v in cp.items("look"):
+                    cfg[k] = v
+    except Exception:
+        pass
+    return cfg
+
+
+def save_config(cfg):
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    cp["look"] = {k: str(cfg.get(k, "")) for k in defaults().keys()}
+    tmp = LOOK_CONF.with_suffix(".tmp")
+    with open(tmp, "w") as f:
+        cp.write(f)
+    os.replace(tmp, LOOK_CONF)
+
+
+def have(cmd):
+    return shutil.which(cmd) is not None
+
+
+def run(cmd, timeout=20, input_text=None):
+    try:
+        p = subprocess.run(cmd, input=input_text, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+    except Exception as exc:
+        return 1, "", str(exc)
+
+
+def qdbus_bin():
+    for name in ("qdbus6", "qdbus-qt6", "qdbus"):
+        if have(name):
+            return name
+    return ""
+
+
+def notify_kde(category=0):
+    b = qdbus_bin()
+    if not b:
+        return
+    run([b, "org.kde.KGlobalSettings", "/KGlobalSettings",
+         "org.kde.KGlobalSettings.notifyChange", str(category), "0"], timeout=6)
+
+
+def kwin_reconfigure():
+    b = qdbus_bin()
+    if b:
+        run([b, "org.kde.KWin", "/KWin", "reconfigure"], timeout=8)
+
+
+def kwrite(file_name, groups_keys, value):
+    tool = "kwriteconfig6" if have("kwriteconfig6") else ("kwriteconfig5" if have("kwriteconfig5") else "")
+    if not tool:
+        return False
+    cmd = [tool, "--file", file_name]
+    for g in groups_keys:
+        cmd += ["--group", g]
+    cmd += ["--key", str(value[0]), str(value[1])]
+    rc, _, _ = run(cmd, timeout=12)
+    return rc == 0
+
+
+def read_cfg(path, section, key):
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    try:
+        cp.read(path)
+        return cp.get(section, key, fallback="")
+    except Exception:
+        return ""
+
+
+def scheme_in_file():
+    return read_cfg(str(HOME / ".config" / "kdeglobals"), "General", "ColorScheme")
+
+
+def set_scheme(want):
+    i = 0
+    while i < 3:
+        if have("plasma-apply-colorscheme"):
+            run(["plasma-apply-colorscheme", want], timeout=20)
+        kwrite("kdeglobals", ["General"], ("ColorScheme", want))
+        j = 0
+        while j < 12:
+            if scheme_in_file() == want:
+                return True
+            time.sleep(0.3)
+            j += 1
+        i += 1
+        time.sleep(0.5)
+    return False
+
+
+def set_lock_wallpaper(wall):
+    if not Path(wall).exists():
+        return
+    kwrite("kscreenlockerrc",
+           ["Greeter", "Wallpaper", "org.kde.image", "General"],
+           ("Image", "file://%s" % wall))
+
+
+def set_wallpaper(wall):
+    if not Path(wall).is_file():
+        raise RuntimeError("The wallpaper file is missing: %s" % wall)
+    if not have("plasma-apply-wallpaperimage"):
+        raise RuntimeError("plasma-apply-wallpaperimage is missing.")
+    i = 0
+    while i < 4:
+        rc, _, _ = run(["plasma-apply-wallpaperimage", wall], timeout=20)
+        if rc == 0:
+            set_lock_wallpaper(wall)
+            return
+        time.sleep(1)
+        i += 1
+    raise RuntimeError("Could not set the wallpaper %s." % wall)
+
+
+# ---------- colours ----------
+def hex_to_rgb(value):
+    s = value.strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(c * 2 for c in s)
+    if len(s) != 6:
+        raise ValueError("Use a colour like #8B5CF6.")
+    try:
+        return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+    except ValueError:
+        raise ValueError("Use a colour like #8B5CF6.")
+
+
+def accent_hex(cfg):
+    name = cfg.get("accent", "violet")
+    if name == "custom":
+        return cfg.get("accent_custom", "#8B5CF6")
+    return ACCENTS.get(name, ACCENTS["violet"])
+
+
+def apply_accent(cfg):
+    name = cfg.get("accent", "violet")
+    if name != "custom":
+        if name not in ACCENTS:
+            raise ValueError("Unknown accent: %s" % name)
+        cfg["accent_custom"] = ACCENTS[name]
+    hexv = accent_hex(cfg)
+    r, g, b = hex_to_rgb(hexv)
+    rgb = "%d,%d,%d" % (r, g, b)
+    dark = "%d,%d,%d" % (max(0, r - 40), max(0, g - 40), max(0, b - 40))
+    kwrite("kdeglobals", ["General"], ("AccentColor", rgb))
+    kwrite("kdeglobals", ["General"], ("LastUsedCustomAccentColor", rgb))
+    kwrite("kdeglobals", ["General"], ("AccentColorFromWallpaper", "false"))
+    kwrite("kdeglobals", ["Colors:Selection"], ("BackgroundNormal", rgb))
+    kwrite("kdeglobals", ["Colors:Selection"], ("BackgroundAlternate", dark))
+    kwrite("kdeglobals", ["Colors:Window"], ("ForegroundActive", rgb))
+    kwrite("kdeglobals", ["Colors:View"], ("ForegroundActive", rgb))
+    notify_kde(0)
+    return rgb
+
+
+# ---------- animation ----------
+def apply_animation(cfg):
+    speed = cfg.get("animation_speed", "normal")
+    if speed not in ANIMATION_FACTORS:
+        raise ValueError("Unknown animation speed: %s" % speed)
+    kwrite("kdeglobals", ["KDE"], ("AnimationDurationFactor", ANIMATION_FACTORS[speed]))
+    notify_kde(4)
+    kwin_reconfigure()
+    return ANIMATION_FACTORS[speed]
+
+
+# ---------- rounded corners (KWin Rounded Corners effect) ----------
+def apply_corners(cfg):
+    enabled = cfg.get("corners_enabled", "on") == "on"
+    radius = int(cfg.get("corner_radius", "12"))
+    if radius < 0 or radius > 32:
+        raise ValueError("Corner radius must be 0 to 32.")
+    kwrite("kwinrc", ["Plugins"], ("kwin4_effect_shapecornersEnabled", "true" if enabled else "false"))
+    kwrite("kwinrc", ["Round-Corners"], ("Size", str(radius)))
+    kwrite("kwinrc", ["Round-Corners"], ("InactiveCornerRadius", str(radius)))
+    kwin_reconfigure()
+    return radius
+
+
+# ---------- panel ----------
+def panel_script(js):
+    b = qdbus_bin()
+    if not b:
+        return 1, "", "qdbus6 is not installed"
+    return run([b, "org.kde.plasmashell", "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript", js], timeout=15)
+
+
+def apply_panel(cfg):
+    pos = cfg.get("panel_position", "bottom")
+    if pos not in ("top", "bottom", "left", "right"):
+        raise ValueError("Panel position must be top, bottom, left or right.")
+    height = int(cfg.get("panel_height", "44"))
+    if height < 28 or height > 96:
+        raise ValueError("Panel height must be 28 to 96.")
+    floating = "true" if cfg.get("panel_floating") == "on" else "false"
+    hiding = "autohide" if cfg.get("panel_autohide") == "on" else "none"
+    js = ('var ps = panels(); if (ps.length > 0) { var p = ps[0]; '
+          'p.location = "%s"; p.height = %d; p.floating = %s; p.hiding = "%s"; } '
+          'print("VANTA_PANEL_SET");' % (pos, height, floating, hiding))
+    rc, out, err = panel_script(js)
+    time.sleep(1)
+    return rc, out, err
+
+
+def panel_state():
+    js = ('var ps = panels(); if (ps.length > 0) { var p = ps[0]; '
+          'print("VANTA_PANEL|" + p.location + "|" + p.height + "|" + p.floating + "|" + p.hiding); } '
+          'else { print("VANTA_PANEL|none|0|false|none"); }')
+    rc, out, err = panel_script(js)
+    for line in out.splitlines():
+        if line.strip().startswith("VANTA_PANEL|"):
+            return line.strip()
+    return "VANTA_PANEL|unknown|0|false|none" + ((" err=" + err) if err else "")
+
+
+# ---------- fonts ----------
+def apply_fonts(cfg):
+    size_name = cfg.get("font_size", "normal")
+    size = FONT_SIZES.get(size_name)
+    if not size:
+        raise ValueError("Text size must be small, normal or large.")
+    family = cfg.get("font_family", "") or default_font()
+    fams = installed_fonts()
+    if family not in fams:
+        raise ValueError("The font %s is not installed on this computer." % family)
+    value = "%s,%d,-1,5,50,0,0,0,0,0" % (family, size)
+    for key in FONT_KEYS:
+        kwrite("kdeglobals", ["General"], (key, value))
+    notify_kde(1)
+    return value
+
+
+# ---------- wallpaper ----------
+def validate_image(path):
+    p = Path(path)
+    if not p.is_file():
+        raise ValueError("That file does not exist. Choose a picture file.")
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        GdkPixbuf.Pixbuf.new_from_file(str(p))
+    except Exception:
+        raise ValueError("That file is not a valid image. Choose a PNG, JPEG, WebP or BMP picture.")
+
+
+def choose_wallpaper(cfg, path):
+    validate_image(path)
+    src = Path(path)
+    ext = src.suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+        ext = ".png"
+    data = src.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()[:10]
+    WALLPAPER_DIR.mkdir(parents=True, exist_ok=True)
+    dest = WALLPAPER_DIR / ("user-%s%s" % (digest, ext))
+    shutil.copyfile(src, dest)
+    set_wallpaper(str(dest))
+    cfg["wallpaper_file"] = str(dest)
+    cfg["wallpaper_preset"] = ""
+    save_config(cfg)
+    return str(dest)
+
+
+# ---------- presets ----------
+def apply_preset(cfg, preset_id, save=True):
+    line = None
+    for p in PRESETS:
+        if p[0] == preset_id:
+            line = p
+            break
+    if not line:
+        raise ValueError("Unknown preset: %s" % preset_id)
+    _, name, scheme, wall_name = line
+    wall = str(BG / wall_name)
+    if not set_scheme(scheme):
+        raise RuntimeError("Could not save the colour scheme %s in kdeglobals." % scheme)
+    set_wallpaper(wall)
+    PRESET_MARKER.parent.mkdir(parents=True, exist_ok=True)
+    PRESET_MARKER.write_text(preset_id + "\n")
+    if save:
+        cfg["wallpaper_preset"] = preset_id
+        cfg["wallpaper_file"] = ""
+        save_config(cfg)
+    return "Applied preset: %s" % name
+
+
+# ---------- login / boot branding (root helper) ----------
+def apply_branding(cfg):
+    enabled = cfg.get("branding", "on") == "on"
+    style = cfg.get("branding_style", "vanta")
+    if not enabled:
+        login, boot = "system", "text"
+    elif style == "plain-dark":
+        login, boot = "vanta-plain", "text"
+    else:
+        login, boot = "vanta", "vanta"
+    rc, out, err = run(["sudo", "-n", SYSTEM_HELPER, "apply", login, boot], timeout=300)
+    if rc != 0:
+        raise RuntimeError("Could not change the login screen or boot splash: %s" % (err or out or "admin helper failed"))
+    return "%s / %s" % (login, boot)
+
+
+# ---------- sounds ----------
+def make_tone(path, freqs, duration, gap=0.0, volume=0.8):
+    rate = 44100
+    frames = []
+    per = duration / max(1, len(freqs))
+    n = int(rate * per)
+    for f in freqs:
+        for i in range(n):
+            t = i / rate
+            env = min(1.0, i / (rate * 0.015), (n - i) / (rate * 0.03))
+            val = math.sin(2 * math.pi * f * t) * 0.6 + math.sin(2 * math.pi * f * 2 * t) * 0.15
+            frames.append(int(max(-1.0, min(1.0, val * env * volume)) * 32767))
+        if gap:
+            frames.extend([0] * int(rate * gap))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", x) for x in frames))
+
+
+def ensure_sounds():
+    SOUND_DIR.mkdir(parents=True, exist_ok=True)
+    specs = {
+        "open": ([523.25, 783.99], 0.16, 0.0),
+        "close": ([783.99, 523.25], 0.16, 0.0),
+        "error": ([220.0, 220.0], 0.14, 0.06),
+        "login": ([523.25, 659.25, 783.99], 0.22, 0.0),
+    }
+    for name, (freqs, dur, gap) in specs.items():
+        p = SOUND_DIR / ("%s.wav" % name)
+        if not p.exists():
+            make_tone(p, freqs, dur, gap)
+    return specs
+
+
+def scaled_sound(name, volume):
+    src = SOUND_DIR / ("%s.wav" % name)
+    if not src.exists():
+        ensure_sounds()
+    out = SOUND_CACHE / ("%s-%d.wav" % (name, volume))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not out.exists():
+        with wave.open(str(src), "rb") as r:
+            params = r.getparams()
+            raw = r.readframes(r.getnframes())
+        scale = max(0, min(100, volume)) / 100.0
+        samples = struct.unpack("<%dh" % (len(raw) // 2), raw)
+        scaled = [int(max(-32768, min(32767, s * scale))) for s in samples]
+        with wave.open(str(out), "wb") as w:
+            w.setparams(params)
+            w.writeframes(b"".join(struct.pack("<h", x) for x in scaled))
+    return out
+
+
+def log_sound(message):
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    with open(SOUND_LOG, "a") as f:
+        f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), message))
+
+
+def play_sound(event, quiet=False):
+    if event not in SOUND_EVENTS:
+        raise ValueError("Unknown sound event: %s" % event)
+    cfg = load_config()
+    ensure_sounds()
+    if cfg.get("sound_enabled", "on") != "on":
+        log_sound("%s enabled=off volume=%s action=skipped" % (event, cfg.get("sound_volume", "70")))
+        if not quiet:
+            print("Vanta sounds are turned off.")
+        return "Vanta sounds are turned off."
+    try:
+        volume = int(cfg.get("sound_volume", "70"))
+    except ValueError:
+        volume = 70
+    volume = max(0, min(100, volume))
+    wav = scaled_sound(event, volume)
+    player = ""
+    args = []
+    if have("paplay"):
+        player = "paplay"
+        args = ["paplay", str(wav)]
+    elif have("pw-play"):
+        player = "pw-play"
+        args = ["pw-play", "--volume=%.2f" % (volume / 100.0), str(wav)]
+    elif have("aplay"):
+        player = "aplay"
+        args = ["aplay", "-q", str(wav)]
+    if not player:
+        log_sound("%s enabled=on volume=%d file=%s player=none action=no_player" % (event, volume, wav))
+        msg = "The sound file is ready, but no audio player is installed."
+        if not quiet:
+            print(msg)
+        return msg
+    rc, out, err = run(["timeout", "8"] + args, timeout=12)
+    log_sound("%s enabled=on volume=%d file=%s player=%s rc=%d" % (event, volume, wav, player, rc))
+    if not quiet:
+        if rc == 0:
+            print("Played the %s sound at %d%%." % (event, volume))
+        else:
+            print("Could not play the %s sound. Check the sound card or audio server." % event)
+    return "ok" if rc == 0 else "no-audio"
+
+
+def play_sound_async(event):
+    cfg = load_config()
+    if cfg.get("sound_enabled", "on") != "on":
+        return
+    threading.Thread(target=lambda: play_sound(event, quiet=True), daemon=True).start()
+
+
+# ---------- reset ----------
+def reset_all():
+    cfg = defaults()
+    save_config(cfg)
+    apply_preset(cfg, "vanta-dark", save=True)
+    apply_accent(cfg)
+    apply_animation(cfg)
+    apply_corners(cfg)
+    apply_panel(cfg)
+    apply_fonts(cfg)
+    apply_branding(cfg)
+    return "Reset everything to default Vanta."
+
+
+# ---------- audio for the window ----------
+def set_key(cfg, key, value):
+    key = key.strip()
+    value = str(value).strip()
+    onoff = {"on": "on", "off": "off", "true": "on", "false": "off", "1": "on", "0": "off"}
+    if key == "sound_enabled":
+        value = onoff.get(value.lower(), value)
+        if value not in ("on", "off"):
+            raise ValueError("sound_enabled must be on or off")
+        cfg[key] = value
+    elif key == "sound_volume":
+        n = int(value)
+        if n < 0 or n > 100:
+            raise ValueError("Sound volume must be 0 to 100.")
+        cfg[key] = str(n)
+    elif key == "animation_speed":
+        if value not in ANIMATION_FACTORS:
+            raise ValueError("Animation speed must be off, fast, normal or relaxed.")
+        cfg[key] = value
+    elif key == "corners_enabled":
+        value = onoff.get(value.lower(), value)
+        if value not in ("on", "off"):
+            raise ValueError("corners_enabled must be on or off")
+        cfg[key] = value
+    elif key == "corner_radius":
+        n = int(value)
+        if n < 0 or n > 32:
+            raise ValueError("Corner radius must be 0 to 32.")
+        cfg[key] = str(n)
+    elif key == "panel_position":
+        if value not in ("top", "bottom", "left", "right"):
+            raise ValueError("Panel position must be top, bottom, left or right.")
+        cfg[key] = value
+    elif key == "panel_height":
+        n = int(value)
+        if n < 28 or n > 96:
+            raise ValueError("Panel height must be 28 to 96.")
+        cfg[key] = str(n)
+    elif key in ("panel_floating", "panel_autohide", "branding"):
+        value = onoff.get(value.lower(), value)
+        if value not in ("on", "off"):
+            raise ValueError("%s must be on or off" % key)
+        cfg[key] = value
+    elif key == "accent":
+        if value != "custom" and value not in ACCENTS:
+            raise ValueError("Accent must be violet, cyan, emerald, amber, rose or custom.")
+        cfg[key] = value
+    elif key == "accent_custom":
+        hex_to_rgb(value)
+        cfg[key] = value if value.startswith("#") else "#" + value
+        cfg["accent"] = "custom"
+    elif key == "font_size":
+        if value not in FONT_SIZES:
+            raise ValueError("Text size must be small, normal or large.")
+        cfg[key] = value
+    elif key == "font_family":
+        if value not in installed_fonts():
+            raise ValueError("The font %s is not installed on this computer." % value)
+        cfg[key] = value
+    elif key == "branding_style":
+        if value not in ("vanta", "plain-dark"):
+            raise ValueError("Branding style must be vanta or plain-dark.")
+        cfg[key] = value
+    elif key == "wallpaper_preset":
+        if value not in PRESET_IDS:
+            raise ValueError("Wallpaper preset must be one of: %s" % ", ".join(PRESET_IDS))
+        apply_preset(cfg, value, save=True)
+        return
+    else:
+        raise ValueError("Unknown setting: %s" % key)
+    save_config(cfg)
+    # Apply the related system change now.
+    if key in ("animation_speed",):
+        apply_animation(cfg)
+    elif key in ("corners_enabled", "corner_radius"):
+        apply_corners(cfg)
+    elif key.startswith("panel_"):
+        rc, out, err = apply_panel(cfg)
+        if rc != 0:
+            raise RuntimeError("Could not change the panel: %s" % (err or out or "Plasma shell did not answer"))
+    elif key in ("accent", "accent_custom"):
+        apply_accent(cfg)
+    elif key in ("font_size", "font_family"):
+        apply_fonts(cfg)
+    elif key in ("branding", "branding_style"):
+        apply_branding(cfg)
+    print("OK %s=%s" % (key, cfg[key]))
+
+
+# ---------- GTK window ----------
+def gui():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib
+
+    cfg = load_config()
+    font_choices = installed_fonts()
+
+    class LookWindow(Gtk.Window):
+        def __init__(self):
+            super().__init__(title="Vanta Look")
+            self.set_default_size(820, 660)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.get_style_context().add_class("vanta-look")
+            self.loading = True
+            self.anim_phase = 0.0
+            self.scale_timers = {}
+            self.controls = {}
+
+            css = ("""
+            window.vanta-look { background-color: #17131f; }
+            .title { font-size: 28px; font-weight: 800; color: %s; }
+            .subtitle { font-size: 13px; color: #d6cdea; }
+            .section-title { font-size: 17px; font-weight: 700; color: #f2edff; margin-top: 10px; }
+            .row-title { font-size: 14px; font-weight: 700; color: #ffffff; }
+            .desc { font-size: 12px; color: #b8aed0; }
+            .status { font-size: 12px; color: #22D3EE; }
+            .card { background-color: #211b2d; border-radius: 12px; padding: 12px 14px 12px 14px; margin-bottom: 10px; }
+            button.apply { background-image: none; background-color: %s; color: #0b0b12; font-weight: 700; border-radius: 8px; }
+            button { border-radius: 8px; }
+            combobox button, colorbutton button { border-radius: 8px; }
+            """ % (accent_hex(cfg), accent_hex(cfg))).encode()
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css)
+            Gtk.StyleContext.add_provider_for_screen(self.get_screen(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            outer.set_border_width(18)
+            self.add(outer)
+
+            head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            t = Gtk.Label(label="Vanta Look", xalign=0)
+            t.get_style_context().add_class("title")
+            s = Gtk.Label(label="Make Vanta yours. Every change applies now and stays after restart.", xalign=0)
+            s.get_style_context().add_class("subtitle")
+            s.set_line_wrap(True)
+            head.pack_start(t, False, False, 0)
+            head.pack_start(s, False, False, 0)
+            outer.pack_start(head, False, False, 2)
+
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_vexpand(True)
+            outer.pack_start(scroll, True, True, 0)
+            self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.box.set_border_width(2)
+            scroll.add(self.box)
+
+            self.status = Gtk.Label(label="", xalign=0)
+            self.status.set_line_wrap(True)
+            self.status.get_style_context().add_class("status")
+            outer.pack_start(self.status, False, False, 2)
+
+            self.build_ui()
+            self.loading = False
+            self.update_preview()
+            GLib.timeout_add(60, self.tick_animation)
+            self.connect("destroy", self.on_destroy)
+            self.connect("show", lambda *a: play_sound_async("open"))
+
+        def section(self, title):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            card.get_style_context().add_class("card")
+            lab = Gtk.Label(label=title, xalign=0)
+            lab.get_style_context().add_class("section-title")
+            card.pack_start(lab, False, False, 0)
+            self.box.pack_start(card, False, False, 0)
+            return card
+
+        def row(self, parent, key, title, widget):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            lab = Gtk.Label(label=title, xalign=0)
+            lab.get_style_context().add_class("row-title")
+            box.pack_start(lab, False, False, 0)
+            box.pack_start(widget, False, False, 2)
+            desc = DESCRIPTIONS.get(key, "")
+            d = Gtk.Label(label=desc, xalign=0)
+            d.get_style_context().add_class("desc")
+            d.set_line_wrap(True)
+            d.set_max_width_chars(88)
+            box.pack_start(d, False, False, 0)
+            parent.pack_start(box, False, False, 5)
+
+        def combo(self, key, items, value):
+            c = Gtk.ComboBoxText()
+            for item in items:
+                c.append_text(item)
+            if value in items:
+                c.set_active(items.index(value))
+            c.connect("changed", self.on_combo, key, items)
+            return c
+
+        def switch(self, key, value):
+            sw = Gtk.Switch()
+            sw.set_active(value == "on")
+            sw.set_halign(Gtk.Align.START)
+            sw.connect("state-set", self.on_switch, key)
+            return sw
+
+        def scale(self, key, lo, hi, step, value, digits=0):
+            adj = Gtk.Adjustment(value=float(value), lower=lo, upper=hi, step_increment=step, page_increment=step * 5)
+            sc = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=adj)
+            sc.set_digits(digits)
+            sc.set_hexpand(True)
+            sc.set_value_pos(Gtk.PositionType.RIGHT)
+            sc.connect("value-changed", self.on_scale, key)
+            return sc
+
+        def build_ui(self):
+            cfg = load_config()
+            self.controls = {}
+
+            card = self.section("Look preset")
+            self.preset_combo = self.combo("preset", [p[1] for p in PRESETS],
+                                           next((p[1] for p in PRESETS if p[0] == cfg.get("wallpaper_preset")), "Vanta Dark"))
+            self.preset_combo.connect("changed", self.on_preset)
+            self.row(card, "preset", "Vanta preset", self.preset_combo)
+            self.controls["preset"] = self.preset_combo
+
+            card = self.section("Sound")
+            self.controls["sound_enabled"] = self.switch("sound_enabled", cfg.get("sound_enabled", "on"))
+            self.row(card, "sound_enabled", "Vanta system sounds", self.controls["sound_enabled"])
+            ev_labels = ["Open window", "Close window", "Error", "Login"]
+            self.sound_event = self.combo("sound_event", ev_labels, "Open window")
+            self.controls["sound_event"] = self.sound_event
+            self.row(card, "sound_event", "Sound to play", self.sound_event)
+            self.sound_scale = self.scale("sound_volume", 0, 100, 5, cfg.get("sound_volume", "70"))
+            self.controls["sound_volume"] = self.sound_scale
+            self.row(card, "sound_volume", "Sound volume", self.sound_scale)
+            play_btn = Gtk.Button(label="Play sound")
+            play_btn.get_style_context().add_class("apply")
+            play_btn.connect("clicked", self.on_play)
+            self.controls["play_sound"] = play_btn
+            self.row(card, "play_sound", "Hear it first", play_btn)
+
+            card = self.section("Animation speed")
+            self.anim_combo = self.combo("animation_speed", ["Off", "Fast", "Normal", "Relaxed"],
+                                         cfg.get("animation_speed", "normal").capitalize())
+            self.controls["animation_speed"] = self.anim_combo
+            self.row(card, "animation_speed", "KDE animation speed", self.anim_combo)
+            self.anim_bar = Gtk.ProgressBar()
+            self.anim_bar.set_hexpand(True)
+            card.pack_start(self.anim_bar, False, False, 2)
+            self.anim_label = Gtk.Label(label="", xalign=0)
+            self.anim_label.get_style_context().add_class("desc")
+            card.pack_start(self.anim_label, False, False, 2)
+
+            card = self.section("Window shape")
+            self.controls["corners_enabled"] = self.switch("corners_enabled", cfg.get("corners_enabled", "on"))
+            self.row(card, "corners_enabled", "Rounded corners", self.controls["corners_enabled"])
+            self.radius_scale = self.scale("corner_radius", 0, 32, 1, cfg.get("corner_radius", "12"))
+            self.controls["corner_radius"] = self.radius_scale
+            self.row(card, "corner_radius", "Corner radius", self.radius_scale)
+
+            card = self.section("Panel")
+            self.controls["panel_position"] = self.combo("panel_position", ["Top", "Bottom", "Left", "Right"],
+                                                         cfg.get("panel_position", "bottom").capitalize())
+            self.row(card, "panel_position", "Panel position", self.controls["panel_position"])
+            self.controls["panel_height"] = self.scale("panel_height", 28, 96, 2, cfg.get("panel_height", "44"))
+            self.row(card, "panel_height", "Panel height", self.controls["panel_height"])
+            self.controls["panel_floating"] = self.switch("panel_floating", cfg.get("panel_floating", "off"))
+            self.row(card, "panel_floating", "Floating panel", self.controls["panel_floating"])
+            self.controls["panel_autohide"] = self.switch("panel_autohide", cfg.get("panel_autohide", "off"))
+            self.row(card, "panel_autohide", "Auto hide panel", self.controls["panel_autohide"])
+
+            card = self.section("Colour accent")
+            acc_names = ["Violet", "Cyan", "Emerald", "Amber", "Rose", "Custom"]
+            cur = cfg.get("accent", "violet").capitalize()
+            self.controls["accent"] = self.combo("accent", acc_names, cur)
+            self.row(card, "accent", "Highlight and selection colour", self.controls["accent"])
+            self.color_btn = Gtk.ColorButton()
+            rgba = Gdk.RGBA()
+            rgba.parse(accent_hex(cfg))
+            self.color_btn.set_rgba(rgba)
+            self.color_btn.set_use_alpha(False)
+            self.color_btn.connect("color-set", self.on_color)
+            self.controls["accent_custom"] = self.color_btn
+            self.row(card, "accent_custom", "Custom colour picker", self.color_btn)
+
+            card = self.section("Wallpaper")
+            self.controls["wallpaper_preset"] = self.combo("wallpaper_preset", [p[1] for p in PRESETS],
+                                                           next((p[1] for p in PRESETS if p[0] == cfg.get("wallpaper_preset")), "Vanta Dark"))
+            self.row(card, "wallpaper_preset", "Vanta wallpapers", self.controls["wallpaper_preset"])
+            wp_btn = Gtk.Button(label="Choose your own image...")
+            wp_btn.get_style_context().add_class("apply")
+            wp_btn.connect("clicked", self.on_choose_image)
+            self.controls["wallpaper_custom"] = wp_btn
+            self.row(card, "wallpaper_custom", "Your own picture", wp_btn)
+
+            card = self.section("Fonts")
+            self.controls["font_size"] = self.combo("font_size", ["Small", "Normal", "Large"],
+                                                    cfg.get("font_size", "normal").capitalize())
+            self.row(card, "font_size", "Text size", self.controls["font_size"])
+            self.controls["font_family"] = self.combo("font_family", font_choices, cfg.get("font_family", default_font()))
+            self.row(card, "font_family", "Font", self.controls["font_family"])
+
+            card = self.section("Login screen and boot")
+            self.controls["branding"] = self.switch("branding", cfg.get("branding", "on"))
+            self.row(card, "branding", "Vanta branding", self.controls["branding"])
+            self.controls["branding_style"] = self.combo("branding_style", ["Vanta branded", "Plain dark"],
+                                                         "Plain dark" if cfg.get("branding_style") == "plain-dark" else "Vanta branded")
+            self.row(card, "branding_style", "Login and boot style", self.controls["branding_style"])
+
+            card = self.section("Reset")
+            reset_btn = Gtk.Button(label="Reset everything to default Vanta")
+            reset_btn.get_style_context().add_class("apply")
+            reset_btn.connect("clicked", self.on_reset)
+            self.controls["reset"] = reset_btn
+            self.row(card, "reset", "Start again", reset_btn)
+
+        def set_status(self, text):
+            self.status.set_text(text or "")
+
+        def on_preset(self, combo):
+            if self.loading:
+                return
+            name = combo.get_active_text() or ""
+            preset_id = next((p[0] for p in PRESETS if p[1] == name), None)
+            if not preset_id:
+                return
+            try:
+                msg = apply_preset(load_config(), preset_id)
+                self.set_status(msg)
+            except Exception as exc:
+                self.set_status(str(exc))
+
+        def on_combo(self, combo, key, items):
+            if self.loading:
+                return
+            text = combo.get_active_text() or ""
+            value = items.index(text)
+            if key == "sound_event":
+                return
+            if key == "preset":
+                return
+            if key in ("animation_speed", "panel_position", "font_size", "accent", "wallpaper_preset", "branding_style", "font_family"):
+                if key == "sound_event":
+                    return
+                mapv = {
+                    "animation_speed": text.lower(),
+                    "panel_position": text.lower(),
+                    "font_size": text.lower(),
+                    "accent": text.lower(),
+                    "wallpaper_preset": next((p[0] for p in PRESETS if p[1] == text), text.lower()),
+                    "branding_style": "plain-dark" if text == "Plain dark" else "vanta",
+                    "font_family": text,
+                }[key]
+                self.apply_key(key, mapv)
+
+        def on_switch(self, sw, state, key):
+            if self.loading:
+                return False
+            self.apply_key(key, "on" if state else "off")
+            return False
+
+        def on_scale(self, sc, key):
+            if self.loading:
+                return
+            if key in self.scale_timers and self.scale_timers[key]:
+                GLib.source_remove(self.scale_timers[key])
+            def later():
+                self.scale_timers[key] = 0
+                val = sc.get_value()
+                self.apply_key(key, str(int(round(val))))
+                return False
+            self.scale_timers[key] = GLib.timeout_add(350, later)
+
+        def on_color(self, btn):
+            if self.loading:
+                return
+            rgba = btn.get_rgba()
+            hexv = "#%02X%02X%02X" % (int(round(rgba.red * 255)), int(round(rgba.green * 255)), int(round(rgba.blue * 255)))
+            self.apply_key("accent_custom", hexv)
+
+        def apply_key(self, key, value):
+            try:
+                set_key(load_config(), key, value)
+                self.set_status("%s: %s" % (key.replace("_", " "), value))
+                cfg = load_config()
+                if key in ("accent", "accent_custom"):
+                    self._recolor(accent_hex(cfg))
+                if key == "animation_speed":
+                    self.update_preview()
+            except Exception as exc:
+                self.set_status(str(exc))
+
+        def _recolor(self, hexv):
+            css = ("""
+            window.vanta-look { background-color: #17131f; }
+            .title { font-size: 28px; font-weight: 800; color: %s; }
+            .subtitle { font-size: 13px; color: #d6cdea; }
+            .section-title { font-size: 17px; font-weight: 700; color: #f2edff; margin-top: 10px; }
+            .row-title { font-size: 14px; font-weight: 700; color: #ffffff; }
+            .desc { font-size: 12px; color: #b8aed0; }
+            .status { font-size: 12px; color: %s; }
+            .card { background-color: #211b2d; border-radius: 12px; padding: 12px 14px 12px 14px; margin-bottom: 10px; }
+            button.apply { background-image: none; background-color: %s; color: #0b0b12; font-weight: 700; border-radius: 8px; }
+            """ % (hexv, hexv, hexv)).encode()
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css)
+            Gtk.StyleContext.add_provider_for_screen(self.get_screen(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        def on_play(self, btn):
+            names = ["open", "close", "error", "login"]
+            idx = self.sound_event.get_active()
+            event = names[idx] if 0 <= idx < len(names) else "open"
+            self.set_status("Playing the %s sound..." % event)
+            def work():
+                msg = play_sound(event, quiet=True)
+                def show():
+                    if msg == "ok":
+                        self.set_status("Played the %s sound at %s%%." % (event, load_config().get("sound_volume", "70")))
+                    elif "turned off" in msg:
+                        self.set_status("Vanta sounds are turned off.")
+                    else:
+                        self.set_status("The sound file is ready, but this computer gave no audio output.")
+                    return False
+                GLib.idle_add(show)
+            threading.Thread(target=work, daemon=True).start()
+
+        def on_choose_image(self, btn):
+            dlg = Gtk.FileChooserDialog(title="Choose your own image", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.OK)
+            filt = Gtk.FileFilter()
+            filt.set_name("Pictures (PNG, JPEG, WebP, BMP)")
+            for pat in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.PNG", "*.JPG", "*.JPEG"):
+                filt.add_pattern(pat)
+            dlg.add_filter(filt)
+            if dlg.run() == Gtk.ResponseType.OK:
+                path = dlg.get_filename()
+                dlg.destroy()
+                try:
+                    dest = choose_wallpaper(load_config(), path)
+                    self.set_status("Wallpaper set to your picture: %s" % Path(dest).name)
+                except Exception as exc:
+                    self.show_error(str(exc))
+            else:
+                dlg.destroy()
+
+        def show_error(self, text):
+            msg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                                    buttons=Gtk.ButtonsType.OK, text="Could not use that file")
+            msg.format_secondary_text(text)
+            msg.run()
+            msg.destroy()
+
+        def on_reset(self, btn):
+            msg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                    buttons=Gtk.ButtonsType.NONE, text="Reset everything to default Vanta?")
+            msg.format_secondary_text("This puts back the default wallpaper, colours, panel, fonts, sounds, animation speed, window corners and login branding.")
+            msg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            msg.add_button("Reset everything", Gtk.ResponseType.OK)
+            resp = msg.run()
+            msg.destroy()
+            if resp != Gtk.ResponseType.OK:
+                return
+            try:
+                reset_all()
+                self.reload_values()
+                self.set_status("Everything is back to the default Vanta look.")
+            except Exception as exc:
+                self.set_status(str(exc))
+
+        def reload_values(self):
+            cfg = load_config()
+            self.loading = True
+            try:
+                self.preset_combo.set_active(next((i for i, p in enumerate(PRESETS) if p[0] == cfg.get("wallpaper_preset")), 0))
+                self.controls["sound_enabled"].set_active(cfg.get("sound_enabled") == "on")
+                self.sound_scale.set_value(float(cfg.get("sound_volume", "70")))
+                self.anim_combo.set_active(["off", "fast", "normal", "relaxed"].index(cfg.get("animation_speed", "normal")))
+                self.controls["corners_enabled"].set_active(cfg.get("corners_enabled") == "on")
+                self.radius_scale.set_value(float(cfg.get("corner_radius", "12")))
+                self.controls["panel_position"].set_active(["top", "bottom", "left", "right"].index(cfg.get("panel_position", "bottom")))
+                self.controls["panel_height"].set_value(float(cfg.get("panel_height", "44")))
+                self.controls["panel_floating"].set_active(cfg.get("panel_floating") == "on")
+                self.controls["panel_autohide"].set_active(cfg.get("panel_autohide") == "on")
+                acc = ["violet", "cyan", "emerald", "amber", "rose", "custom"].index(cfg.get("accent", "violet"))
+                self.controls["accent"].set_active(acc)
+                rgba = Gdk.RGBA()
+                rgba.parse(accent_hex(cfg))
+                self.color_btn.set_rgba(rgba)
+                self.controls["wallpaper_preset"].set_active(next((i for i, p in enumerate(PRESETS) if p[0] == cfg.get("wallpaper_preset")), 0))
+                self.controls["font_size"].set_active(["small", "normal", "large"].index(cfg.get("font_size", "normal")))
+                self.controls["branding"].set_active(cfg.get("branding") == "on")
+                self.controls["branding_style"].set_active(1 if cfg.get("branding_style") == "plain-dark" else 0)
+            finally:
+                self.loading = False
+            self.update_preview()
+            self._recolor(accent_hex(cfg))
+
+        def update_preview(self):
+            speed = load_config().get("animation_speed", "normal")
+            names = {"off": "off (no movement)", "fast": "fast", "normal": "normal", "relaxed": "relaxed"}
+            self.anim_label.set_text("Preview: animation is %s. This bar moves at the speed you pick." % names.get(speed, speed))
+            if speed == "off":
+                self.anim_bar.set_fraction(1.0)
+
+        def tick_animation(self):
+            speed = load_config().get("animation_speed", "normal")
+            if speed == "off":
+                self.anim_bar.set_fraction(1.0)
+                return True
+            period = {"fast": 0.8, "normal": 1.6, "relaxed": 3.2}.get(speed, 1.6)
+            self.anim_phase = (self.anim_phase + 0.06 / period) % 1.0
+            self.anim_bar.set_fraction(self.anim_phase)
+            return True
+
+        def on_destroy(self, *a):
+            play_sound_async("close")
+            Gtk.main_quit()
+
+    win = LookWindow()
+    win.show_all()
+    Gtk.main()
+
+
+def animation_preview():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+
+    cfg = load_config()
+    speed = cfg.get("animation_speed", "normal")
+    win = Gtk.Window(title="Vanta Look - Animation preview")
+    win.set_default_size(520, 170)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.set_border_width(20)
+    win.add(box)
+    name = {"off": "Off (no movement)", "fast": "Fast", "normal": "Normal", "relaxed": "Relaxed"}.get(speed, speed)
+    lab = Gtk.Label(label="Animation speed: %s" % name, xalign=0)
+    box.pack_start(lab, False, False, 0)
+    bar = Gtk.ProgressBar()
+    box.pack_start(bar, False, False, 0)
+    note = Gtk.Label(label="The bar moves at the speed KDE uses for animations.", xalign=0)
+    note.set_line_wrap(True)
+    box.pack_start(note, False, False, 0)
+    phase = [0.0]
+
+    def tick():
+        if speed == "off":
+            bar.set_fraction(1.0)
+            return True
+        period = {"fast": 0.8, "normal": 1.6, "relaxed": 3.2}.get(speed, 1.6)
+        phase[0] = (phase[0] + 0.05 / period) % 1.0
+        bar.set_fraction(phase[0])
+        return True
+
+    GLib.timeout_add(50, tick)
+    GLib.timeout_add_seconds(12, Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+
+
+def main(argv):
+    if len(argv) < 2:
+        argv = [argv[0], "gui"]
+    cmd = argv[1]
+
+    if cmd == "gui":
+        gui()
+        return 0
+    if cmd == "list":
+        current = PRESET_MARKER.read_text().strip() if PRESET_MARKER.exists() else "none"
+        for pid, name, _, _ in PRESETS:
+            print(("* " if pid == current else "  ") + "%s  (%s)" % (pid, name))
+        return 0
+    if cmd == "apply":
+        if len(argv) < 3:
+            print("usage: vanta-look apply <preset>", file=sys.stderr)
+            return 1
+        try:
+            print(apply_preset(load_config(), argv[2]))
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if cmd == "reset":
+        try:
+            print(reset_all())
+            return 0
+        except Exception as exc:
+            print("Could not reset everything: %s" % exc, file=sys.stderr)
+            return 1
+    if cmd == "get":
+        if len(argv) < 3:
+            print("usage: vanta-look get <key>", file=sys.stderr)
+            return 1
+        cfg = load_config()
+        if argv[2] not in cfg:
+            print("Unknown setting: %s" % argv[2], file=sys.stderr)
+            return 1
+        print(cfg[argv[2]])
+        return 0
+    if cmd == "show":
+        cfg = load_config()
+        for k in defaults().keys():
+            print("%s=%s" % (k, cfg.get(k, "")))
+        return 0
+    if cmd == "set":
+        if len(argv) < 4:
+            print("usage: vanta-look set <key> <value>", file=sys.stderr)
+            return 1
+        try:
+            set_key(load_config(), argv[2], argv[3])
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if cmd == "choose-wallpaper":
+        if len(argv) < 3:
+            print("usage: vanta-look choose-wallpaper <file>", file=sys.stderr)
+            return 1
+        try:
+            dest = choose_wallpaper(load_config(), argv[2])
+            print("Wallpaper set: %s" % dest)
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if cmd == "play-sound":
+        if len(argv) < 3:
+            print("usage: vanta-look play-sound <open|close|error|login>", file=sys.stderr)
+            return 1
+        try:
+            play_sound(argv[2])
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if cmd == "panel-state":
+        print(panel_state())
+        return 0
+    if cmd == "font-list":
+        for f in installed_fonts():
+            print(f)
+        return 0
+    if cmd == "describe":
+        for k in sorted(DESCRIPTIONS):
+            print("%s|%s" % (k, DESCRIPTIONS[k]))
+        return 0
+    if cmd == "animation-preview":
+        animation_preview()
+        return 0
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    print("Unknown command: %s" % cmd, file=sys.stderr)
     return 1
-  fi
-  i=0
-  while [ "$i" -lt 4 ]; do
-    if timeout 20 plasma-apply-wallpaperimage "$wall" >/dev/null 2>&1 && [ -s "$wall" ]; then
-      set_lock_wallpaper "$wall"
-      return 0
-    fi
-    sleep 2
-    i=$((i + 1))
-  done
-  echo "Could not set the wallpaper $wall." >&2
-  return 1
-}
 
-apply_preset() {
-  id="$1"
 
-  line="$(list_presets | grep "^${id}|" | head -n 1)"
-  if [ -z "$line" ]; then
-    echo "Unknown preset: $id" >&2
-    return 1
-  fi
-
-  name="$(printf '%s' "$line" | cut -d'|' -f2)"
-  scheme="$(printf '%s' "$line" | cut -d'|' -f3)"
-  wall="$BG/$(printf '%s' "$line" | cut -d'|' -f4)"
-
-  ok=1
-
-  set_scheme "$scheme" || ok=0
-  set_wallpaper "$wall" || ok=0
-
-  if [ "$ok" -eq 1 ]; then
-    mkdir -p "$HOME/.config"
-    printf '%s\n' "$id" > "$MARKER"
-    echo "Applied preset: $name"
-    return 0
-  fi
-
-  echo "Could not apply the preset. Is the KDE Plasma desktop running?" >&2
-  return 1
-}
-
-gui() {
-  if ! command -v kdialog >/dev/null 2>&1; then
-    echo "kdialog is not installed. Use: vanta-look apply <preset>"
-    list_presets | cut -d'|' -f1,2
-    return 1
-  fi
-
-  choice="$(kdialog --title "Vanta Look" \
-    --menu "Choose a Vanta preset.\nYou can change any detail later in System Settings." \
-    vanta-dark "Vanta Dark (default) - violet and cyan" \
-    vanta-cyber "Vanta Cyber - clean cyan and black" \
-    vanta-amethyst "Vanta Amethyst - deep violet" \
-    vanta-light "Vanta Light - bright with violet accents" \
-    reset "Reset colours and wallpaper to Vanta Dark")" || return 0
-
-  case "$choice" in
-    reset)
-      if apply_preset vanta-dark; then
-        kdialog --title "Vanta Look" --passivepopup "Colours and wallpaper reset to Vanta Dark." 4
-      else
-        kdialog --title "Vanta Look" --error "Could not apply the Vanta preset."
-      fi
-      ;;
-    *)
-      if apply_preset "$choice"; then
-        kdialog --title "Vanta Look" --passivepopup "Vanta Look applied. Change anything in System Settings." 4
-      else
-        kdialog --title "Vanta Look" --error "Could not apply the preset."
-      fi
-      ;;
-  esac
-}
-
-usage() {
-  cat <<'EOF'
-Vanta Look - switch Vanta presets. Changes apply to your user only.
-
-  vanta-look gui                  Open the preset picker
-  vanta-look list                 List presets and the current one
-  vanta-look apply <preset>       Apply a preset (colour scheme and wallpaper)
-  vanta-look reset                Reset colours and wallpaper to Vanta Dark
-EOF
-}
-
-case "${1:-gui}" in
-  gui)
-    gui
-    ;;
-  list)
-    current="$(cat "$MARKER" 2>/dev/null || echo none)"
-    list_presets | while IFS='|' read -r id name scheme wall; do
-      if [ "$id" = "$current" ]; then
-        echo "* $id  ($name)"
-      else
-        echo "  $id  ($name)"
-      fi
-    done
-    ;;
-  apply)
-    if [ -z "${2:-}" ]; then
-      usage
-      exit 1
-    fi
-    apply_preset "$2"
-    ;;
-  reset)
-    apply_preset vanta-dark
-    ;;
-  -h|--help|help)
-    usage
-    ;;
-  *)
-    usage
-    exit 1
-    ;;
-esac
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

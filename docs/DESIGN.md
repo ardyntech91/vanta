@@ -27,19 +27,37 @@ Four presets ship in the ISO. Each one is a KDE colour scheme plus a Vanta wallp
 | Vanta Amethyst | `VantaAmethyst` | Deep purple, violet and magenta accents |
 | Vanta Light | `VantaLight` | Bright white and lavender, violet accents, dark text |
 
-### How to switch a preset
+## Vanta Look settings app
 
-Open the application menu and click **Vanta Look**. Pick a preset. The colour scheme and wallpaper change at once. **Reset colours and wallpaper to Vanta Dark** puts the default look back.
+Open the application menu and click **Vanta Look**. It is a GTK 3 settings window with a dark violet and cyan look. It opens fast and shows every control with a short plain-English description below it. Every change is applied at once and saved in `~/.config/vanta/look.conf` (plus the normal KDE config files and the system login/boot theme files), so it stays after a reboot.
+
+| Settings group | Controls | What it changes |
+|---|---|---|
+| Look preset | Vanta Dark, Vanta Cyber, Vanta Amethyst, Vanta Light | Colour scheme, desktop wallpaper, lock screen wallpaper and the current preset marker |
+| Sound | Vanta system sounds on/off, sound to play (open, close, error, login), volume 0–100, **Play sound** button | Vanta WAV sounds made at run time (`~/.local/share/vanta/sounds/*.wav`), scaled by volume (`~/.cache/vanta/sounds/`), played with `paplay`, `pw-play` or `aplay`. Off skips every sound. Vanta Apps plays open, close and error; a login autostart entry plays the login sound |
+| Animation speed | Off, Fast, Normal, Relaxed, with a moving preview bar in the same window | KDE `kdeglobals` `[KDE] AnimationDurationFactor` = 0, 0.5, 1, 2; KDE is told to reconfigure |
+| Window shape | Rounded corners on/off, corner radius 0–32 | The third-party KDE Rounded Corners KWin effect (`kwin4_effect_shapecorners`): `~/.config/kwinrc` `[Plugins]` and `[Round-Corners] Size` / `InactiveCornerRadius`; KWin is told to reconfigure. The result shows on the next window opened |
+| Panel | Position top/bottom/left/right, height 28–96, floating on/off, auto hide on/off | Plasma panel through the PlasmaShell D-Bus script API (`panels()[0]`: `location`, `height`, `floating`, `hiding`). Settings persist in Plasma's panel config and `look.conf` |
+| Colour accent | Violet, Cyan, Emerald, Amber, Rose, plus a custom colour picker | `kdeglobals` `[General] AccentColor`, `LastUsedCustomAccentColor`, `AccentColorFromWallpaper=false`, `[Colors:Selection] BackgroundNormal`/`BackgroundAlternate` and active foreground colours. Vanta Apps reads `look.conf` and uses the same accent for its title, info text and selection |
+| Wallpapers | Four Vanta wallpapers, plus **Choose your own image...** | Opens a file chooser, checks the file with GdkPixbuf that it is a real image, shows a clear error if not, copies it to `~/.local/share/vanta/wallpapers/user-*.ext`, sets the desktop and lock screen wallpaper, and saves the path in `look.conf` |
+| Fonts | Text size Small / Normal / Large, font picker limited to installed fonts (`fc-list`) | `kdeglobals` `[General] font`, `fixed`, `smallestReadableFont`, `toolBarFont`, `menuFont` with sizes 9, 10 or 12 and the chosen installed family |
+| Login screen and boot | Vanta branding on/off, Vanta branded / Plain dark | Root helper `/usr/local/bin/vanta-look-system` (allowed in `/etc/sudoers.d/vanta-look`) writes `/etc/sddm.conf.d/zzz-vanta-user.conf` `Current=` and `/etc/plymouth/plymouthd.conf` `Theme=` and rebuilds the initramfs when the boot theme changes. Full Vanta: `vanta` login + `vanta` boot. Plain dark: `vanta-plain` login (dark background, no logo or wordmark, neutral grey accents) + `text` boot. Branding off: system Breeze login theme (or `vanta-plain` if Breeze is absent) + `text` boot |
+| Reset | **Reset everything to default Vanta** with a confirmation dialog | Puts back Vanta Dark, violet accent, Vanta wallpaper, sound on at 70, normal animation, rounded corners at 12, bottom panel 44 px (not floating, no auto hide), normal system font, Vanta branding and boot splash |
 
 In a terminal you can also run:
 
 ```sh
 vanta-look list
 vanta-look apply vanta-cyber
+vanta-look set accent cyan
+vanta-look set animation_speed relaxed
+vanta-look choose-wallpaper /path/to/picture.png
+vanta-look play-sound login
+vanta-look show
 vanta-look reset
 ```
 
-Everything else in KDE stays as the user set it. After a preset is applied, the user can still change colours, fonts, icons, panel and so on in System Settings, and it stays changed.
+The window and the command line use the same backend. After a setting is changed, the user can still change colours, fonts, icons, panel and so on in System Settings, and it stays changed. The existing KDE colour schemes and the colour editor still work.
 
 ## What the ISO sets up
 
@@ -49,7 +67,7 @@ Everything else in KDE stays as the user set it. After a preset is applied, the 
 - **Panel and menu layout:** the desktop starts with KDE's standard panel layout, which matches the Vanta design: bottom panel, Kickoff start menu on the left, desktop pager, icon-only task bar, system tray, digital clock and "show desktop". The user can move, resize and edit it in Edit Mode. The `Vanta Panel` template (`org.vanta.desktop.defaultPanel`) is there for the Global Theme and for the layout reset.
 - **First login:** `vanta-first-run` waits for the Plasma desktop, lets it settle for about 20 seconds, then applies the Vanta Dark colour scheme and Vanta wallpaper once, with retries. A marker file stops it from running again. It never restarts the desktop.
 - **No crash-report windows:** Vanta switches off KDE's crash handler window (DrKonqi). A crash still goes to the system journal (`coredumpctl`), and a crashed desktop still restarts by itself. Vanta has no internet bug-report form.
-- **Vanta Look:** preset picker described above. It changes the colour scheme, the desktop wallpaper and the lock screen wallpaper only, so the desktop stays up while it works.
+- **Vanta Look:** the settings app described above. Presets change the colour scheme and the desktop and lock screen wallpapers; the other controls change their own KDE or Vanta config and apply live. `vanta-look` needs `python3-gi`, `gir1.2-gtk-3.0`, `python3-gi-cairo`, `qdbus-qt6`, `pulseaudio-utils`, `alsa-utils` and `fonts-dejavu-core` (listed in `vanta.list.chroot`).
 - **Fonts:** Archivo Black and Barlow Condensed (Google Fonts, SIL Open Font License) are installed in `/usr/share/fonts/truetype/vanta/`. `tools/fetch-fonts.sh` downloads the font files from a fixed Google Fonts commit and checks their SHA-256 before the build. They are used by the login screen, both splash screens and the lock screen. They also appear in System Settings → Fonts, so the user can pick them for the desktop too.
 
 ## Vanta login screen, boot splash, startup splash and lock screen
@@ -57,7 +75,7 @@ Everything else in KDE stays as the user set it. After a preset is applied, the 
 - **Boot menu (GRUB and ISOLINUX):** on UEFI the live ISO and the installed system use a Vanta GRUB theme: near-black Vanta background, logo, wordmark, the **Vanta Linux** title, a violet highlight bar on the selected entry, and the timer line at the bottom. The theme is in `/usr/share/vanta/grub-theme/` on the live ISO and in `/boot/grub/themes/vanta/` on the installed system. It has background pictures for 1920x1080 and 1024x768, PF2 fonts made at build time (Vanta Display 44, Vanta Menu 28, Vanta Small 18), and violet `select_*.png` highlight tiles. The normal boot entry is default (entry 0), and the menu starts it after 5 seconds. On BIOS the live ISO uses an ISOLINUX menu in the same colours with **Boot Vanta Linux** as the default entry and **Vanta (safe mode)** below it. The installed system gets its GRUB theme from `vanta-install-tweaks`, which runs in the new system before the bootloader is installed: it copies the theme to `/boot/grub/themes/vanta` and sets `GRUB_DEFAULT=0`, `GRUB_TIMEOUT=5`, `GRUB_TIMEOUT_STYLE=menu`, `GRUB_GFXMODE="1920x1080,1024x768,auto"`, `GRUB_GFXPAYLOAD_LINUX=keep`, `GRUB_TERMINAL_OUTPUT="gfxterm"` and `GRUB_THEME="/boot/grub/themes/vanta/theme.txt"` in `/etc/default/grub`.
 - **Boot splash (Plymouth):** the `plymouth` package runs the Vanta theme in `/usr/share/plymouth/themes/vanta/`. It shows a near-black background, the Vanta logo and a progress bar that runs from violet to cyan with a moving dot (`vanta.script`, `bar-track.png`, `bar-fill.png`, `bar-dot.png`). The build hook `0600-vanta-themes` makes it the default theme (`plymouth-set-default-theme vanta`, `/etc/plymouth/plymouthd.conf` `Theme=vanta`) and rebuilds the initramfs so the theme is inside it. It shows on both legacy BIOS and UEFI boot.
 - **Startup splash (KDE Plasma splash while the desktop loads):** the Vanta Dark global theme package contains `contents/splash/Splash.qml` and its pictures. `/etc/xdg/kdeglobals` sets `[KSplash] Theme=org.vanta.dark.desktop` for every user, so the Vanta splash (dark background, logo, wordmark, violet-to-cyan progress bar) replaces the stock "Plasma made by KDE" splash. The user can change it in System Settings → Colors & Themes → Splash Screen.
-- **Login screen (SDDM):** the Vanta theme is in `/usr/share/sddm/themes/vanta/` (`theme.conf`, `Main.qml`, `metadata.desktop` with `QtVersion=6`, and pictures rendered at build time from the Vanta SVG files). `/etc/sddm.conf.d/zz-vanta.conf` selects it with `[Theme] Current=vanta`. It shows a near-black Vanta background, the Vanta logo above the sign-in box, the wordmark and tagline, Archivo Black and Barlow Condensed text, violet and cyan accents, a centered sign-in box and Restart / Shut Down buttons. The same files are on the live ISO and in an installed system. The same file turns off SDDM's on-screen keyboard (`[General] InputMethod=`), because that keyboard covered the login box; a tablet user can set `InputMethod=qtvirtualkeyboard` to get it back. Wayland sessions can still be picked with the session button.
+- **Login screen (SDDM):** the Vanta theme is in `/usr/share/sddm/themes/vanta/` (`theme.conf`, `Main.qml`, `metadata.desktop` with `QtVersion=6`, and pictures rendered at build time from the Vanta SVG files). The Vanta Look build hook also makes `/usr/share/sddm/themes/vanta-plain/`, a plain dark copy with no logo, no wordmark and neutral grey accents. `/etc/sddm.conf.d/zz-vanta.conf` selects the Vanta theme with `[Theme] Current=vanta`; Vanta Look writes `zzz-vanta-user.conf` later in the same folder when the user picks plain dark or turns branding off. It shows a near-black Vanta background, the Vanta logo above the sign-in box, the wordmark and tagline, Archivo Black and Barlow Condensed text, violet and cyan accents, a centered sign-in box and Restart / Shut Down buttons. The same files are on the live ISO and in an installed system. The same file turns off SDDM's on-screen keyboard (`[General] InputMethod=`), because that keyboard covered the login box; a tablet user can set `InputMethod=qtvirtualkeyboard` to get it back. Wayland sessions can still be picked with the session button.
 - **Lock screen (kscreenlocker):** the lock screen UI comes from the Plasma desktop shell package (`/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/`). The build hook adds a dark scrim, the Vanta logo, and a Vanta clock (Archivo Black time, Barlow Condensed date, violet and cyan accent line) to the installed `LockScreenUi.qml`, and copies the logo next to it. The patch also hides the **Virtual Keyboard** button and removes the **Sleep** and **Switch User** actions from the lock screen (`actionItems: []`), so the screen only asks for the password. The password box, unlock and the user avatar stay Plasma's own code, so unlocking stays safe. Vanta Look and the first-login script also set the lock screen wallpaper to the same Vanta picture as the desktop wallpaper (`~/.config/kscreenlockerrc`), so presets change the lock screen too. The user can still change the lock screen wallpaper in System Settings → Screen Locking → Appearance.
 
 ## What KDE Plasma already lets the user change
@@ -89,9 +107,9 @@ KDE is the most customisable mainstream desktop. Almost all of this works today,
 ## Still to do later (needs testing on a real screen or extra code)
 
 1. **More lock screen layout changes:** Vanta now sets the lock screen wallpaper, logo, clock and accent. A completely different lock screen layout needs QML work on the security screen, so keep changes small.
-2. **Window shapes:** rounded corners come from window decorations. Arbitrary window shapes need window-manager code and can break apps. Do not promise them.
-3. **Sounds and animations:** free/open sound pack and a Vanta animation preset. Not in the ISO yet.
-4. **One Vanta control centre:** Vanta Look is a simple preset picker. A full "Vanta Settings" app with a visual colour editor and one-click swap of boot, login and desktop is a later project.
+2. **Window shapes:** rounded corners use the third-party KDE Rounded Corners KWin effect (downloaded at build time from SourceForge, SHA-256 checked in `0700-vanta-look.hook.chroot`). Arbitrary window shapes still need window-manager code and can break apps. Do not promise them.
+3. **Sounds and animations:** Vanta now has four synthesised system sounds with a volume control and preview, and KDE animation speed control with a preview. A free/open sound pack with more sounds and per-event KDE sound mapping is a later addition.
+4. **One Vanta control centre:** Vanta Look is now the settings app for presets, sounds, animation, corners, panel, accent, wallpaper, fonts, login/boot and reset. A full visual colour editor for every KDE colour role, and editing boot menu (GRUB) themes from the window, are still later work.
 
 ## What has been seen on a real screen so far
 

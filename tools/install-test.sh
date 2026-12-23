@@ -251,14 +251,16 @@ if [ "$FAILS" -ne 0 ]; then
   echo "Some checks failed on the installed system."
   exit 1
 fi
-if [ "$PASSES" -lt 90 ]; then
-  echo "Expected at least 90 passing checks on the installed system, got $PASSES."
+if [ "$PASSES" -lt 120 ]; then
+  echo "Expected at least 120 passing checks on the installed system, got $PASSES."
   exit 1
 fi
 
 echo "== Screenshots:"
 ls -1 "$OUT/second"/req-*.png 2>/dev/null | head -n 20
 for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png \
+  req-look-sound.png req-look-animation.png req-look-corners.png req-look-panel.png req-look-panel-side.png \
+  req-look-accent.png req-look-wallpaper.png req-look-fonts.png req-look-branding.png req-look-reset.png \
   req-vanta-apps-firefox-progress.png req-vanta-apps-firefox-done.png req-vanta-apps-firefox-app.png \
   req-vanta-apps-chrome-progress.png req-vanta-apps-chrome-done.png req-vanta-apps-chrome-app.png \
   req-vanta-apps-vlc-progress.png req-vanta-apps-vlc-done.png req-vanta-apps-vlc-app.png \
@@ -283,5 +285,10 @@ for c in vanta-apps-firefox-progress vanta-apps-firefox-done vanta-apps-firefox-
   vanta-apps-offline-shot vanta-apps-offline-error vanta-apps-offline-restore \
   bottles-bottle-create bottles-bottle-install bottles-bottle-7zip bottles-bottle-gui; do
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Apps button check: $c"; exit 1; }
+done
+for c in look-descriptions look-sound-off look-sound-play look-animation look-corners-effect look-corners \
+  look-panel-top look-panel-left look-panel-options look-accent-cyan look-accent-custom \
+  look-wallpaper-custom look-wallpaper-bad look-fonts look-branding look-branding-on look-reset-everything; do
+  grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Look setting check: $c"; exit 1; }
 done
 echo "All install test checks passed on the installed system."

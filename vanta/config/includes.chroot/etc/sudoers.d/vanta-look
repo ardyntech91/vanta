@@ -1,0 +1,2 @@
+# Vanta Look may change the login screen and boot splash themes without a password.
+vanta ALL=(root) NOPASSWD: /usr/local/bin/vanta-look-system

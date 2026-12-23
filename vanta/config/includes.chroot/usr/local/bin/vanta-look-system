@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Vanta Look system helper (run as root through sudo).
+
+Changes the login screen theme (SDDM) and boot splash theme (Plymouth).
+Called by vanta-look with: vanta-look-system apply <login-theme> <boot-theme>.
+Login theme may be: vanta, vanta-plain, system.
+Boot theme may be: vanta, text.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+SDDM_THEMES = "/usr/share/sddm/themes"
+PLYMOUTH_THEMES = "/usr/share/plymouth/themes"
+SDDM_USER_CONF = "/etc/sddm.conf.d/zzz-vanta-user.conf"
+PLYMOUTH_CONF = "/etc/plymouth/plymouthd.conf"
+
+
+def run(cmd, timeout=240):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+    except Exception as exc:
+        return 1, "", str(exc)
+
+
+def read_plymouth_theme():
+    try:
+        sec = ""
+        for line in open(PLYMOUTH_CONF):
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                sec = line[1:-1]
+            elif sec == "Daemon" and line.startswith("Theme="):
+                return line.split("=", 1)[1].strip()
+    except Exception:
+        pass
+    return ""
+
+
+def resolve_login(want):
+    candidates = []
+    if want == "vanta":
+        candidates = ["vanta"]
+    elif want == "vanta-plain":
+        candidates = ["vanta-plain", "vanta"]
+    else:
+        candidates = ["breeze", "debian-breeze", "debian-theme", "vanta-plain", "vanta"]
+    for name in candidates:
+        if os.path.isdir(os.path.join(SDDM_THEMES, name)):
+            return name
+    return "vanta"
+
+
+def resolve_boot(want):
+    candidates = ["vanta", "text"] if want == "vanta" else ["text", "vanta"]
+    for name in candidates:
+        if os.path.isdir(os.path.join(PLYMOUTH_THEMES, name)):
+            return name
+    return "vanta"
+
+
+def apply(login_want, boot_want):
+    login = resolve_login(login_want)
+    boot = resolve_boot(boot_want)
+
+    os.makedirs(os.path.dirname(SDDM_USER_CONF), exist_ok=True)
+    with open(SDDM_USER_CONF, "w") as f:
+        f.write("# Vanta Look: login screen theme chosen in the Vanta settings app.\n")
+        f.write("[Theme]\nCurrent=%s\n" % login)
+    os.chmod(SDDM_USER_CONF, 0o644)
+
+    old_boot = read_plymouth_theme()
+    os.makedirs(os.path.dirname(PLYMOUTH_CONF), exist_ok=True)
+    with open(PLYMOUTH_CONF, "w") as f:
+        f.write("[Daemon]\nTheme=%s\n" % boot)
+    os.chmod(PLYMOUTH_CONF, 0o644)
+
+    note = ""
+    if old_boot != boot:
+        if shutil.which("plymouth-set-default-theme"):
+            run(["plymouth-set-default-theme", boot], timeout=60)
+        if shutil.which("update-initramfs"):
+            rc, out, err = run(["update-initramfs", "-u"], timeout=220)
+            if rc != 0:
+                note = " initramfs update failed: %s" % (err or out)
+    print("login=%s boot=%s%s" % (login, boot, note))
+    return 0
+
+
+def main(argv):
+    if len(argv) >= 4 and argv[1] == "apply":
+        return apply(argv[2], argv[3])
+    print("usage: vanta-look-system apply <login-theme> <boot-theme>", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
