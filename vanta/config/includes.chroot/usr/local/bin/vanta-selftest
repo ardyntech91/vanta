@@ -161,6 +161,28 @@ req_shot() {
   return 1
 }
 
+# Wait for a visible X window whose name or class matches (up to N seconds).
+# Prints the first window id and returns 0 when found.
+wait_window() {
+  name=$1
+  cls=${2:-}
+  max=${3:-60}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wid=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null | head -n 1)
+    if [ -z "$wid" ] && [ -n "$cls" ]; then
+      wid=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null | head -n 1)
+    fi
+    if [ -n "$wid" ]; then
+      echo "$wid"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
 # Save the display and login-manager state, to find out why a greeter can
 # appear on the screen while the desktop is still running.
 dump_debug() {
@@ -485,13 +507,45 @@ if [ "$DESKTOP" = 1 ]; then
   req_shot winapps && info "screenshot-winapps-host" "host saved req-winapps.png"
   pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1
   sleep 1
+
+  # Vanta Apps: the one-click Windows app installer window, opened from its
+  # desktop entry (the same command the application menu uses).
+  cat=$(asrun /usr/local/bin/vanta-apps --list 2>&1)
+  missing=""
+  for want in Firefox Chrome 7-Zip Notepad++ VLC Office Steam; do
+    echo "$cat" | grep -qi -- "$want" || missing="$missing $want"
+  done
+  if [ -z "$missing" ]; then
+    pass "vanta-apps-list" "Vanta Apps lists Firefox, Chrome, 7-Zip, Notepad++, VLC, Office and Steam"
+  else
+    fail "vanta-apps-list" "missing from list:$missing output=$(echo "$cat" | head -n 2 | tr '\n' ' ')"
+  fi
+  app_exec=$(sed -n 's/^Exec=//p' /usr/share/applications/vanta-apps.desktop 2>/dev/null | head -n 1)
+  ( asrun sh -c "${app_exec:-/usr/local/bin/vanta-apps}" >/tmp/vanta-apps-gui.log 2>&1 & )
+  va_wid=$(wait_window 'Vanta Apps' '' 30)
+  if [ -n "$va_wid" ]; then
+    pass "vanta-apps-window" "Vanta Apps window opened from the menu entry (window id $va_wid)"
+    sleep 1
+    if req_shot vanta-apps; then
+      pass "vanta-apps-screenshot" "host saved req-vanta-apps.png"
+    else
+      fail "vanta-apps-screenshot" "host did not take the Vanta Apps screenshot"
+    fi
+  else
+    req_shot vanta-apps >/dev/null 2>&1 || true
+    fail "vanta-apps-window" "Vanta Apps window did not open: $(head -n 3 /tmp/vanta-apps-gui.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  asrun xdotool windowclose "$va_wid" >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || true
+  sleep 1
 else
   fail "look-window" "skipped: no desktop session"
   fail "winapps-window" "skipped: no desktop session"
+  fail "vanta-apps-window" "skipped: no desktop session"
 fi
 
 # ---------- menu entries ----------
-for name in vanta-look vanta-windows-apps; do
+for name in vanta-look vanta-windows-apps vanta-apps; do
   f="/usr/share/applications/$name.desktop"
   ex=$(sed -n 's/^Exec=//p' "$f" 2>/dev/null | awk '{print $1}')
   ic=$(sed -n 's/^Icon=//p' "$f" 2>/dev/null)
@@ -620,19 +674,104 @@ if [ "$DESKTOP" = 1 ]; then
   fi
   pkill -u "$LIVE_UID" -f -i 'notepad' >/dev/null 2>&1
   sleep 1
+
+  # Vanta Apps: scripted install of one small app through the real window.
+  # --test-install opens the same GTK window and runs the same Install button
+  # code (download + vanta-windows-apps install-app) for 7-Zip.
+  rm -f /tmp/vanta-apps-result /tmp/vanta-apps-install.log
+  ( asrun timeout 420 /usr/local/bin/vanta-apps --test-install 7zip --result-file /tmp/vanta-apps-result >/tmp/vanta-apps-install.log 2>&1 & )
+  i=0
+  while [ "$i" -lt 300 ] && [ ! -s /tmp/vanta-apps-result ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 1
+  # The window stays open for 8 s after the result, so this shows the outcome.
+  if req_shot vanta-apps-install; then
+    pass "vanta-apps-install-screenshot" "host saved req-vanta-apps-install.png"
+  else
+    fail "vanta-apps-install-screenshot" "host did not save req-vanta-apps-install.png"
+  fi
+  res=$(cat /tmp/vanta-apps-result 2>/dev/null | head -n 1)
+  seven_fm=$(ls -1 "$LIVE_HOME/.wine/drive_c/Program Files/7-Zip/7zFM.exe" \
+                  "$LIVE_HOME/.wine/drive_c/Program Files (x86)/7-Zip/7zFM.exe" 2>/dev/null | head -n 1)
+  if echo "$res" | grep -q '^RESULT|ok|' && [ -n "$seven_fm" ]; then
+    pass "vanta-apps-install" "Vanta Apps downloaded and installed 7-Zip: $(echo "$res" | cut -d'|' -f3-)"
+  else
+    fail "vanta-apps-install" "result='${res:-missing}' exe='${seven_fm:-missing}' log=$(tail -n 3 /tmp/vanta-apps-install.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  # Wait for the Vanta Apps window to close before opening 7-Zip.
+  i=0
+  while [ "$i" -lt 15 ]; do
+    pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || break
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ -n "$seven_fm" ]; then
+    ( asrun timeout 240 /usr/local/bin/vanta-windows-apps run "$seven_fm" >/tmp/vanta-apps-7zip.log 2>&1 & )
+    z_wid=$(wait_window '7-Zip' '7zFM' 60)
+    if [ -n "$z_wid" ]; then
+      sleep 3
+      asrun xdotool windowactivate --sync "$z_wid" >/dev/null 2>&1 || true
+      sleep 1
+      if req_shot vanta-apps-7zip; then
+        pass "vanta-apps-run" "7-Zip File Manager from the Vanta Apps install shows its window (id $z_wid, screenshot req-vanta-apps-7zip.png)"
+      else
+        fail "vanta-apps-run" "7-Zip window found (id $z_wid) but the host did not save req-vanta-apps-7zip.png"
+      fi
+      asrun xdotool windowclose "$z_wid" >/dev/null 2>&1 || true
+      sleep 2
+      pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+    else
+      req_shot vanta-apps-7zip >/dev/null 2>&1 || true
+      fail "vanta-apps-run" "7-Zip File Manager window did not open: $(tail -n 3 /tmp/vanta-apps-7zip.log 2>/dev/null | tr '\n' ' ')"
+    fi
+  else
+    fail "vanta-apps-run" "skipped: 7-Zip was not installed by Vanta Apps"
+  fi
+  asrun wineserver -k >/dev/null 2>&1 || true
+  sleep 1
 fi
 
 # ---------- Flatpak and Bottles ----------
 fv=$(asrun flatpak --version 2>&1 | head -n 1)
 info "flatpak" "${fv:-missing}"
+BOTTLES_OK=0
 if asrun flatpak info --system com.usebottles.bottles >/dev/null 2>&1; then
+  BOTTLES_OK=1
   pass "bottles" "Bottles is installed for all users"
 elif asrun flatpak info --user com.usebottles.bottles >/dev/null 2>&1; then
+  BOTTLES_OK=1
   pass "bottles" "Bottles is installed for the live user"
 else
   fail "bottles" "Bottles is not in the live image (the helper can install it from Flathub)"
 fi
 info "flatpak-remotes" "$(asrun flatpak remotes 2>&1 | head -n 3 | tr '\n' ' ')"
+
+# Launch Bottles itself (not only the helper check) and wait for its window.
+if [ "$BOTTLES_OK" = 1 ] && [ "$DESKTOP" = 1 ]; then
+  ( asrun timeout 240 flatpak run com.usebottles.bottles >/tmp/vanta-bottles.log 2>&1 & )
+  b_wid=$(wait_window 'Bottles' '.*[Bb]ottles.*' 120)
+  if [ -n "$b_wid" ]; then
+    sleep 4
+    if req_shot bottles; then
+      pass "bottles-launch" "Bottles window opened in the VM (window id $b_wid, screenshot req-bottles.png)"
+    else
+      fail "bottles-launch" "Bottles window found (id $b_wid) but the host did not save req-bottles.png"
+    fi
+    asrun xdotool windowclose "$b_wid" >/dev/null 2>&1 || true
+  else
+    req_shot bottles >/dev/null 2>&1 || true
+    fail "bottles-launch" "Bottles window did not open: $(tail -n 4 /tmp/vanta-bottles.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  asrun flatpak kill com.usebottles.bottles >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -f 'com.usebottles.bottles' >/dev/null 2>&1 || true
+  sleep 3
+elif [ "$BOTTLES_OK" = 1 ]; then
+  fail "bottles-launch" "skipped: no desktop session"
+else
+  fail "bottles-launch" "skipped: Bottles is not installed"
+fi
 
 # ---------- Calamares installer ----------
 if [ "$MODE" = installed ]; then
