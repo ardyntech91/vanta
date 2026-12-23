@@ -7,20 +7,20 @@ Vanta is Tarik's custom Linux operating system. It starts from Debian 13 (trixie
 | Part | State |
 |---|---|
 | ISO recipe | Works. GitHub Actions builds the ISO for free in the cloud. |
-| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 42 of 42 checks (run 31). |
-| Vanta look before the desktop | Vanta boot splash (Plymouth), Vanta startup splash, Vanta login screen and Vanta lock screen were seen in real QEMU boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. |
+| Live desktop | Boots to the Vanta desktop in a virtual machine (QEMU with KVM). The live self-test passed 49 of 49 checks in both boots (run 51230410767). |
+| Vanta look before the desktop | Vanta boot menu (GRUB on UEFI and on the installed disk, ISOLINUX on BIOS), Vanta boot splash (Plymouth), Vanta startup splash, Vanta login screen and Vanta lock screen were seen in real QEMU boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. |
 | Vanta Look | Works in the live test: all four presets change colours and wallpaper, reset returns colours and wallpaper to Vanta Dark, and running the first-login script again does nothing. |
 | Windows apps | Tested in the live VM: Wine setup creates the Wine prefix and sets Windows 10 mode, Wine Notepad opens on the Vanta desktop, Bottles is installed from Flathub, and 32-bit and 64-bit Windows support are both installed. |
-| Installer | Calamares loads the Vanta branding and the desktop shows an **Install Vanta** icon. A full install to a disk is not tested yet. |
-| Not tested yet | A full disk install, VirtualBox itself, real PC hardware, and an install to a real disk with the Vanta login screen after install. |
+| Installer | The automatic install test (run 51230410767) installed Vanta from the ISO to a 25 GiB virtual disk with Calamares in both boots: legacy BIOS at 1024x768 and UEFI at 1920x1080. The installed disk boots with no live session, shows the Vanta GRUB menu, boots to the Vanta login and desktop, and the installed self-test passed 52 of 52 checks. The installed lock screen hides the Virtual Keyboard button and the Sleep and Switch User actions. |
+| Not tested yet | VirtualBox itself, real PC hardware, and an install to a real disk. |
 
-Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots it in a virtual machine, runs the self-test inside the live system, and saves the report and screenshots. See [docs/SELF-TEST.md](docs/SELF-TEST.md).
+Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots it in a virtual machine, runs the self-test inside the live system, and saves the report and screenshots. A third job installs Vanta to a virtual disk and runs the self-test on the installed system. See [docs/SELF-TEST.md](docs/SELF-TEST.md).
 
 ## Download the tested ISO
 
-- Tested build (run 31, 42 of 42 checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080): https://github.com/ardyntech91/vanta/actions/runs/51136498558 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
+- Tested build (run 51230410767, 49 of 49 live checks passed in both boots: BIOS 1024x768 and UEFI 1920x1080; installed self-test 52 of 52): https://github.com/ardyntech91/vanta/actions/runs/51230410767 . Download the artifacts `vanta-iso-part1`, `vanta-iso-part2` and `vanta-iso-part3`, unzip them, and join the parts with `Join-Vanta-ISO.bat`. GitHub deletes artifacts after 14 days; a new push or a manual run builds a new one for free.
 - Release page with steps and the ISO fingerprint: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test
-- ISO SHA-256: `05e51d040d07e3d46463ff771961976442bf9c4aa13edf705d69ddaf062965d2`
+- ISO SHA-256: `f17802aad53257b3c1759177344ccc8dd8547a55b4fc8875a2b97bd94f9e4361`
 
 ## Start here
 
@@ -40,7 +40,7 @@ Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots 
 |---|---|
 | `vanta/auto/config` | live-build settings: Debian 13, 64-bit PC, live user `vanta` |
 | `vanta/config/package-lists/vanta.list.chroot` | The programs in the live system, all from Debian's official repositories |
-| `vanta/config/bootloaders/` | Boot menu settings: ISOLINUX and GRUB start the live system after 5 seconds |
+| `vanta/config/bootloaders/` | Vanta boot menus: GRUB theme (`theme.txt`, background, PF2 fonts, highlight tiles) and ISOLINUX menu; the normal entry starts after 5 seconds |
 | `vanta/config/includes.chroot/usr/share/backgrounds/vanta/` | Wallpaper SVGs (sources) and build-time PNGs for all four presets |
 | `vanta/config/includes.chroot/usr/share/pixmaps/vanta-logo.svg` | Vanta logo |
 | `vanta/config/includes.chroot/usr/share/color-schemes/` | `VantaDark`, `VantaCyber`, `VantaAmethyst`, `VantaLight` colour schemes |
@@ -55,11 +55,12 @@ Every push to `vanta/**`, `tools/**` or the workflow builds the ISO, then boots 
 | `vanta/config/includes.chroot/usr/local/bin/vanta-selftest` | Self-test that runs only inside the automatic test VM |
 | `vanta/config/includes.chroot/usr/local/bin/vanta-live-session` | Makes live automatic login use the X11 Plasma session |
 | `vanta/config/includes.chroot/etc/calamares/branding/vanta/` | Calamares installer branding |
-| `vanta/config/hooks/normal/` | Build hooks: Bottles from Flathub, 32-bit Wine, Calamares branding, Vanta installer icon, live units, login screen / boot splash / lock screen setup (`0600-vanta-themes`) |
-| `vanta/config/bootloaders/` | Boot menu overrides (5-second start, no key press needed) |
+| `vanta/config/hooks/normal/` | Build hooks: Bottles from Flathub, 32-bit Wine, Calamares branding, Vanta installer icon, live units and install test, installed GRUB theme and lock screen patch (`0600-vanta-themes`), Calamares shellprocess module for installed tweaks |
+| `vanta/config/includes.chroot/etc/calamares/modules/shellprocess.conf` | Runs `vanta-install-tweaks` in the new system before the bootloader is installed |
 | `build-iso.sh` | Builds the ISO on a Debian 13 or Ubuntu 24.04+ computer |
-| `.github/workflows/build-iso.yml` | Builds the ISO, boots it in QEMU and runs the self-test, free on GitHub |
+| `.github/workflows/build-iso.yml` | Builds the ISO, boots it in QEMU, runs the live self-test, and runs the disk install test, free on GitHub |
 | `tools/boot-test.sh` | Boots an ISO in QEMU and collects the self-test report and screenshots |
+| `tools/install-test.sh` | Runs the full disk install test: phase 1 installs to a virtual disk, phase 2 boots the installed disk and collects the report and screenshots |
 | `tools/` | Artwork rendering, preset wallpaper generator, font downloader (`fetch-fonts.sh`), permission fixer, VM boot test (`boot-test.sh`) |
 | `Join-Vanta-ISO.bat` | Windows helper: joins the three ISO parts into one ISO file |
 
