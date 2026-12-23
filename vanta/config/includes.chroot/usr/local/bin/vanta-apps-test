@@ -344,7 +344,7 @@ if [ -s "$custom_exe" ]; then
     req_shot vanta-apps-custom-app >/dev/null 2>&1 || true
     fail "vanta-apps-custom-app" "chosen .exe window did not open: $(tail -n 4 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
   fi
-  pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -x '7zFM.exe' >/dev/null 2>&1 || true
   i=0
   while [ "$i" -lt 120 ] && [ ! -s /tmp/vanta-apps-result ]; do
     sleep 1
@@ -363,7 +363,7 @@ if [ -s "$custom_exe" ]; then
     fail "vanta-apps-custom-install" "result='${VA_RES:-missing}' log=$(tail -n 4 /tmp/vanta-apps-custom.log 2>/dev/null | tr '\n' ' ')"
   fi
   wait_app_closed
-  pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -x '7zFM.exe' >/dev/null 2>&1 || true
   asrun wineserver -k >/dev/null 2>&1 || true
   sleep 1
 else
@@ -468,7 +468,7 @@ if asrun flatpak info --system com.usebottles.bottles >/dev/null 2>&1 || \
         req_shot vanta-apps-bottle-7zip >/dev/null 2>&1 || true
         fail "bottles-bottle-7zip" "7-Zip window from bottle did not open: $(tail -n 5 /tmp/vanta-bottles-7zip.log 2>/dev/null | tr '\n' ' ')"
       fi
-      pkill -u "$LIVE_UID" -f '7zFM\.exe' >/dev/null 2>&1 || true
+      pkill -u "$LIVE_UID" -x '7zFM.exe' >/dev/null 2>&1 || true
       asrun timeout 60 flatpak run --filesystem=home --command=bottles-cli com.usebottles.bottles stop -b "$BOTTLE" >/dev/null 2>&1 || true
     else
       fail "bottles-bottle-7zip" "skipped: 7zFM.exe was not installed in bottle $BOTTLE"
