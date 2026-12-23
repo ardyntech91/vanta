@@ -81,6 +81,47 @@ test artifact.
   program arguments, and sends keys with `xdotool` in the X11 session. It does
   not click through the installers' graphical wizard.
 
+## Vanta Apps window (no terminal needed)
+
+The installed system has a **Vanta Apps** window. Open the application menu and
+click **Vanta Apps**.
+
+The window lists common Windows programs:
+
+- Firefox and Google Chrome installers (browsers)
+- 7-Zip
+- Notepad++
+- VLC media player
+- Steam
+- Microsoft Office / Word: a helper note explains that Vanta does not download
+  Office from unknown sites. Use an official Microsoft installer, or a native
+  app such as LibreOffice.
+
+For each app, click **Install**. The window downloads the installer and runs it
+in the Vanta Wine folder (`~/.wine`) with the existing `vanta-windows-apps`
+helper. It shows a progress bar and a clear success or error message. If the
+download fails, for example with no internet, it says plainly that the
+download failed and the app was not installed.
+
+The window also has **Open Bottles**, **Choose your own .exe...** and **Close**
+buttons.
+
+![Vanta Apps window](vanta-apps.png)
+
+![Vanta Apps after it installed 7-Zip](vanta-apps-install.png)
+
+In the live test, **Vanta Apps** is opened from its menu entry. The test checks
+the list, runs a scripted install of 7-Zip through the same window code, saves
+the result screenshot above, then opens the installed 7-Zip File Manager on
+the desktop:
+
+![7-Zip File Manager opened after the Vanta Apps install](vanta-apps-7zip.png)
+
+The same test starts **Bottles** itself (not only the `vanta-windows-apps`
+helper) and takes a screenshot of its window:
+
+![Bottles window on the Vanta desktop](bottles.png)
+
 ## Coverage ladder
 
 | Step | Tool | What it covers | Limits |
@@ -95,6 +136,7 @@ test artifact.
 - **Wine** (64-bit) and **Winetricks** from Debian's official repositories. This is what runs a single Windows program directly.
 - **Bottles** (`com.usebottles.bottles`) from **Flathub**, its official source. A build hook installs it into the ISO. If the download fails during the build, the ISO still builds and the helper can install Bottles later.
 - **Flatpak** from Debian, so Bottles and other Flathub apps can be installed and updated.
+- **Vanta Apps** window: open the application menu and click **Vanta Apps**. It lists common Windows apps and installs the one you click, with a progress bar and a clear success or error message. No terminal is needed. See the screenshots above.
 - **Vanta Windows Apps** helper: open the application menu and click **Vanta Windows Apps**. It can:
   - open Bottles (and install it from Flathub first if it is missing),
   - install Bottles from Flathub,
@@ -135,5 +177,17 @@ Each Bottle from Bottles has its own prefix and settings.
 - The test runs under X11 in QEMU with virtual graphics and no GPU. Games,
   hardware acceleration, USB dongles, DRM and installers that need a real
   Windows kernel were not tested.
-- Bottles was checked as installed (system Flatpak); running Bottles itself
-  and installing an app inside a Bottle was not part of this test.
+- Bottles was started in the VM and its window was seen in the screenshot.
+  Installing an app inside a Bottle, and creating a new Bottle, were not
+  tested.
+- The Vanta Apps buttons for Firefox, Chrome, VLC, Steam and Office were not
+  tested by the automatic test. Only the 7-Zip install was run through the
+  window. The Office row is a note, not a download.
+- The **Choose your own .exe...** file picker was not tested by the automatic
+  test. The **Open Bottles** button uses the same helper path that starts
+  Bottles in the test.
+- The offline error message was not triggered in the automatic test (the test
+  VM has internet). The download code catches network errors and shows a plain
+  failure message in the window.
+- Another test point: the window list at 1024x768 may need a scroll to see the
+  Office row. The list scrolls with the mouse wheel or the scrollbar.

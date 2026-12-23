@@ -10,7 +10,7 @@ Every time GitHub builds the Vanta ISO, two boot jobs start the ISO in a virtual
    - `vanta-iso-parts-sha256`: checksums of the three parts.
 2. **Boot jobs** (`boot-test`, two jobs in parallel): start the ISO in QEMU (the free virtual machine program) with KVM hardware acceleration, 4 GB RAM and no screen. One job boots legacy BIOS at 1024x768; the other boots UEFI (OVMF) at 1920x1080. Each gives the virtual machine a shared folder (9p), takes a screenshot every 2 seconds for the first 50 seconds (to catch the boot splash) and every 5 seconds after that, and takes extra screenshots when the self-test asks for one (lock screen and login screen).
 3. **Self-test inside Vanta** (`vanta-selftest`): the ISO contains a small self-test. It starts only when it finds the shared folder, so a normal boot never runs it. It waits for the live desktop, then checks the desktop, the presets, the Vanta helpers, the Vanta theme files, Wine, Bottles and the installer branding. Then it locks the screen, asks for a screenshot, unlocks, logs out to the login screen, asks for a screenshot, and turns automatic login back on. Results go to `report.txt` in the shared folder.
-4. **Upload and result**: the report, the self-test logs (`vanta-selftest.log`, `lock.log`, `session.log`, `vt-state.txt`, `sddm-greeter.log`), Calamares' test log and all screenshots (`shot-*.png`, `req-lock*.png`, `req-login.png`) are uploaded as the artifacts `vanta-boot-test-bios-1024x768` and `vanta-boot-test-uefi-1920x1080`. A job fails if the report is missing or has a `FAIL` line.
+4. **Upload and result**: the report, the self-test logs (`vanta-selftest.log`, `lock.log`, `session.log`, `vt-state.txt`, `sddm-greeter.log`), Calamares' test log and all screenshots (`shot-*.png`, `req-*.png`, including `req-vanta-apps.png`, `req-vanta-apps-install.png`, `req-vanta-apps-7zip.png` and `req-bottles.png`) are uploaded as the artifacts `vanta-boot-test-bios-1024x768` and `vanta-boot-test-uefi-1920x1080`. A job fails if the report is missing or has a `FAIL` line.
 5. **Install jobs** (`install-test`, two jobs in parallel: BIOS 1024x768 and UEFI 1920x1080): these prove that Vanta installs to a disk and starts again from that disk. The job runs `tools/install-test.sh` in two phases:
    - **Phase 1 (`first`)**: boots the ISO with an empty 25 GiB virtual disk and a shared folder that contains a file named `install-mode`. In the live system, `vanta-install-test` starts the real Calamares window and drives it with `xdotool`: Welcome, Location, Keyboard, Partitions (click **Erase disk**), Users (pre-filled `Vanta User` / `vanta`, password typed in both boxes), Summary, Install. The host reads the screen text with `tesseract` OCR to find each step. Calamares then installs Vanta to the virtual disk. The screenshots `req-install-*.png`, the report `install-report.txt` and the Calamares log are uploaded.
    - **Phase 2 (`second`)**: boots only the installed virtual disk (no ISO) with the same UEFI variables, so the installed GRUB menu and system start by themselves. The installed system runs the same self-test in **installed** mode (it sees that `/` is on the disk, not a live overlay). Screenshots show the installed GRUB menu, the installed desktop, Vanta Look and the lock and login screens; `share/report.txt` has the installed checks. In the installed test, `vanta-test-run` starts `vanta-perf-test` before the self-test (cold boot time and idle RAM 60 s after the desktop, written as `PERF|` lines and `PASS|installed-boot-time` / `PASS|installed-idle-ram`, plus `perf-diagnostics.txt`) and `vanta-winapp-test` after it (downloads, installs, opens and checks Notepad++ and 7-Zip, with screenshots `req-winapp-npp.png` and `req-winapp-7zip.png`). On a normal boot and on the live ISO there is no host share, so those scripts exit at once. The job fails if the install report does not end with `DONE|ok=1`, if the installed report has a `FAIL` line or fewer than 42 passes, if a `PERF|` line or `winapp` check is missing, or if the required screenshots are missing.
@@ -24,9 +24,10 @@ Every time GitHub builds the Vanta ISO, two boot jobs start the ISO in a virtual
 | Installer icon | the desktop icon says **Install Vanta** |
 | Vanta Look | the dialog opens; each preset (`vanta-cyber`, `vanta-amethyst`, `vanta-light`, `vanta-dark`) sets its colour scheme, wallpaper and marker; `reset` puts back the Vanta Dark colours and wallpaper; `list` marks the current preset |
 | First-login script | a second run changes nothing |
-| Menu entries | `vanta-look.desktop` and `vanta-windows-apps.desktop` exist, their commands are executable, their icons exist |
+| Menu entries | `vanta-look.desktop`, `vanta-windows-apps.desktop` and `vanta-apps.desktop` exist, their commands are executable, their icons exist |
+| Vanta Apps | the window lists Firefox, Chrome, 7-Zip, Notepad++, VLC, Office and Steam; the window opens from the menu entry (`vanta-apps-window`) and a screenshot is saved; a scripted install of 7-Zip through the same window code writes `Done: 7-Zip is installed.` and the result screenshot is saved; the installed 7-Zip File Manager opens on the desktop with a test archive and a screenshot is saved |
 | Vanta Windows Apps | the dialog opens; `wine --version` works; `wine-setup` creates the Wine prefix, sets Windows 10 mode, and a second run is quick; `wine notepad` opens |
-| Bottles | installed as a system Flatpak; flatpak remote `flathub` exists |
+| Bottles | installed as a system Flatpak; flatpak remote `flathub` exists; Bottles itself starts and shows a window on the desktop (`bottles-launch`, screenshot `req-bottles.png`) |
 | Installer | `settings.conf` says `branding: vanta`; `branding.desc`, `show.qml` and the two PNG images exist; Calamares starts headless and logs `Loaded branding component "vanta"` |
 | Vanta login screen | SDDM theme files (`theme.conf`, `Main.qml`, `metadata.desktop` with `QtVersion=6`, `bg.png`, `logo.png`) are installed; `/etc/sddm.conf.d/zz-vanta.conf` selects `Theme Current=vanta`; the SDDM greeter starts with the theme; screenshot `req-login.png` is taken; automatic login works again afterwards (`login-autologin`) |
 | Vanta fonts | Archivo Black and Barlow Condensed files are installed and known to fontconfig |
@@ -38,7 +39,7 @@ Every time GitHub builds the Vanta ISO, two boot jobs start the ISO in a virtual
 | Performance (installed test only) | `installed-boot-time`: cold boot from the GRUB menu (5 s timeout) to `plasmashell` running, from `/proc/uptime`; `installed-idle-ram`: `MemTotal - MemAvailable` 60 s after the desktop with nothing open. `PERF|` lines also record kernel time, host elapsed time, available/total/free/cached RAM and when the first-login look was applied. See [PERFORMANCE.md](PERFORMANCE.md). |
 | Windows apps (installed test only) | `winapp-download`: Notepad++ 8.9.9.1 x64 and 7-Zip x64 installers downloaded inside the VM; `winapp-notepadpp-install`, `winapp-notepadpp-save` (typed text saved with Ctrl+S is in the file on disk), `winapp-notepadpp-window` (visible window and screenshot); `winapp-7zip-install`, `winapp-7zip-archive` (`7z` creates and lists an archive of the saved file), `winapp-7zip-window` (7-Zip File Manager window and screenshot). See [WINDOWS-APPS.md](WINDOWS-APPS.md). |
 
-The live self-test has 49 checks. The installed self-test has 61 checks (52
+The live self-test has 57 checks. The installed self-test has 69 checks (60
 from the self-test plus 2 performance checks and 7 Windows app checks). The
 report uses one line per check: `PASS|name|detail`, `FAIL|name|detail` or
 `INFO|name|detail`, and ends with `DONE|pass=N fail=M`.
@@ -60,12 +61,5 @@ sh tools/boot-test.sh vanta/live-image-amd64.hybrid.iso boot-test 1500
 The script boots the ISO, presses nothing (the boot menu starts by itself after 5 seconds), waits for `report.txt` to end with `DONE`, stops the virtual machine, and prints the report and the list of files. To boot UEFI at 1920x1080 instead, run:
 
 ```sh
-VANTA_FIRMWARE=uefi VANTA_VIDEO=1920 sh tools/boot-test.sh vanta/live-image-amd64.hybrid.iso boot-test-uefi 1800
+VANTA_FUJITSU=1
 ```
-
-This needs the `ovmf` package for the UEFI firmware files.
-
-## Limits
-
-- QEMU is not VirtualBox. The test proves the ISO boots, installs to a virtual disk and starts again from that disk on emulated hardware. VirtualBox has its own graphics and USB code, so a VirtualBox test in [TEST-PLAN.md](TEST-PLAN.md) is still worth doing with your own eyes. The test screenshots show the boot menu, boot splash, startup splash, lock screen and login screen in QEMU only.
-- The install test uses a virtual disk in QEMU only. It does not touch a real disk, and it does not test Wi-Fi, sound, suspend or real graphics cards. That is Phase 4 in [ROADMAP.md](ROADMAP.md).
