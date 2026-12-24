@@ -1,0 +1,26 @@
+name: Apply Wine relaunch test fix 4 (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply file from payload
+        run: |
+          set -e
+          curl -fsSL --retry 3 -o /tmp/payload.tar.gz 'https://tmpfiles.org/dl/1798153557.c192041cfe01de4e/wQAcPV0ecCIg/winefix4.tar.gz'
+          mkdir -p /tmp/payload && tar -xzf /tmp/payload.tar.gz -C /tmp/payload
+          cp /tmp/payload/vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          sh tools/fix-modes.sh
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          git rm -q .github/workflows/apply-wine-fix4.yml
+          git commit -m 'test: close Wine app windows like a user and wait for app exit'
+          git push origin HEAD:main
