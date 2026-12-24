@@ -53,13 +53,16 @@ if [ "$VID" = 1920 ]; then
 fi
 
 MON="$OUT/monitor.sock"
-rm -f "$MON" "$SHARE/report.txt" "$SHARE/shot-request" "$SHARE/shot-ack" "$OUT/qemu.pid"
+rm -f "$MON" "$SHARE/report.txt" "$SHARE/shot-request" "$SHARE/shot-ack" "$OUT/qemu.pid" \
+  "$SHARE/audio-on.wav" "$SHARE/audio-off.wav" "$OUT/qemu-audio.wav"
 
 echo "Starting the VM with $ISO (firmware=$FW, video=$VID)"
 # 4096 MB RAM gives KDE Plasma and Wine enough room to work without swapping.
 qemu-system-x86_64 \
   $ACCEL -smp 2 -m 4096 -machine q35 $VIDEO_ARGS $FIRMWARE_ARGS -display none \
   -drive "file=$ISO,media=cdrom,readonly=on" -boot order=d \
+  -audiodev wav,id=snd0,path=$OUT/qemu-audio.wav \
+  -device intel-hda -device hda-output,audiodev=snd0 \
   -netdev user,id=net0 -device e1000,netdev=net0 \
   -virtfs "local,path=$SHARE,mount_tag=hostshare,security_model=none" \
   -serial "file:$OUT/serial.log" \

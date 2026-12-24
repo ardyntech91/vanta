@@ -1,0 +1,575 @@
+#!/bin/sh
+# Vanta reboot persistence test (installed system, test host share only).
+#
+# The test host (tools/install-test.sh) boots the installed disk several times.
+# Each boot reads the phase name from /mnt/vanta-host/reboot-phase, checks
+# that the settings saved in the previous boot are still applied, takes a
+# screenshot through the host, and saves the settings for the next boot.
+# Results are appended to /mnt/vanta-host/reboot-report.txt.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+REPORT="$HOST/reboot-report.txt"
+LOG=/tmp/vanta-reboot.log
+DONE="$HOST/reboot-done"
+PHASE_FILE="$HOST/reboot-phase"
+SDDMZ=/etc/sddm.conf.d/zzz-vanta-user.conf
+SDDM_TEST=/etc/sddm.conf.d/zzz-vanta-test-greeter.conf
+
+mkdir -p "$HOST"
+if ! mountpoint -q "$HOST" 2>/dev/null; then
+  modprobe 9p 2>/dev/null || true
+  modprobe 9pnet_virtio 2>/dev/null || true
+  mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null || exit 0
+fi
+[ -f "$HOST/reboot-mode" ] || exit 0
+
+PHASE=$(head -n 1 "$PHASE_FILE" 2>/dev/null | tr -cd 'a-z0-9-')
+[ -n "$PHASE" ] || exit 1
+
+: > "$LOG"
+[ -f "$REPORT" ] || : > "$REPORT"
+
+say() {
+  echo "$*" >> "$LOG"
+  echo "$*" >> "$REPORT"
+  if [ -e /dev/ttyS0 ]; then
+    echo "VANTA-REBOOT|$*" >> /dev/ttyS0 2>/dev/null || true
+  fi
+}
+pass() { say "PASS|$1|$2"; }
+fail() { say "FAIL|$1|$2"; }
+info() { say "INFO|$1|$2"; }
+
+done_phase() {
+  printf '%s\n' "$PHASE" > "$DONE"
+}
+
+cfg() {
+  python3 - "$@" <<'PY'
+import configparser
+import sys
+path, section, key = sys.argv[1], sys.argv[2], sys.argv[3]
+c = configparser.RawConfigParser(strict=False, interpolation=None)
+c.optionxform = str
+try:
+    c.read(path)
+    print(c.get(section, key, fallback=""))
+except Exception:
+    print("")
+PY
+}
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+if [ -z "$LIVE_USER" ] || ! getent passwd "$LIVE_USER" >/dev/null 2>&1; then
+  fail "reboot-$PHASE" "no user found"
+  done_phase
+  exit 0
+fi
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+
+wait_desktop() {
+  i=0
+  while [ "$i" -lt 120 ]; do
+    pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
+    sleep 2
+    i=$((i + 1))
+  done
+  return 1
+}
+
+setup_env() {
+  PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+  for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+    val=""
+    if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+      val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+    fi
+    export "$v=$val"
+  done
+  SESSION_TYPE=x11
+  [ -n "$WAYLAND_DISPLAY" ] && SESSION_TYPE=wayland
+}
+
+asrun() {
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE="$SESSION_TYPE" \
+    "$@"
+}
+
+look_get() { asrun /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
+look_set() {
+  out=$(asrun /usr/local/bin/vanta-look set "$1" "$2" 2>&1)
+  rc=$?
+  [ "$rc" -eq 0 ] || info "look-set-fail" "$1=$2 rc=$rc out=$(echo "$out" | tr '\n' ' ')"
+  return "$rc"
+}
+
+req_shot() {
+  rm -f "$HOST/shot-ack" "$HOST/shot-request" "$HOST/shot-stats.txt"
+  printf '%s\n' "$1" > "$HOST/shot-request"
+  i=0
+  while [ "$i" -lt 45 ]; do
+    if [ -e "$HOST/shot-ack" ]; then
+      rm -f "$HOST/shot-ack" "$HOST/shot-request"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  rm -f "$HOST/shot-request"
+  return 1
+}
+
+stat_of() {
+  sed -n "s/^$1=//p" "$HOST/shot-stats.txt" 2>/dev/null | head -n 1
+}
+
+wait_window() {
+  name=$1
+  cls=${2:-}
+  max=${3:-30}
+  minh=${4:-100}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+    if [ -z "$wids" ] && [ -n "$cls" ]; then
+      wids=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null)
+    fi
+    for wid in $wids; do
+      geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+      w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      if [ "$w" -ge 200 ] && [ "$h" -ge "$minh" ]; then
+        echo "$wid"
+        return 0
+      fi
+    done
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+window_shot() {
+  # window_shot <shot-name> <window title> <class> <command...>
+  sname=$1
+  wtitle=$2
+  wclass=$3
+  shift 3
+  pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1 || true
+  ( asrun "$@" >/tmp/vanta-reboot-window.log 2>&1 & )
+  wid=$(wait_window "$wtitle" "$wclass" 25 100)
+  sleep 2
+  if [ -n "$wid" ] && req_shot "$sname"; then
+    pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1 || true
+    return 0
+  fi
+  pkill -u "$LIVE_UID" -x kdialog >/dev/null 2>&1 || true
+  return 1
+}
+
+is_effect_loaded() {
+  want=$1
+  for ifc in org.kde.kwin.Effects org.kde.KWin.Effects; do
+    cv=$(asrun qdbus6 org.kde.KWin /Effects "$ifc.isEffectLoaded" kwin4_effect_shapecorners 2>/dev/null | head -n 1)
+    if [ "$cv" = "$want" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+restore_autologin() {
+  rm -f "$SDDM_TEST"
+  [ -f /tmp/vanta-reboot-sddm.conf.bak ] && cp /tmp/vanta-reboot-sddm.conf.bak /etc/sddm.conf
+  rm -f /tmp/vanta-reboot-sddm.conf.bak
+  systemctl restart sddm >/dev/null 2>&1 || true
+  i=0
+  while [ "$i" -lt 90 ]; do
+    pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
+    sleep 2
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# Show the real SDDM login screen, take a screenshot and check its pixels.
+# $1 = tag; sets GREETER_OK=1 on success, THEME_LINE and VIO/CYAN/BRIGHT.
+greeter_shot() {
+  tag=$1
+  GREETER_OK=0
+  THEME_LINE=""
+  VIO=""; CYAN=""; BRIGHT=""
+  rm -f "$SDDM_TEST"
+  cp /etc/sddm.conf /tmp/vanta-reboot-sddm.conf.bak 2>/dev/null || true
+  if [ -f /etc/sddm.conf ]; then
+    sed -i 's/^User=.*/User=/' /etc/sddm.conf
+  fi
+  printf '[Autologin]\nUser=\nRelogin=false\n' > "$SDDM_TEST"
+  systemctl restart sddm >/dev/null 2>&1 || true
+  i=0
+  GREETER=0
+  while [ "$i" -lt 60 ]; do
+    pgrep -f sddm-greeter >/dev/null 2>&1 && { GREETER=1; break; }
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ "$GREETER" = 1 ]; then
+    sleep 8
+    THEME_LINE=$(grep 'Loading theme configuration from' /var/log/sddm.log 2>/dev/null | tail -n 1)
+    if req_shot "reboot-$tag-login"; then
+      VIO=$(stat_of violet)
+      CYAN=$(stat_of cyan)
+      BRIGHT=$(stat_of bright)
+      GREETER_OK=1
+    fi
+  fi
+  restore_autologin || true
+  setup_env
+  sleep 2
+}
+
+# ---------- dispatch by phase ----------
+if [ "$PHASE" = setup ]; then
+  if ! wait_desktop; then
+    fail "reboot-setup" "desktop did not start after reboot"
+    done_phase
+    exit 0
+  fi
+  setup_env
+  sleep 2
+  asrun /usr/local/bin/vanta-look reset >/dev/null 2>&1 || true
+  sleep 2
+  look_set sound_enabled off
+  look_set sound_volume 35
+  if [ "$(look_get sound_enabled)" = off ] && [ "$(look_get sound_volume)" = 35 ]; then
+    pass "reboot-setup" "clean baseline; sound off and volume 35 saved for the next reboot"
+  else
+    fail "reboot-setup" "conf=$(look_get sound_enabled)/$(look_get sound_volume)"
+  fi
+  done_phase
+  exit 0
+fi
+
+if ! wait_desktop; then
+  fail "reboot-$PHASE" "desktop did not start after reboot"
+  done_phase
+  exit 0
+fi
+setup_env
+sleep 2
+
+case "$PHASE" in
+sound)
+  en=$(look_get sound_enabled)
+  vol=$(look_get sound_volume)
+  if [ "$en" = off ] && [ "$vol" = 35 ]; then
+    pass "reboot-sound-config" "after reboot look.conf still has sound_enabled=off sound_volume=35"
+  else
+    fail "reboot-sound-config" "sound_enabled='$en' sound_volume='$vol'"
+  fi
+  i=0
+  line=""
+  while [ "$i" -lt 20 ]; do
+    line=$(tail -n 30 "$LIVE_HOME/.config/vanta/look-sound.log" 2>/dev/null | grep ' login enabled=off volume=35' | tail -n 1)
+    [ -n "$line" ] && break
+    sleep 1
+    i=$((i + 1))
+  done
+  if [ -n "$line" ]; then
+    pass "reboot-sound-autostart" "login autostart skipped the sound after reboot: $line"
+  else
+    fail "reboot-sound-autostart" "no skipped login sound line in look-sound.log"
+  fi
+  if window_shot "reboot-sound" "Vanta Look" "" /usr/local/bin/vanta-look gui; then
+    pass "reboot-sound-screenshot" "host saved req-reboot-sound.png (Vanta Look shows sound off, volume 35)"
+  else
+    fail "reboot-sound-screenshot" "Vanta Look window screenshot failed"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look gui' >/dev/null 2>&1 || true
+  look_set animation_speed relaxed
+  look_set corners_enabled on
+  look_set corner_radius 28
+  ;;
+animation-corners)
+  anim=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
+  k_en=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
+  k_sz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+  k_in=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners InactiveCornerRadius)
+  if [ "$anim" = 2 ] && [ "$(look_get animation_speed)" = relaxed ]; then
+    pass "reboot-animation-config" "after reboot AnimationDurationFactor=$anim and look.conf animation_speed=relaxed"
+  else
+    fail "reboot-animation-config" "AnimationDurationFactor='$anim' conf='$(look_get animation_speed)'"
+  fi
+  if [ "$k_en" = true ] && [ "$k_sz" = 28 ] && [ "$k_in" = 28 ] && [ "$(look_get corner_radius)" = 28 ]; then
+    pass "reboot-corners-config" "after reboot kwinrc effect=true Size=28 InactiveCornerRadius=28; look.conf radius=28"
+  else
+    fail "reboot-corners-config" "effect='$k_en' size='$k_sz' inactive='$k_in' conf='$(look_get corner_radius)'"
+  fi
+  if is_effect_loaded true; then
+    pass "reboot-corners-live" "KWin reports the Rounded Corners effect loaded after reboot"
+  else
+    fail "reboot-corners-live" "KWin does not report kwin4_effect_shapecorners loaded"
+  fi
+  ( asrun /usr/local/bin/vanta-look animation-preview >/tmp/vanta-reboot-anim.log 2>&1 & )
+  aw=$(wait_window 'Animation preview' '' 25 100)
+  sleep 2
+  if [ -n "$aw" ] && req_shot reboot-animation; then
+    pass "reboot-animation-screenshot" "preview window opened with relaxed speed; host saved req-reboot-animation.png"
+  else
+    fail "reboot-animation-screenshot" "animation preview window=${aw:-missing}"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look animation-preview' >/dev/null 2>&1 || true
+  if window_shot "reboot-corners" "Vanta reboot corners" kdialog kdialog --title "Vanta reboot corners" --msgbox "Rounded corners stayed on after restart." 8 50; then
+    pass "reboot-corners-screenshot" "new window opened with corners on; host saved req-reboot-corners.png"
+  else
+    fail "reboot-corners-screenshot" "new rounded window screenshot failed"
+  fi
+  look_set corners_enabled off
+  look_set corner_radius 20
+  look_set animation_speed off
+  ;;
+animation-corners-off)
+  anim=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
+  k_en=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
+  k_sz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+  k_in=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners InactiveCornerRadius)
+  if [ "$anim" = 0 ] && [ "$(look_get animation_speed)" = off ]; then
+    pass "reboot-animation-off-config" "after reboot AnimationDurationFactor=0 and look.conf animation_speed=off"
+  else
+    fail "reboot-animation-off-config" "AnimationDurationFactor='$anim' conf='$(look_get animation_speed)'"
+  fi
+  if [ "$k_en" = false ] && [ "$k_sz" = 20 ] && [ "$k_in" = 20 ] && [ "$(look_get corner_radius)" = 20 ]; then
+    pass "reboot-corners-off-config" "after reboot kwinrc effect=false Size=20 InactiveCornerRadius=20; look.conf radius=20"
+  else
+    fail "reboot-corners-off-config" "effect='$k_en' size='$k_sz' inactive='$k_in' conf='$(look_get corner_radius)'"
+  fi
+  if is_effect_loaded false; then
+    pass "reboot-corners-off-live" "KWin reports the Rounded Corners effect unloaded after reboot"
+  else
+    fail "reboot-corners-off-live" "KWin still reports kwin4_effect_shapecorners loaded"
+  fi
+  if window_shot "reboot-corners-off" "Vanta reboot corners off" kdialog kdialog --title "Vanta reboot corners off" --msgbox "Rounded corners stayed off after restart." 8 50; then
+    pass "reboot-corners-off-screenshot" "new window opened with corners off; host saved req-reboot-corners-off.png"
+  else
+    fail "reboot-corners-off-screenshot" "new window screenshot failed"
+  fi
+  look_set panel_position top
+  look_set panel_height 60
+  look_set panel_floating on
+  look_set panel_autohide off
+  ;;
+panel)
+  pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+  case "$pst" in
+    VANTA_PANEL\|top\|60\|true\|none*)
+      pass "reboot-panel-top" "after reboot panel state: $pst (top, height 60, floating on, auto hide off)" ;;
+    *)
+      fail "reboot-panel-top" "state='$pst' conf=$(look_get panel_position)/$(look_get panel_height)/$(look_get panel_floating)/$(look_get panel_autohide)" ;;
+  esac
+  if req_shot reboot-panel; then
+    pass "reboot-panel-screenshot" "host saved req-reboot-panel.png of the top floating panel"
+  else
+    fail "reboot-panel-screenshot" "host did not save the panel screenshot"
+  fi
+  look_set panel_position left
+  look_set panel_height 72
+  look_set panel_floating off
+  look_set panel_autohide on
+  ;;
+panel-side)
+  pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+  case "$pst" in
+    VANTA_PANEL\|left\|72\|false\|autohide*)
+      pass "reboot-panel-side" "after reboot panel state: $pst (left, height 72, floating off, auto hide on)" ;;
+    *)
+      fail "reboot-panel-side" "state='$pst' conf=$(look_get panel_position)/$(look_get panel_height)/$(look_get panel_floating)/$(look_get panel_autohide)" ;;
+  esac
+  if req_shot reboot-panel-side; then
+    pass "reboot-panel-side-screenshot" "host saved req-reboot-panel-side.png of the side panel"
+  else
+    fail "reboot-panel-side-screenshot" "host did not save the side panel screenshot"
+  fi
+  look_set accent cyan
+  python3 - <<'PY'
+import struct, zlib
+w = h = 120
+raw = b""
+for y in range(h):
+    raw += b"\x00"
+    for x in range(w):
+        raw += bytes([(255 if x > w // 2 else 30), (190 if y > h // 2 else 90), 40, 255])
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+png = b"\x89PNG\r\n\x1a\n"
+png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+png += chunk(b"IDAT", zlib.compress(raw))
+png += chunk(b"IEND", b"")
+open("/tmp/vanta-reboot-wall.png", "wb").write(png)
+PY
+  chmod 0644 /tmp/vanta-reboot-wall.png
+  out=$(asrun /usr/local/bin/vanta-look choose-wallpaper /tmp/vanta-reboot-wall.png 2>&1)
+  info "reboot-wallpaper-set" "rc=$? out=$(echo "$out" | tr '\n' ' ')"
+  look_set font_size large
+  pick=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | grep -x 'DejaVu Sans' | head -n 1)
+  [ -z "$pick" ] && pick=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | head -n 1)
+  look_set font_family "$pick"
+  printf '%s\n' "$pick" > "$HOST/reboot-font-pick"
+  ;;
+look)
+  acc=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
+  selc=$(cfg "$LIVE_HOME/.config/kdeglobals" "Colors:Selection" BackgroundNormal)
+  if [ "$acc" = "34,211,238" ] && [ "$selc" = "34,211,238" ] && [ "$(look_get accent)" = cyan ]; then
+    pass "reboot-accent" "after reboot AccentColor=$acc Selection=$selc and look.conf accent=cyan"
+  else
+    fail "reboot-accent" "AccentColor='$acc' Selection='$selc' conf='$(look_get accent)'"
+  fi
+  wpfile=$(look_get wallpaper_file)
+  wplive=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
+  wplock=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+  case "$wplive" in *vanta/wallpapers/user-*) wpok=1 ;; *) wpok=0 ;; esac
+  case "$wplock" in *vanta/wallpapers/user-*) lockok=1 ;; *) lockok=0 ;; esac
+  if [ -n "$wpfile" ] && [ -f "$wpfile" ] && [ "$wpok" = 1 ] && [ "$lockok" = 1 ]; then
+    pass "reboot-wallpaper" "after reboot custom wallpaper is still on the desktop and lock screen: $(basename "$wpfile")"
+  else
+    fail "reboot-wallpaper" "file='$wpfile' exists=$([ -f "$wpfile" ] && echo yes || echo no) live='$wplive' lock='$wplock'"
+  fi
+  pick=$(cat "$HOST/reboot-font-pick" 2>/dev/null)
+  [ -n "$pick" ] || pick=$(look_get font_family)
+  fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+  case "$fk" in
+    "$pick,12,"*) fontok=1 ;;
+    *) fontok=0 ;;
+  esac
+  if [ "$fontok" = 1 ] && [ "$(look_get font_family)" = "$pick" ] && [ "$(look_get font_size)" = large ]; then
+    pass "reboot-fonts" "after reboot kdeglobals font='$fk'; look.conf large + '$pick'"
+  else
+    fail "reboot-fonts" "font='$fk' want='$pick,12' conf=$(look_get font_family)/$(look_get font_size)"
+  fi
+  if req_shot reboot-wallpaper; then
+    pass "reboot-wallpaper-screenshot" "host saved req-reboot-wallpaper.png of the custom desktop wallpaper"
+  else
+    fail "reboot-wallpaper-screenshot" "custom wallpaper screenshot failed"
+  fi
+  ( asrun /usr/local/bin/vanta-apps >/tmp/vanta-reboot-apps.log 2>&1 & )
+  vaw=$(wait_window 'Vanta Apps' '' 25 160)
+  sleep 2
+  if [ -n "$vaw" ] && req_shot reboot-accent; then
+    pass "reboot-accent-screenshot" "Vanta Apps opened with the saved cyan accent; host saved req-reboot-accent.png"
+  else
+    fail "reboot-accent-screenshot" "Vanta Apps window=${vaw:-missing}"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || true
+  if window_shot "reboot-fonts" "Vanta reboot fonts" kdialog kdialog --title "Vanta reboot fonts" --msgbox "Text size and font stayed large after restart." 8 55; then
+    pass "reboot-fonts-screenshot" "new window opened with the saved font and size; host saved req-reboot-fonts.png"
+  else
+    fail "reboot-fonts-screenshot" "font window screenshot failed"
+  fi
+  log_out=$(look_set branding off 2>&1)
+  rc=$?
+  info "reboot-branding-off-set" "rc=$rc out=$(echo "$log_out" | tr '\n' ' ')"
+  ;;
+branding-off)
+  b_en=$(look_get branding)
+  sddm_th=$(cfg "$SDDMZ" Theme Current)
+  ply_th=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+  if [ "$b_en" = off ] && [ -n "$sddm_th" ] && [ "$sddm_th" != vanta ] && [ "$ply_th" = text ]; then
+    pass "reboot-branding-off-config" "after reboot branding=off; login theme='$sddm_th'; boot theme='$ply_th'"
+  else
+    fail "reboot-branding-off-config" "branding='$b_en' sddm='$sddm_th' plymouth='$ply_th'"
+  fi
+  greeter_shot "branding-off"
+  if [ "$GREETER_OK" = 1 ] && [ -n "$THEME_LINE" ] && ! echo "$THEME_LINE" | grep -q '/themes/vanta/'; then
+    pass "reboot-branding-off-theme" "SDDM loaded the non-Vanta login theme: $THEME_LINE"
+  else
+    fail "reboot-branding-off-theme" "greeter_ok=$GREETER_OK theme='$THEME_LINE'"
+  fi
+  if [ "$GREETER_OK" = 1 ] && awk -v v="${VIO:-1}" -v c="${CYAN:-1}" -v b="${BRIGHT:-1}" 'BEGIN{exit !(v < 0.004 && c < 0.002 && b < 0.06)}'; then
+    pass "reboot-branding-off-login" "real login screen screenshot has no Vanta violet/cyan: violet=$VIO cyan=$CYAN bright=$BRIGHT"
+  else
+    fail "reboot-branding-off-login" "greeter_ok=$GREETER_OK violet='$VIO' cyan='$CYAN' bright='$BRIGHT'"
+  fi
+  look_set branding_style plain-dark
+  look_set branding on
+  ;;
+branding-plain)
+  b_en=$(look_get branding)
+  b_st=$(look_get branding_style)
+  sddm_th=$(cfg "$SDDMZ" Theme Current)
+  ply_th=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+  if [ "$b_en" = on ] && [ "$b_st" = plain-dark ] && [ "$sddm_th" = vanta-plain ] && [ "$ply_th" = text ]; then
+    pass "reboot-branding-plain-config" "after reboot branding=on plain-dark; login theme='$sddm_th'; boot theme='$ply_th'"
+  else
+    fail "reboot-branding-plain-config" "branding='$b_en/$b_st' sddm='$sddm_th' plymouth='$ply_th'"
+  fi
+  greeter_shot "branding-plain"
+  if [ "$GREETER_OK" = 1 ] && echo "$THEME_LINE" | grep -q '/themes/vanta-plain/'; then
+    pass "reboot-branding-plain-theme" "SDDM loaded the plain dark login theme: $THEME_LINE"
+  else
+    fail "reboot-branding-plain-theme" "greeter_ok=$GREETER_OK theme='$THEME_LINE'"
+  fi
+  if [ "$GREETER_OK" = 1 ] && awk -v v="${VIO:-1}" -v c="${CYAN:-1}" -v b="${BRIGHT:-1}" 'BEGIN{exit !(v < 0.004 && c < 0.002 && b < 0.06)}'; then
+    pass "reboot-branding-plain-login" "real plain dark login screenshot has no Vanta violet/cyan branding: violet=$VIO cyan=$CYAN bright=$BRIGHT"
+  else
+    fail "reboot-branding-plain-login" "greeter_ok=$GREETER_OK violet='$VIO' cyan='$CYAN' bright='$BRIGHT'"
+  fi
+  look_set branding_style vanta
+  look_set branding on
+  ;;
+branding-vanta)
+  b_en=$(look_get branding)
+  b_st=$(look_get branding_style)
+  sddm_th=$(cfg "$SDDMZ" Theme Current)
+  ply_th=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+  if [ "$b_en" = on ] && [ "$b_st" = vanta ] && [ "$sddm_th" = vanta ] && [ "$ply_th" = vanta ]; then
+    pass "reboot-branding-vanta-config" "after reboot branding=on vanta; login theme='$sddm_th'; boot theme='$ply_th'"
+  else
+    fail "reboot-branding-vanta-config" "branding='$b_en/$b_st' sddm='$sddm_th' plymouth='$ply_th'"
+  fi
+  greeter_shot "branding-vanta"
+  if [ "$GREETER_OK" = 1 ] && echo "$THEME_LINE" | grep -q '/themes/vanta/'; then
+    pass "reboot-branding-vanta-theme" "SDDM loaded the Vanta login theme: $THEME_LINE"
+  else
+    fail "reboot-branding-vanta-theme" "greeter_ok=$GREETER_OK theme='$THEME_LINE'"
+  fi
+  if [ "$GREETER_OK" = 1 ] && awk -v v="${VIO:-0}" -v c="${CYAN:-0}" -v b="${BRIGHT:-0}" 'BEGIN{exit !(v > 0.004 && c > 0.002 && b > 0.008)}'; then
+    pass "reboot-branding-vanta-login" "real Vanta login screenshot has Vanta violet/cyan: violet=$VIO cyan=$CYAN bright=$BRIGHT"
+  else
+    fail "reboot-branding-vanta-login" "greeter_ok=$GREETER_OK violet='$VIO' cyan='$CYAN' bright='$BRIGHT'"
+  fi
+  asrun /usr/local/bin/vanta-look reset >/tmp/vanta-reboot-reset.log 2>&1
+  rc=$?
+  sleep 2
+  reset_bad=""
+  [ "$(look_get sound_enabled)" = on ] || reset_bad="$reset_bad sound"
+  [ "$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" = 12 ] || reset_bad="$reset_bad radius"
+  [ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "139,92,246" ] || reset_bad="$reset_bad accent"
+  [ "$(cfg "$SDDMZ" Theme Current)" = vanta ] || reset_bad="$reset_bad sddm"
+  [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] || reset_bad="$reset_bad plymouth"
+  if [ "$rc" -eq 0 ] && [ -z "$reset_bad" ]; then
+    pass "reboot-reset-default" "Vanta Look reset put all settings back to default Vanta"
+  else
+    fail "reboot-reset-default" "rc=$rc bad:$reset_bad"
+  fi
+  ;;
+*)
+  fail "reboot-$PHASE" "unknown reboot phase"
+  ;;
+esac
+
+done_phase
+exit 0

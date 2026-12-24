@@ -11,6 +11,20 @@
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
+# Mount the test host share early when one exists. A normal boot has no
+# share, so the mount fails quietly and the normal first-login desktop runs.
+mkdir -p /mnt/vanta-host 2>/dev/null || true
+if ! mountpoint -q /mnt/vanta-host 2>/dev/null; then
+  modprobe 9p 2>/dev/null || true
+  modprobe 9pnet_virtio 2>/dev/null || true
+  mount -t 9p -o trans=virtio,version=9p2000.L hostshare /mnt/vanta-host 2>/dev/null || true
+fi
+
+# Installed-system reboot persistence test (only when the host asks for it).
+if [ -f /mnt/vanta-host/reboot-mode ]; then
+  exec /usr/local/bin/vanta-reboot-test
+fi
+
 # Stop the test desktop from blanking the screen while the long self-test runs.
 # The helper does nothing on a normal boot (there is no host share).
 ( /usr/local/bin/vanta-test-idle-off >/dev/null 2>&1 & )
