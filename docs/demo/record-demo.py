@@ -150,7 +150,7 @@ class Driver:
 
     def send_key(self, keys, hold_ms=45):
         try:
-            self.q.cmd("send-key", {"keys": keys, "hold-time": hold_ms})
+            self.q.cmd("send-key", {"keys": [{"type": "qcode", "data": k} for k in keys], "hold-time": hold_ms})
         except Exception as exc:
             log("send-key %s failed: %s" % (keys, exc))
         time.sleep(0.02)
