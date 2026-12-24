@@ -1,0 +1,120 @@
+name: Apply demo final patch 2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch recorder
+        run: |
+          python3 - <<'PY'
+          p = 'docs/demo/record-demo.py'
+          s = open(p).read()
+          old = ('''
+                      text = ""
+                      try:
+                          r = subprocess.run(
+          ''').strip('\n')
+          new = ('''
+                      if tag.startswith("preset_") or tag in ("login_filled", "after_look", "install_state", "7zip_hold", "final", "final_end"):
+                          try:
+                              ppm.unlink()
+                          except OSError:
+                              pass
+                          return png, ""
+                      text = ""
+                      try:
+                          r = subprocess.run(
+          ''').strip('\n')
+          assert old in s
+          s = s.replace(old, new, 1)
+          new6 = ('''
+                      # ---- 6. Switch presets with the real Look preset dropdown ----
+                      combo = (962, 387)
+                      for preset_name, steps in (
+                          ("preset_cyber", 1),
+                          ("preset_amethyst", 2),
+                          ("preset_light", 3),
+                          ("preset_dark", 0),
+                      ):
+                          drv.click(combo[0], combo[1], settle=0.5)
+                          time.sleep(0.7)
+                          drv.press("home", wait=0.25)
+                          for _ in range(steps):
+                              drv.press("down", wait=0.25)
+                          drv.press("ret", wait=0.4)
+                          time.sleep(1.0)
+                          drv.click(760, 250, settle=0.3)
+                          time.sleep(3.8)
+                          drv.screendump(preset_name)
+                          drv.mark(preset_name)
+
+                      # Close Vanta Look with the real close shortcut.
+                      drv.send_key(["alt", "f4"], 70)
+                      time.sleep(1.8)
+                      drv.mark("look_closed")
+                      drv.screendump("check")
+                      shutil.copyfile(OUT / "check.png", OUT / "after_look.png")
+
+          ''').strip('\n')
+          a = s.index('        # ---- 6. Switch presets with the real Look preset dropdown ----')
+          z = s.index('        # ---- 7. Open Vanta Apps with KRunner ----')
+          s = s[:a] + new6 + '\n\n' + s[z:]
+          new8 = ('''
+                      # ---- 8. Click Install for 7-Zip and wait for the real install ----
+                      started = False
+                      text = ""
+                      for cx, cy in ((1296, 517), (1335, 538), (1282, 503), (1316, 528)):
+                          drv.click(cx, cy, settle=0.45)
+                          time.sleep(1.2)
+                          png, text = drv.screendump("appscheck")
+                          low = text.lower()
+                          if ("downloading" in low) or ("installing" in low) or ("ready. pick an app" not in low):
+                              started = True
+                              log("7-Zip install started after click %s: %s" % ((cx, cy), text[:180]))
+                              break
+                      if not started:
+                          log("7-Zip install click did not start; last OCR: %s" % text[:250])
+                      drv.mark("install_click")
+                      start = time.time()
+                      done = False
+                      last_text = ""
+                      while time.time() - start < 180:
+                          png, text = drv.screendump("appscheck")
+                          last_text = text
+                          if ("finished" in text) or (("done" in text) and ("7-zip" in text)):
+                              done = True
+                              log("7-Zip install reported done after %.1fs: %s" % (time.time() - start, text[:200]))
+                              break
+                          time.sleep(2.0)
+                      shutil.copyfile(OUT / "appscheck.png", OUT / "install_state.png")
+                      if not done:
+                          drv.errors.append("7-Zip install completion was not detected")
+                          log("7-Zip install not detected; last OCR: %s" % last_text[:250])
+                      drv.mark("install_done")
+                      time.sleep(3.0)
+
+                      # Close Vanta Apps with the real close shortcut.
+                      drv.send_key(["alt", "f4"], 70)
+                      time.sleep(1.8)
+                      drv.mark("apps_closed")
+
+          ''').strip('\n')
+          a = s.index('        # ---- 8. Click Install for 7-Zip and wait for the real install ----')
+          z = s.index('        # ---- 9. Open the installed 7-Zip through KRunner ----')
+          s = s[:a] + new8 + '\n\n' + s[z:]
+          open(p, 'w').write(s)
+          PY
+          git config user.name 'Vanta Builder'
+          git config user.email 'vanta-builder@users.noreply.github.com'
+          git add docs/demo/record-demo.py
+          git commit -m 'demo: fix presets, window close and 7-Zip install'
+          git push origin HEAD:main
