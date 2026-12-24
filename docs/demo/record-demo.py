@@ -590,31 +590,29 @@ def main():
         time.sleep(1.8)
         drv.mark("apps_closed")
 
-        # Make a small test archive in the Wine C: drive, then open it with 7-Zip.
-        mkzip = "python3 -m zipfile -c /home/vanta/.wine/drive_c/vanta-demo.zip /etc/hostname"
+        # Make a small test archive, then open it with 7-Zip File Manager in a
+        # fresh Wine prefix built from the installed 7-Zip folder.
+        tcmd = ("python3 -m zipfile -c /home/vanta/.wine/drive_c/vanta-demo.zip /etc/hostname; "
+                "rm -rf /home/vanta/w2; WINEPREFIX=/home/vanta/w2 WINEDLLOVERRIDES=\"mscoree,mshtml=\" wineboot -u >/tmp/wineboot.log 2>&1; "
+                "mkdir -p \"/home/vanta/w2/drive_c/Program Files\"; cp -r \"/home/vanta/.wine/drive_c/Program Files/7-Zip\" \"/home/vanta/w2/drive_c/Program Files/\"; "
+                "cp /home/vanta/.wine/drive_c/vanta-demo.zip /home/vanta/w2/drive_c/; "
+                "WINEPREFIX=/home/vanta/w2 nohup wine 'C:/Program Files/7-Zip/7zFM.exe' 'C:/vanta-demo.zip' >/tmp/7z.log 2>&1 & "
+                "for i in $(seq 45); do xdotool search --name '7-Zip' >/dev/null && exit; sleep 1; done; cat /tmp/wineboot.log /tmp/7z.log | tail -n 20")
+        # ---- 9. Open the installed 7-Zip in a terminal window ----
         drv.send_key(["alt", "f2"], 70)
         time.sleep(1.1)
-        drv.type_text(mkzip)
+        drv.type_text("konsole")
         time.sleep(0.9)
         drv.press("ret", wait=0.2)
-        time.sleep(1.6)
-        # ---- 9. Open the installed 7-Zip through KRunner ----
-        cmd = 'wine "C:/Program Files/7-Zip/7zFM.exe" "C:/vanta-demo.zip"'
-        z_ok = False
-        for attempt in range(3):
-            drv.send_key(["alt", "f2"], 70)
-            time.sleep(1.1)
-            drv.type_text(cmd)
-            time.sleep(0.9)
-            png, ktext = drv.screendump("krunner_7zip")
-            log("KRunner 7zip OCR: %s" % ktext[:160].replace("\n", " "))
-            if "wine" in ktext.lower() or "vanta" in ktext.lower() or "7z" in ktext.lower():
-                z_ok = True
-                break
-            drv.press("esc", wait=0.4)
+        time.sleep(1.0)
+        for _try in range(12):
             time.sleep(0.6)
-        if not z_ok:
-            raise RuntimeError("KRunner did not accept the 7-Zip command")
+            png, ttext = drv.screendump("termcheck")
+            if "vanta@vanta" in ttext.lower():
+                break
+        drv.click(960, 560)
+        time.sleep(0.5)
+        drv.type_text(tcmd)
         drv.press("ret", wait=0.2)
         drv.mark("7zip_cmd")
         time.sleep(3.0)
