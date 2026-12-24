@@ -413,7 +413,7 @@ def main():
             text = drv.crop_ocr(png, (780, 400, 1720, 800)) if png else ""
             last_text = text
             low = text.lower()
-            if ("vanta" in low and ("yours" in low or "debian" in low or "dark" in low)):
+            if ("yours" in low or "debian" in low or "dark" in low) and "grub" not in low:
                 desk_ok = True
                 break
             time.sleep(1.0)
@@ -478,7 +478,7 @@ def main():
                 drv.press("down", wait=0.25)
             drv.press("ret", wait=0.4)
             time.sleep(0.6)
-            drv.click(760, 250, settle=0.3)
+            drv.click(960, 170, settle=0.3)
             time.sleep(2.0)
             drv.screendump(preset_name)
             drv.mark(preset_name)
