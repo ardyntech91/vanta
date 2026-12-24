@@ -384,30 +384,53 @@ def main():
         drv.mark("login_submit")
         time.sleep(0.8)
 
-        # ---- 4. Wait for the desktop, then let it settle ----
-        tag, text = drv.wait_ocr(
-            "desktop", [r"\bbuilt\b", r"\bkde\b", r"plasma", r"desktop"],
-            timeout=120, interval=1.0, tag="deskcheck",
-        )
-        if tag is None:
-            raise RuntimeError("desktop was not detected")
-        shutil.copyfile(OUT / (tag + ".png"), OUT / "desktop_detect.png")
+        # ---- 4. Wait for the real Vanta desktop, then let it settle ----
+        desk_start = time.time()
+        desk_ok = False
+        last_text = ""
+        while time.time() - desk_start < 150:
+            png, text = drv.screendump("deskcheck")
+            last_text = text
+            low = text.lower()
+            if ("vanta" in low and ("yours" in low or "debian" in low or "dark" in low)):
+                desk_ok = True
+                break
+            time.sleep(1.0)
+        if not desk_ok:
+            log("desktop OCR last: %s" % last_text[:250])
+            raise RuntimeError("vanta desktop was not detected")
+        log("vanta desktop detected after %.1fs" % (time.time() - desk_start))
+        shutil.copyfile(OUT / "deskcheck.png", OUT / "desktop_detect.png")
         drv.mark("desktop_ready")
-        time.sleep(3.2)
+        time.sleep(1.2)
         drv.move_to(1500, 860, steps=18, duration=0.7)
-        time.sleep(0.5)
+        time.sleep(0.4)
 
         # ---- 5. Open Vanta Look with KRunner ----
-        drv.send_key(["alt", "f2"], 70)
-        time.sleep(1.0)
-        drv.type_text("vanta-look gui")
-        time.sleep(0.5)
-        drv.press("ret", wait=0.3)
+        look_ok = False
+        for attempt in range(3):
+            drv.send_key(["alt", "f2"], 70)
+            time.sleep(1.1)
+            drv.type_text("vanta-look gui")
+            time.sleep(0.9)
+            png, ktext = drv.screendump("krunner_look")
+            log("KRunner look OCR: %s" % ktext[:120].replace("\n", " "))
+            if "vanta" in ktext.lower() or "look" in ktext.lower():
+                look_ok = True
+                break
+            drv.press("esc", wait=0.4)
+            time.sleep(0.6)
+        if not look_ok:
+            raise RuntimeError("KRunner did not accept vanta-look text")
+        drv.press("ret", wait=0.2)
         drv.mark("look_cmd")
         tag, text = drv.wait_ocr(
-            "look", [r"look preset", r"make vanta yours", r"vanta look"],
-            timeout=20, interval=0.7, tag="lookcheck",
+            "look", [r"look preset", r"make vanta yours", r"vanta preset", r"vanta look"],
+            timeout=25, interval=0.7, tag="lookcheck",
         )
+        if tag is None:
+            log("look OCR last: %s" % text[:250])
+            raise RuntimeError("vanta look window was not detected")
         shutil.copyfile(OUT / "lookcheck.png", OUT / "look_open.png")
         drv.mark("look_open")
         time.sleep(2.0)
@@ -442,19 +465,34 @@ def main():
         drv.click(1355, 202, settle=0.5)
         time.sleep(1.8)
         drv.mark("look_closed")
+        drv.screendump("check")
         shutil.copyfile(OUT / "check.png", OUT / "after_look.png")
 
         # ---- 7. Open Vanta Apps with KRunner ----
-        drv.send_key(["alt", "f2"], 70)
-        time.sleep(1.0)
-        drv.type_text("vanta-apps")
-        time.sleep(0.5)
-        drv.press("ret", wait=0.3)
+        app_ok = False
+        for attempt in range(3):
+            drv.send_key(["alt", "f2"], 70)
+            time.sleep(1.1)
+            drv.type_text("vanta-apps")
+            time.sleep(0.9)
+            png, ktext = drv.screendump("krunner_apps")
+            log("KRunner apps OCR: %s" % ktext[:120].replace("\n", " "))
+            if "vanta" in ktext.lower():
+                app_ok = True
+                break
+            drv.press("esc", wait=0.4)
+            time.sleep(0.6)
+        if not app_ok:
+            raise RuntimeError("KRunner did not accept vanta-apps text")
+        drv.press("ret", wait=0.2)
         drv.mark("apps_cmd")
         tag, text = drv.wait_ocr(
             "vanta apps", [r"install common windows apps", r"windows apps", r"vanta apps"],
             timeout=20, interval=0.7, tag="appscheck",
         )
+        if tag is None:
+            log("apps OCR last: %s" % text[:250])
+            raise RuntimeError("vanta apps window was not detected")
         shutil.copyfile(OUT / "appscheck.png", OUT / "apps_open.png")
         drv.mark("apps_open")
         time.sleep(2.0)
@@ -487,12 +525,23 @@ def main():
         drv.mark("apps_closed")
 
         # ---- 9. Open the installed 7-Zip through KRunner ----
-        drv.send_key(["alt", "f2"], 70)
-        time.sleep(1.0)
         cmd = 'vanta-windows-apps run "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe"'
-        drv.type_text(cmd)
-        time.sleep(0.5)
-        drv.press("ret", wait=0.3)
+        z_ok = False
+        for attempt in range(3):
+            drv.send_key(["alt", "f2"], 70)
+            time.sleep(1.1)
+            drv.type_text(cmd)
+            time.sleep(0.9)
+            png, ktext = drv.screendump("krunner_7zip")
+            log("KRunner 7zip OCR: %s" % ktext[:120].replace("\n", " "))
+            if "vanta" in ktext.lower() or "7z" in ktext.lower():
+                z_ok = True
+                break
+            drv.press("esc", wait=0.4)
+            time.sleep(0.6)
+        if not z_ok:
+            raise RuntimeError("KRunner did not accept the 7-Zip command")
+        drv.press("ret", wait=0.2)
         drv.mark("7zip_cmd")
         time.sleep(3.0)
         zfound = False
