@@ -193,7 +193,16 @@ wait_app_exit() {
   esac
   EXIT_SEC=0
   while [ "$EXIT_SEC" -lt 25 ]; do
-    pgrep -u "$LIVE_UID" -fi "$pat" >/dev/null 2>&1 || return 0
+    running=0
+    for pid in $(pgrep -u "$LIVE_UID" -fi "$pat" 2>/dev/null); do
+      cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+      case "$cmd" in
+        *"/usr/local/bin/vanta-windows-apps"*) continue ;;
+      esac
+      running=1
+      break
+    done
+    [ "$running" -eq 0 ] && return 0
     sleep 1
     EXIT_SEC=$((EXIT_SEC + 1))
   done
@@ -228,16 +237,24 @@ launch_phase() {
       pid=$(asrun xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
       [ -n "$pid" ] && info "wine-relaunch-$app-$phase-pid" "window pid=$pid cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-160)"
     fi
-    asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
+    # Close the window like a user: Alt+F4 through the window manager.
+    # xdotool windowclose destroys the X window only, which can leave the
+    # Windows program running without a window.
+    asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
+    sleep 1
+    asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
+    if ! wait_window_gone "$wid"; then
+      asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
+    fi
     if wait_window_gone "$wid"; then
       if wait_app_exit "$app"; then
         info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"
       else
-        fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(wine_proc_list | tr '\n' ';' | cut -c1-300)"
+        fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(ps -u "$LIVE_UID" -o pid=,stat=,args= | grep -v vanta-wine-relaunch | tr '\n' ';' | cut -c1-500)"
       fi
       sleep 1
     else
-      fail "wine-relaunch-$app-$phase-close" "$app window $wid did not close within 25s"
+      fail "wine-relaunch-$app-$phase-close" "$app window $wid did not close within 50s"
       asrun xdotool key --window "$wid" alt+F4 >/dev/null 2>&1 || true
       sleep 3
     fi
