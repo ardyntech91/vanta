@@ -41,11 +41,10 @@ Every time GitHub builds the Vanta ISO, two boot jobs start the ISO in a virtual
 | Windows apps (installed test only) | `winapp-download`: Notepad++ 8.9.9.1 x64 and 7-Zip x64 installers downloaded inside the VM; `winapp-notepadpp-install`, `winapp-notepadpp-save` (typed text saved with Ctrl+S is in the file on disk), `winapp-notepadpp-window` (visible window and screenshot); `winapp-7zip-install`, `winapp-7zip-archive` (`7z` creates and lists an archive of the saved file), `winapp-7zip-window` (7-Zip File Manager window and screenshot). See [WINDOWS-APPS.md](WINDOWS-APPS.md). |
 | Vanta Apps buttons (installed test only) | 31 checks in `vanta-apps-test`: Firefox, Chrome, VLC and Steam (`progress`, `done`, `install`, `app` for each: progress screenshot, outcome screenshot, `Done: X is installed.` message, app window screenshot); Choose your own .exe... (`choose`, `progress`, `done`, `install`, `app`: file picker, progress, 7-Zip window, `Done: 7zFM.exe finished.`); Office note (`office-label`, `office-shot`, `office`: honest row text, note dialog screenshot, note opens); offline (`offline-shot`, `offline-error`, `offline-restore`: clear error under 90 s with network off, screenshots, network restored); Bottles (`bottles-bottle-create`, `bottles-bottle-install`, `bottles-bottle-7zip`, `bottles-bottle-gui`: bottle `VantaTest` created with Bottles' own CLI, 7-Zip installed and opened from it, Bottles window screenshot). See [WINDOWS-APPS.md](WINDOWS-APPS.md). |
 
-The live self-test has 84 checks. The installed self-test has 96 checks (69
-old checks plus 27 new Vanta Look setting checks: 2 performance checks and 7
-Windows app checks are included in vanta-test-run's merged report). In the
-full installed-system workflow, `vanta-apps-test` adds 31 more checks, so the
-installed report has 127 checks. The report uses one line per check:
+The live self-test has 84 checks. The installed self-test has 87 checks (60
+old checks plus 27 new Vanta Look setting checks). In the full installed-system
+workflow, 2 performance checks, 7 Windows app checks and 31 `vanta-apps-test`
+checks are added, so the installed report has 127 checks. The report uses one line per check:
 `PASS|name|detail`, `FAIL|name|detail` or `INFO|name|detail`, and ends with
 `DONE|pass=N fail=M`.
 
