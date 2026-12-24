@@ -350,22 +350,37 @@ def main():
         time.sleep(1.5)
 
         # ---- 2. Wait for the real login screen ----
-        tag, text = drv.wait_ocr(
-            "login", [r"sign\s*in", r"log\s*in", r"user\s*name", r"password"],
-            timeout=200, interval=0.8, tag="logincheck",
-        )
-        if tag is None:
+        login_start = time.time()
+        login_ok = False
+        last_text = ""
+        while time.time() - login_start < 200:
+            png, text = drv.screendump("logincheck")
+            last_text = text
+            low = text.lower()
+            if ("password" in low and ("sign in" in low or "user" in low)
+                    and "grub" not in low and "command line" not in low):
+                login_ok = True
+                break
+            time.sleep(0.8)
+        if not login_ok:
+            log("login OCR last: %s" % last_text[:250])
             raise RuntimeError("login screen was not detected")
-        shutil.copyfile(OUT / (tag + ".png"), OUT / "login_detect.png")
+        log("login screen detected after %.1fs" % (time.time() - login_start))
+        shutil.copyfile(OUT / "logincheck.png", OUT / "login_detect.png")
         drv.mark("login_visible")
         time.sleep(4.2)
 
-        # ---- 3. Log in as the live user (password: live) ----
+        # ---- 3. Log in as the live user (vanta / live) ----
+        drv.click(960, 615, settle=0.4)
+        time.sleep(0.3)
+        drv.type_text("vanta")
+        time.sleep(0.5)
         drv.click(960, 701, settle=0.4)
         time.sleep(0.3)
         drv.type_text("live")
-        time.sleep(0.7)
-        drv.press("ret", wait=0.2)
+        time.sleep(0.6)
+        drv.screendump("login_filled")
+        drv.click(960, 787, settle=0.2)
         drv.mark("login_submit")
         time.sleep(0.8)
 
