@@ -118,6 +118,12 @@ class Driver:
         except Exception as exc:
             log("screendump convert failed: %s" % exc)
             return None, ""
+        if tag.startswith("preset_") or tag in ("login_filled", "after_look", "install_state", "7zip_hold", "final", "final_end"):
+            try:
+                ppm.unlink()
+            except OSError:
+                pass
+            return png, ""
         text = ""
         try:
             r = subprocess.run(
@@ -436,33 +442,27 @@ def main():
         time.sleep(2.0)
 
         # ---- 6. Switch presets with the real Look preset dropdown ----
-        # Vanta Look is centred: 816 x 678 at (552, 195). The dropdown is at y=387.
         combo = (962, 387)
-        for preset_name, keys in (
-            ("preset_cyber", ["down"]),
-            ("preset_amethyst", ["down"]),
-            ("preset_light", ["down"]),
+        for preset_name, steps in (
+            ("preset_cyber", 1),
+            ("preset_amethyst", 2),
+            ("preset_light", 3),
+            ("preset_dark", 0),
         ):
-            drv.click(combo[0], combo[1], settle=0.45)
-            time.sleep(0.75)
-            for k in keys:
-                drv.press(k, wait=0.30)
-            drv.press("ret", wait=0.3)
-            time.sleep(4.0)
+            drv.click(combo[0], combo[1], settle=0.5)
+            time.sleep(0.7)
+            drv.press("home", wait=0.25)
+            for _ in range(steps):
+                drv.press("down", wait=0.25)
+            drv.press("ret", wait=0.4)
+            time.sleep(1.0)
+            drv.click(760, 250, settle=0.3)
+            time.sleep(3.8)
             drv.screendump(preset_name)
             drv.mark(preset_name)
-        # Back to the default dark preset.
-        drv.click(combo[0], combo[1], settle=0.45)
-        time.sleep(0.75)
-        for _ in range(3):
-            drv.press("up", wait=0.22)
-        drv.press("ret", wait=0.3)
-        time.sleep(3.6)
-        drv.screendump("preset_dark")
-        drv.mark("preset_dark")
 
-        # Close Vanta Look (title bar X at 1355, 202).
-        drv.click(1355, 202, settle=0.5)
+        # Close Vanta Look with the real close shortcut.
+        drv.send_key(["alt", "f4"], 70)
         time.sleep(1.8)
         drv.mark("look_closed")
         drv.screendump("check")
@@ -498,13 +498,24 @@ def main():
         time.sleep(2.0)
 
         # ---- 8. Click Install for 7-Zip and wait for the real install ----
-        drv.click(1282, 503, settle=0.45)
+        started = False
+        text = ""
+        for cx, cy in ((1296, 517), (1335, 538), (1282, 503), (1316, 528)):
+            drv.click(cx, cy, settle=0.45)
+            time.sleep(1.2)
+            png, text = drv.screendump("appscheck")
+            low = text.lower()
+            if ("downloading" in low) or ("installing" in low) or ("ready. pick an app" not in low):
+                started = True
+                log("7-Zip install started after click %s: %s" % ((cx, cy), text[:180]))
+                break
+        if not started:
+            log("7-Zip install click did not start; last OCR: %s" % text[:250])
         drv.mark("install_click")
-        time.sleep(0.8)
         start = time.time()
         done = False
         last_text = ""
-        while time.time() - start < 300:
+        while time.time() - start < 180:
             png, text = drv.screendump("appscheck")
             last_text = text
             if ("finished" in text) or (("done" in text) and ("7-zip" in text)):
@@ -517,10 +528,10 @@ def main():
             drv.errors.append("7-Zip install completion was not detected")
             log("7-Zip install not detected; last OCR: %s" % last_text[:250])
         drv.mark("install_done")
-        time.sleep(3.8)
+        time.sleep(3.0)
 
-        # Close Vanta Apps (title bar X at 1355, 168).
-        drv.click(1355, 168, settle=0.5)
+        # Close Vanta Apps with the real close shortcut.
+        drv.send_key(["alt", "f4"], 70)
         time.sleep(1.8)
         drv.mark("apps_closed")
 
