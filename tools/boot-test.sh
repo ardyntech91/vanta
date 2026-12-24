@@ -192,6 +192,22 @@ echo "== Files:"
 ls -la "$OUT" | head -n 20
 ls -la "$SHARE" 2>/dev/null | head -n 20
 
+AUDIO_BAD=""
+for c in look-sound-device look-sound-record-on look-sound-record-off; do
+  grep -q "^PASS|$c|" "$SHARE/report.txt" 2>/dev/null || AUDIO_BAD="$AUDIO_BAD $c"
+done
+for f in audio-on.wav audio-off.wav; do
+  [ -s "$SHARE/$f" ] || AUDIO_BAD="$AUDIO_BAD $f"
+done
+AUDIO_RC=0
+if [ -n "$AUDIO_BAD" ]; then
+  AUDIO_RC=1
+  if [ -f "$SHARE/report.txt" ]; then
+    echo "FAIL|audio-capture|missing:$AUDIO_BAD" >> "$SHARE/report.txt"
+  fi
+  echo "Missing real-audio checks or recordings:$AUDIO_BAD"
+fi
+
 PASSES=$(grep -c '^PASS|' "$SHARE/report.txt" 2>/dev/null || echo 0)
 FAILS=$(grep -c '^FAIL|' "$SHARE/report.txt" 2>/dev/null || echo 0)
 echo "== Result: $PASSES passed, $FAILS failed."
@@ -202,6 +218,10 @@ if [ "$READY" -ne 1 ]; then
 fi
 if [ "$FAILS" -ne 0 ]; then
   echo "Some checks failed."
+  exit 1
+fi
+if [ "$AUDIO_RC" -ne 0 ]; then
+  echo "The real-audio capture test did not produce sound-on and quiet sound-off recordings."
   exit 1
 fi
 echo "All checks passed."

@@ -413,11 +413,15 @@ for pair in sound:sound animation-corners:animation-corners animation-corners-of
 done
 python3 "$SHOT_HELPER" finalize "$OUT/reboot" || REBOOT_OK=0
 RREPORT="$OUT/reboot/share/reboot-report.txt"
+fail_reboot_gate() {
+  echo "FAIL|reboot-run|$1" >> "$OUT/second/share/report.txt" 2>/dev/null || true
+  echo "$1"
+}
 echo "== Reboot test report:"
 cat "$RREPORT" 2>/dev/null || true
-grep -q '^DONE|' "$RREPORT" 2>/dev/null || { echo "The reboot test report did not finish."; exit 1; }
+grep -q '^DONE|' "$RREPORT" 2>/dev/null || { fail_reboot_gate "The reboot test report did not finish."; exit 1; }
 if grep -q '^FAIL|' "$RREPORT"; then
-  echo "Some reboot checks failed."
+  fail_reboot_gate "Some reboot checks failed."
   exit 1
 fi
 for c in reboot-setup reboot-sound-config reboot-sound-autostart reboot-sound-screenshot \
@@ -429,17 +433,17 @@ for c in reboot-setup reboot-sound-config reboot-sound-autostart reboot-sound-sc
   reboot-branding-plain-config reboot-branding-plain-theme reboot-branding-plain-login reboot-branding-plain-splash \
   reboot-branding-vanta-config reboot-branding-vanta-theme reboot-branding-vanta-login reboot-branding-vanta-splash \
   reboot-reset-default; do
-  grep -q "^PASS|$c|" "$RREPORT" || { echo "Missing reboot check: $c"; exit 1; }
+  grep -q "^PASS|$c|" "$RREPORT" || { fail_reboot_gate "Missing reboot check: $c"; exit 1; }
 done
 for f in req-reboot-sound.png req-reboot-animation.png req-reboot-corners.png req-reboot-corners-off.png \
   req-reboot-panel.png req-reboot-panel-side.png req-reboot-wallpaper.png req-reboot-accent.png req-reboot-fonts.png \
   req-reboot-branding-off-login.png req-reboot-branding-off-splash.png \
   req-reboot-branding-plain-login.png req-reboot-branding-plain-splash.png \
   req-reboot-branding-vanta-login.png req-reboot-branding-vanta-splash.png; do
-  test -s "$OUT/reboot/$f" || { echo "Missing reboot screenshot: $f"; exit 1; }
+  test -s "$OUT/reboot/$f" || { fail_reboot_gate "Missing reboot screenshot: $f"; exit 1; }
 done
 if [ "$REBOOT_OK" != 1 ]; then
-  echo "The reboot test did not finish."
+  fail_reboot_gate "The reboot test did not finish."
   exit 1
 fi
 echo "All reboot checks passed on the installed system."
