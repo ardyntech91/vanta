@@ -1,0 +1,57 @@
+name: Apply finish patch 2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch finish script
+        run: |
+          python3 - <<'PY'
+          import textwrap
+          def blk(x):
+              return textwrap.indent(textwrap.dedent(x).strip('\n'), '    ')
+          p = 'docs/demo/finish-demo.py'
+          s = open(p).read()
+          old = blk('''
+                      ac = et("apps_cmd") or (lcl + 5.0)
+                      ao = et("apps_open") or (ac + 4.0)
+                      idn = et("install_done") or (ao + 15.0)
+                      acl = et("apps_closed") or (idn + 5.0)
+                      add(ac + 0.2, acl + 0.6)
+          ''')
+          new = blk('''
+                      ac = et("apps_cmd") or (lcl + 5.0)
+                      ao = et("apps_open") or (ac + 4.0)
+                      ic = et("install_click") or (ao + 3.0)
+                      idn = et("install_done") or (ao + 15.0)
+                      acl = et("apps_closed") or (idn + 5.0)
+                      add(ac + 0.2, ic + 3.0)
+                      add(max(ic + 3.1, idn - 1.0), acl + 0.6)
+          ''')
+          assert old in s, ('old missing', repr(old))
+          s = s.replace(old, new, 1)
+          reps = [
+              ('seg_out(4)[0] + 2.0) - 0.1, seg_out(4)[1] - 0.2)', 'seg_out(4)[0] + 2.0) - 0.1, seg_out(5)[1] - 0.2)'),
+              ('seg_out(5)[0] + 2.0) + 2.5)', 'seg_out(6)[0] + 2.0) + 2.5)'),
+              ('z7 + 0.1, seg_out(5)[1] - 0.15)', 'z7 + 0.1, seg_out(6)[1] - 0.15)'),
+              ('cap("vanta desktop", seg_out(6)[0] + 0.4, duration - 0.1)', 'cap("vanta desktop", seg_out(7)[0] + 0.4, duration - 0.1)'),
+          ]
+          for o, n in reps:
+              assert o in s, ('missing', o)
+              s = s.replace(o, n, 1)
+          open(p, 'w').write(s)
+          PY
+          git config user.name 'Vanta Builder'
+          git config user.email 'vanta-builder@users.noreply.github.com'
+          git add docs/demo/finish-demo.py
+          git commit -m 'demo: skip the install wait in the final cut'
+          git push origin HEAD:main
