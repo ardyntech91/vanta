@@ -182,6 +182,24 @@ menu_launch() {
   return 0
 }
 
+# Wait for the app's .exe process to exit after its window is closed.
+# Returns 0 when the process is gone; EXIT_SEC is the number of seconds waited.
+wait_app_exit() {
+  id=$1
+  case "$id" in
+    7zip) pat='7zFM\.exe' ;;
+    notepadpp) pat='notepad\+\+\.exe' ;;
+    *) pat="$id" ;;
+  esac
+  EXIT_SEC=0
+  while [ "$EXIT_SEC" -lt 25 ]; do
+    pgrep -u "$LIVE_UID" -fi "$pat" >/dev/null 2>&1 || return 0
+    sleep 1
+    EXIT_SEC=$((EXIT_SEC + 1))
+  done
+  return 1
+}
+
 launch_phase() {
   app=$1
   pat=$2
@@ -212,7 +230,12 @@ launch_phase() {
     fi
     asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
     if wait_window_gone "$wid"; then
-      sleep 2
+      if wait_app_exit "$app"; then
+        info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"
+      else
+        fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(wine_proc_list | tr '\n' ';' | cut -c1-300)"
+      fi
+      sleep 1
     else
       fail "wine-relaunch-$app-$phase-close" "$app window $wid did not close within 25s"
       asrun xdotool key --window "$wid" alt+F4 >/dev/null 2>&1 || true
@@ -221,7 +244,7 @@ launch_phase() {
     return 0
   else
     req_shot "wine-relaunch-$app-$phase" || true
-    fail "wine-relaunch-$app-$phase" "$app $phase window not found after ${sec}s; menu_log=$(tail -n 4 "/tmp/wine-relaunch-$app-menu.log" 2>/dev/null | tr '\n' ' ')"
+    fail "wine-relaunch-$app-$phase" "$app $phase window not found after ${sec}s; menu_log=$(tail -n 4 "/tmp/wine-relaunch-$app-menu.log" 2>/dev/null | tr '\n' ' ') ps=$(wine_proc_list | tr '\n' ';' | cut -c1-300)"
     return 1
   fi
 }
