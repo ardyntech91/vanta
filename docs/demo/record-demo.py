@@ -599,7 +599,7 @@ def main():
         drv.press("ret", wait=0.2)
         time.sleep(1.6)
         # ---- 9. Open the installed 7-Zip through KRunner ----
-        cmd = "wine 'C:\\Program Files\\7-Zip\\7zFM.exe' 'Z:\\tmp\\vanta-demo.zip'"
+        cmd = 'wine "C:\\Program Files\\7-Zip\\7zFM.exe" "Z:\\tmp\\vanta-demo.zip"'
         z_ok = False
         for attempt in range(3):
             drv.send_key(["alt", "f2"], 70)

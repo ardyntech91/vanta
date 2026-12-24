@@ -104,7 +104,7 @@ def main():
         b = min(end_t, b)
         if b - a > 0.2:
             segs.append([a, b])
-    trim0 = boot + 3.8
+    trim0 = boot + 5.6
     add(trim0, trim0 + 6.5)
     lsub = et("login_submit") or (login_vis + 6.0)
     add(login_vis - 0.5, lsub - 0.15)
