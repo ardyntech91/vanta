@@ -280,7 +280,7 @@ def main():
     audio = OUT / "qemu-audio.wav"
     qemu_cmd = [
         "qemu-system-x86_64",
-        *accel, "-smp", "2", "-m", "4096", "-machine", "q35",
+        *accel, "-smp", "4", "-m", "8192", "-machine", "q35",
         "-device", "virtio-vga,xres=1920,yres=1080",
         "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
         "-drive", "if=pflash,format=raw,file=%s" % ovmf_vars,
