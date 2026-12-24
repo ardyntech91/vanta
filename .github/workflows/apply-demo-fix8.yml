@@ -13,14 +13,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Patch recorder
+      - name: Patch scripts
         run: |
+          git pull --rebase origin main
           echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKCm9sZCA9ICcibG9naW5jaGVjayIsICJkZXNrY2hlY2siLCAibG9va2NoZWNrIiwgImFwcHNjaGVjayIsICI3emlwY2hlY2siKTonCm5ldyA9ICcibG9naW5jaGVjayIsICJkZXNrY2hlY2siLCAibG9va2NoZWNrIiwgImFwcHNjaGVjayIpOicKYXNzZXJ0IG9sZCBpbiBzCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCgpvbGQgPSAiIiIgICAgICAgICMgLS0tLSA5LiBPcGVuIHRoZSBpbnN0YWxsZWQgNy1aaXAgdGhyb3VnaCBLUnVubmVyIC0tLS0KICAgICAgICBjbWQgPSAnd2luZSAiL2hvbWUvdmFudGEvLndpbmUvZHJpdmVfYy9Qcm9ncmFtIEZpbGVzLzctWmlwLzd6Rk0uZXhlIicKIiIiCm5ldyA9ICIiIiAgICAgICAgIyBNYWtlIGEgc21hbGwgdGVzdCBhcmNoaXZlLCB0aGVuIG9wZW4gaXQgd2l0aCA3LVppcCBGaWxlIE1hbmFnZXIuCiAgICAgICAgbWt6aXAgPSAicHl0aG9uMyAtYyBcXCJpbXBvcnQgemlwZmlsZTt6aXBmaWxlLlppcEZpbGUoJy90bXAvdmFudGEtZGVtby56aXAnLCd3Jykud3JpdGVzdHIoJ3JlYWRtZS50eHQnLCdWYW50YSBkZW1vIGFyY2hpdmUnKVxcIiIKICAgICAgICBkcnYuc2VuZF9rZXkoWyJhbHQiLCAiZjIiXSwgNzApCiAgICAgICAgdGltZS5zbGVlcCgxLjEpCiAgICAgICAgZHJ2LnR5cGVfdGV4dChta3ppcCkKICAgICAgICB0aW1lLnNsZWVwKDAuOSkKICAgICAgICBkcnYucHJlc3MoInJldCIsIHdhaXQ9MC4yKQogICAgICAgIHRpbWUuc2xlZXAoMS42KQogICAgICAgICMgLS0tLSA5LiBPcGVuIHRoZSBpbnN0YWxsZWQgNy1aaXAgdGhyb3VnaCBLUnVubmVyIC0tLS0KICAgICAgICBjbWQgPSAnd2luZSAiL2hvbWUvdmFudGEvLndpbmUvZHJpdmVfYy9Qcm9ncmFtIEZpbGVzLzctWmlwLzd6Rk0uZXhlIiAvdG1wL3ZhbnRhLWRlbW8uemlwJwoiIiIKYXNzZXJ0IG9sZCBpbiBzCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCgpvbGQgPSAiIiIgICAgICAgIHdoaWxlIHRpbWUudGltZSgpIC0gc3RhcnQgPCAyNToKICAgICAgICAgICAgcG5nLCBfID0gZHJ2LnNjcmVlbmR1bXAoIjd6aXBjaGVjayIpCiAgICAgICAgICAgIHRleHQgPSBkcnYuY3JvcF9vY3IocG5nLCAoMzAwLCAyMDAsIDE2MjAsIDkwMCkpIGlmIHBuZyBlbHNlICIiCiAgICAgICAgICAgIGxhc3RfdGV4dCA9IHRleHQKIiIiCm5ldyA9ICIiIiAgICAgICAgd2hpbGUgdGltZS50aW1lKCkgLSBzdGFydCA8IDYwOgogICAgICAgICAgICBwbmcsIHRleHQgPSBkcnYuc2NyZWVuZHVtcCgiN3ppcGNoZWNrIikKICAgICAgICAgICAgbGFzdF90ZXh0ID0gdGV4dAoiIiIKYXNzZXJ0IG9sZCBpbiBzCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCgpwLndyaXRlX3RleHQocykK' | base64 -d > /tmp/patch_record10.py
           python3 /tmp/patch_record10.py
-          python3 -m py_compile docs/demo/record-demo.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL2ZpbmlzaC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKCm9sZCA9ICIgICAgYWRkKGxvZ2luX3ZpcyAtIDAuNSwgbHN1YiArIDAuMSkiCmFzc2VydCBvbGQgaW4gcwpzID0gcy5yZXBsYWNlKG9sZCwgIiAgICBhZGQobG9naW5fdmlzIC0gMC41LCBsc3ViIC0gMC4xNSkiLCAxKQoKb2xkID0gJyAgICBjYXAoImxvZ2luIiwgdnQoImxvZ2luX3Zpc2libGUiKSwgKHZ0KCJsb2dpbl9zdWJtaXQiKSBvciAodnQoImxvZ2luX3Zpc2libGUiKSBvciA4KSArIDYuMCkgKyAxLjIpJwphc3NlcnQgb2xkIGluIHMKcyA9IHMucmVwbGFjZShvbGQsICcgICAgY2FwKCJsb2dpbiIsIHZ0KCJsb2dpbl92aXNpYmxlIiksIHNlZ19vdXQoMSlbMV0gLSAwLjA1KScsIDEpCgpvbGQgPSAiIiIgICAgbG9naW5fYXQgPSB2dCgibG9naW5fc3VibWl0IikKICAgIGlmIGxvZ2luX2F0IGlzIE5vbmU6CiAgICAgICAgbG9naW5fYXQgPSB2dCgibG9naW5fdmlzaWJsZSIpIG9yIDguMAoiIiIKbmV3ID0gIiIiICAgIGxvZ2luX2F0ID0gdnQoImxvZ2luX3N1Ym1pdCIpCiAgICBpZiBsb2dpbl9hdCBpcyBOb25lOgogICAgICAgIGxvZ2luX2F0ID0gc2VnX291dCgxKVsxXSAtIDAuMDUKIiIiCmFzc2VydCBvbGQgaW4gcwpzID0gcy5yZXBsYWNlKG9sZCwgbmV3LCAxKQoKcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch_finish6.py
+          python3 /tmp/patch_finish6.py
+          python3 -m py_compile docs/demo/record-demo.py docs/demo/finish-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
-          git pull --rebase origin main
-          git add docs/demo/record-demo.py
-          git commit -m 'demo: open a real test archive in 7-Zip'
+          git add docs/demo/record-demo.py docs/demo/finish-demo.py
+          git commit -m 'demo: open a test archive in 7-Zip and trim login transition'
           git push origin HEAD:main
