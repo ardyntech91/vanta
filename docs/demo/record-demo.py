@@ -591,7 +591,7 @@ def main():
         drv.mark("apps_closed")
 
         # Make a small test archive, then open it with 7-Zip File Manager.
-        mkzip = "python3 -c \"import zipfile;zipfile.ZipFile('/tmp/vanta-demo.zip','w').writestr('readme.txt','Vanta demo archive')\""
+        mkzip = "python3 -m zipfile -c /tmp/vanta-demo.zip /etc/hostname"
         drv.send_key(["alt", "f2"], 70)
         time.sleep(1.1)
         drv.type_text(mkzip)
@@ -599,7 +599,7 @@ def main():
         drv.press("ret", wait=0.2)
         time.sleep(1.6)
         # ---- 9. Open the installed 7-Zip through KRunner ----
-        cmd = 'wine "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe" /tmp/vanta-demo.zip'
+        cmd = "wine 'C:\\Program Files\\7-Zip\\7zFM.exe' 'Z:\\tmp\\vanta-demo.zip'"
         z_ok = False
         for attempt in range(3):
             drv.send_key(["alt", "f2"], 70)
