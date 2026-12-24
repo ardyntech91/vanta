@@ -118,7 +118,7 @@ class Driver:
         except Exception as exc:
             log("screendump convert failed: %s" % exc)
             return None, ""
-        if tag.startswith("preset_") or tag in ("login_filled", "after_look", "install_state", "7zip_hold", "final", "final_end"):
+        if tag.startswith("preset_") or tag in ("login_filled", "after_look", "install_state", "7zip_hold", "final", "final_end", "logincheck", "deskcheck", "lookcheck", "appscheck", "7zipcheck"):
             try:
                 ppm.unlink()
             except OSError:
@@ -138,6 +138,18 @@ class Driver:
         except OSError:
             pass
         return png, text
+
+    def crop_ocr(self, png, box, psm=6):
+        try:
+            im = Image.open(png).convert("RGB").crop(box)
+            tmp = OUT / "crop_ocr.png"
+            im.save(tmp)
+            r = subprocess.run(["tesseract", str(tmp), "stdout", "--psm", str(psm)],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=20)
+            return " ".join(r.stdout.lower().split())
+        except Exception as exc:
+            log("crop ocr failed: %s" % exc)
+            return ""
 
     def wait_ocr(self, names, patterns, timeout, interval=0.8, tag="wait"):
         rx = re.compile("|".join(patterns))
@@ -177,7 +189,7 @@ class Driver:
         "5": "5", "6": "6", "7": "7", "8": "8", "9": "9",
     }
 
-    def type_text(self, text, delay=0.035):
+    def type_text(self, text, delay=0.02):
         for ch in text:
             if ch.isalpha() and ch.isupper():
                 keys = ["shift", ch.lower()]
@@ -191,7 +203,7 @@ class Driver:
                     keys = [k]
             else:
                 continue
-            self.send_key(keys, 25)
+            self.send_key(keys, 20)
             time.sleep(delay)
 
     def _abs(self, x, y):
@@ -361,7 +373,8 @@ def main():
         login_ok = False
         last_text = ""
         while time.time() - login_start < 200:
-            png, text = drv.screendump("logincheck")
+            png, _ = drv.screendump("logincheck")
+            text = drv.crop_ocr(png, (450, 250, 1470, 880)) if png else ""
             last_text = text
             low = text.lower()
             if ("password" in low and ("sign in" in low or "user" in low)
@@ -396,7 +409,8 @@ def main():
         desk_ok = False
         last_text = ""
         while time.time() - desk_start < 150:
-            png, text = drv.screendump("deskcheck")
+            png, _ = drv.screendump("deskcheck")
+            text = drv.crop_ocr(png, (780, 400, 1720, 800)) if png else ""
             last_text = text
             low = text.lower()
             if ("vanta" in low and ("yours" in low or "debian" in low or "dark" in low)):
@@ -431,13 +445,20 @@ def main():
             raise RuntimeError("KRunner did not accept vanta-look text")
         drv.press("ret", wait=0.2)
         drv.mark("look_cmd")
-        tag, text = drv.wait_ocr(
-            "look", [r"look preset", r"make vanta yours", r"vanta preset", r"vanta look"],
-            timeout=25, interval=0.7, tag="lookcheck",
-        )
-        if tag is None:
+        found = False
+        text = ""
+        t0 = time.time()
+        while time.time() - t0 < 25:
+            time.sleep(0.5)
+            png, _ = drv.screendump("lookcheck")
+            text = drv.crop_ocr(png, (500, 130, 1420, 880)) if png else ""
+            if any(k in text for k in ("look preset", "make vanta yours", "vanta preset", "vanta look")):
+                found = True
+                break
+        if not found:
             log("look OCR last: %s" % text[:250])
             raise RuntimeError("vanta look window was not detected")
+        log("look window detected after %.1fs: %s" % (time.time() - t0, text[:160]))
         shutil.copyfile(OUT / "lookcheck.png", OUT / "look_open.png")
         drv.mark("look_open")
         time.sleep(2.0)
@@ -456,9 +477,9 @@ def main():
             for _ in range(steps):
                 drv.press("down", wait=0.25)
             drv.press("ret", wait=0.4)
-            time.sleep(1.0)
+            time.sleep(0.6)
             drv.click(760, 250, settle=0.3)
-            time.sleep(2.6)
+            time.sleep(2.0)
             drv.screendump(preset_name)
             drv.mark(preset_name)
 
@@ -487,16 +508,23 @@ def main():
             raise RuntimeError("KRunner did not accept vanta-apps text")
         drv.press("ret", wait=0.2)
         drv.mark("apps_cmd")
-        tag, text = drv.wait_ocr(
-            "vanta apps", [r"install common windows apps", r"windows apps", r"vanta apps"],
-            timeout=20, interval=0.7, tag="appscheck",
-        )
-        if tag is None:
+        found = False
+        text = ""
+        t0 = time.time()
+        while time.time() - t0 < 20:
+            time.sleep(0.5)
+            png, _ = drv.screendump("appscheck")
+            text = drv.crop_ocr(png, (520, 100, 1470, 1000)) if png else ""
+            if any(k in text for k in ("install common windows apps", "windows apps", "vanta apps")):
+                found = True
+                break
+        if not found:
             log("apps OCR last: %s" % text[:250])
             raise RuntimeError("vanta apps window was not detected")
+        log("vanta apps window detected after %.1fs" % (time.time() - t0))
         shutil.copyfile(OUT / "appscheck.png", OUT / "apps_open.png")
         drv.mark("apps_open")
-        time.sleep(2.0)
+        time.sleep(1.0)
 
         # ---- 8. Find the real 7-Zip Install button on screen and click it ----
         app_png = OUT / "apps_open.png"
@@ -527,20 +555,23 @@ def main():
             cx, cy = 1297, 500
         drv.click(cx, cy, settle=0.45)
         drv.mark("install_click")
-        time.sleep(3.0)
-        png, text = drv.screendump("appscheck")
-        log("after install click OCR tail: %s" % text[-220:])
+        time.sleep(2.5)
+        png, _ = drv.screendump("appscheck")
+        status_box = (520, 760, 1450, 835)
+        stat_text = drv.crop_ocr(png, status_box) if png else ""
+        log("after install click status crop: %s" % stat_text[:220])
         start = time.time()
         done = False
-        last_text = text
-        while time.time() - start < 90:
+        last_text = stat_text
+        while time.time() - start < 420:
             low = last_text.lower()
             if ("finished" in low) or ("is installed" in low) or ("done:" in low):
                 done = True
                 break
-            time.sleep(3.0)
-            png, text = drv.screendump("appscheck")
-            last_text = text
+            time.sleep(4.0)
+            png, _ = drv.screendump("appscheck")
+            last_text = drv.crop_ocr(png, status_box) if png else ""
+            log("install wait %.0fs: %s" % (time.time() - start, last_text[:160]))
         low = last_text.lower()
         if ("finished" in low) or ("is installed" in low) or ("done:" in low):
             done = True
@@ -549,7 +580,7 @@ def main():
             log("7-Zip install reported done after %.1fs: %s" % (time.time() - start, last_text[-220:]))
         else:
             drv.errors.append("7-Zip install completion was not detected")
-            log("7-Zip install not detected; last OCR tail: %s" % last_text[-250:])
+            log("7-Zip install not detected; last status: %s" % last_text[-250:])
         drv.mark("install_done")
         time.sleep(3.0)
 
@@ -582,7 +613,8 @@ def main():
         start = time.time()
         last_text = ""
         while time.time() - start < 25:
-            png, text = drv.screendump("7zipcheck")
+            png, _ = drv.screendump("7zipcheck")
+            text = drv.crop_ocr(png, (0, 0, 1920, 340)) if png else ""
             last_text = text
             if ("7-zip" in text) or ("7zfm" in text) or ("file manager" in text):
                 zfound = True
