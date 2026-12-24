@@ -329,6 +329,7 @@ def main():
         grub = None
         deadline = time.time() + 35
         while time.time() < deadline:
+            drv.press("up", wait=0.08)
             png, text = drv.screendump("bootcheck")
             if png and (("live system" in text) or ("utilities" in text) or ("start vanta" in text)):
                 grub = text
