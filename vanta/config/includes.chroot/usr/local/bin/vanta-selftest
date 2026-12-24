@@ -725,10 +725,10 @@ audio_record() {
   raw="$HOST/$tag.raw"
   wav="$HOST/$tag.wav"
   rm -f "$raw" "$wav" "$HOST/$tag-peak.txt" "$HOST/parecord-$tag.err"
-  ( asrun timeout -s INT "$secs" parecord -d "$AUDIO_SRC" --format=s16le --rate=44100 --channels=1 --raw > "$raw" 2>"$HOST/parecord-$tag.err" ) &
+  ( asrun timeout -k 2 -s INT "$secs" parecord -d "$AUDIO_SRC" --format=s16le --rate=44100 --channels=1 --raw > "$raw" 2>"$HOST/parecord-$tag.err" ) &
   rpid=$!
   sleep 0.7
-  AUDIO_PLAY_OUT=$(asrun /usr/local/bin/vanta-look play-sound login 2>&1)
+  AUDIO_PLAY_OUT=$(asrun timeout 8 /usr/local/bin/vanta-look play-sound login 2>&1)
   wait "$rpid" 2>/dev/null || true
   python3 - "$raw" "$wav" "$HOST/$tag-peak.txt" <<'PY'
 import math, os, struct, sys, wave
@@ -758,7 +758,7 @@ PY
   info "$tag-level" "$tag.wav duration=${AUDIO_DUR:-0}s peak=${AUDIO_PEAK:-0} (${AUDIO_PCT:-0}% full scale, ${AUDIO_DBFS:-0} dBFS) rms=${AUDIO_RMS:-0} play='$(echo "$AUDIO_PLAY_OUT" | tr '\n' ' ')'"
 }
 AUDIO_DUR=0; AUDIO_PEAK=0; AUDIO_RMS=0; AUDIO_PCT=0
-audio_record audio-on 3
+audio_record audio-on 4
 ON_PEAK=${AUDIO_PEAK:-0}
 ON_DUR=${AUDIO_DUR:-0}
 if awk -v d="$ON_DUR" -v p="$ON_PEAK" 'BEGIN{exit !(d >= 0.25 && p >= 300)}'; then
@@ -768,7 +768,7 @@ else
 fi
 look_set sound_enabled off >/dev/null
 AUDIO_DUR=0; AUDIO_PEAK=0; AUDIO_RMS=0; AUDIO_PCT=0
-audio_record audio-off 2
+audio_record audio-off 5
 OFF_PEAK=${AUDIO_PEAK:-0}
 OFF_DUR=${AUDIO_DUR:-0}
 if awk -v d="$OFF_DUR" -v p="$OFF_PEAK" -v on="$ON_PEAK" 'BEGIN{exit !(d >= 0.5 && p <= 128 && p * 20 < on)}'; then
