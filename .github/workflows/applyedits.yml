@@ -3,7 +3,7 @@ name: Apply edits
 on:
   workflow_dispatch:
     inputs:
-      edits:
+      edits_b64:
         required: true
       msg:
         required: true
@@ -20,14 +20,14 @@ jobs:
           ref: main
       - name: Apply edits
         env:
-          EDITS: ${{ inputs.edits }}
+          EDITS_B64: ${{ inputs.edits_b64 }}
           MSG: ${{ inputs.msg }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import base64, json, os
           p = 'docs/demo/record-demo.py'
           s = open(p).read()
-          edits = json.loads(os.environ['EDITS'])
+          edits = json.loads(base64.b64decode(os.environ['EDITS_B64']).decode())
           for old, new in edits:
               if old not in s:
                   raise SystemExit('OLD not found: ' + repr(old[:100]))
