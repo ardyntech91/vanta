@@ -16,11 +16,11 @@ jobs:
       - name: Patch demo scripts
         run: |
           git pull --rebase origin main
-          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKc3RhcnQgPSBzLmluZGV4KCIgICAgICAgIHRjbWQgPSAoIikKZW5kID0gcy5pbmRleCgiICAgICAgICAjIC0tLS0gOS4gT3BlbiB0aGUgaW5zdGFsbGVkIDctWmlwIiwgc3RhcnQpCm5ldyA9ICcnJyAgICAgICAgdGNtZCA9ICgicHl0aG9uMyAtbSB6aXBmaWxlIC1jIC90bXAvdmFudGEtZGVtby56aXAgL2V0Yy9ob3N0bmFtZTsgIgogICAgICAgICAgICAgICAgImxzIC1sICcvaG9tZS92YW50YS8ud2luZS9kcml2ZV9jL1Byb2dyYW0gRmlsZXMvNy1aaXAvN3pGTS5leGUnICcvdG1wL3ZhbnRhLWRlbW8uemlwJzsgIgogICAgICAgICAgICAgICAgIi91c3IvbG9jYWwvYmluL3ZhbnRhLXdpbmRvd3MtYXBwcyBydW4gJy9ob21lL3ZhbnRhLy53aW5lL2RyaXZlX2MvUHJvZ3JhbSBGaWxlcy83LVppcC83ekZNLmV4ZScgJ1o6L3RtcC92YW50YS1kZW1vLnppcCc7IGVjaG8gUkM9JD8iKQonJycKcyA9IHNbOnN0YXJ0XSArIG5ldyArIHNbZW5kOl0KcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch16.py
-          python3 /tmp/patch16.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKc3RhcnQgPSBzLmluZGV4KCIgICAgICAgIHRjbWQgPSAoIikKZW5kID0gcy5pbmRleCgiICAgICAgICAjIC0tLS0gOS4gT3BlbiB0aGUgaW5zdGFsbGVkIDctWmlwIiwgc3RhcnQpCm5ldyA9ICcnJyAgICAgICAgdGNtZCA9ICgicHl0aG9uMyAtbSB6aXBmaWxlIC1jIC90bXAvdmFudGEtZGVtby56aXAgL2V0Yy9ob3N0bmFtZTsgIgogICAgICAgICAgICAgICAgInNldHNpZCB3aW5lICcvaG9tZS92YW50YS8ud2luZS9kcml2ZV9jL1Byb2dyYW0gRmlsZXMvNy1aaXAvN3pGTS5leGUnICdaOi90bXAvdmFudGEtZGVtby56aXAnID4vdG1wLzd6LmxvZyAyPiYxICYgIgogICAgICAgICAgICAgICAgImZvciBpIGluICQoc2VxIDQ1KTsgZG8geGRvdG9vbCBzZWFyY2ggLS1uYW1lICc3LVppcCcgPi9kZXYvbnVsbCAmJiBleGl0OyBzbGVlcCAxOyBkb25lOyBjYXQgL3RtcC83ei5sb2ciKQonJycKcyA9IHNbOnN0YXJ0XSArIG5ldyArIHNbZW5kOl0KcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch17.py
+          python3 /tmp/patch17.py
           python3 -m py_compile docs/demo/record-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
           git add docs/demo/record-demo.py
-          git commit -m 'demo: diagnose 7-Zip launch synchronously in the terminal'
+          git commit -m 'demo: open 7-Zip with wine directly and close Konsole when the window appears'
           git push origin HEAD:main
