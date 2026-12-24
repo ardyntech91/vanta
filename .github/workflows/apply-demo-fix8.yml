@@ -16,11 +16,11 @@ jobs:
       - name: Patch demo scripts
         run: |
           git pull --rebase origin main
-          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKb2xkID0gIlwic2V0c2lkIHdpbmUgJy9ob21lL3ZhbnRhLy53aW5lL2RyaXZlX2MvUHJvZ3JhbSBGaWxlcy83LVppcC83ekZNLmV4ZScgJ1o6L3RtcC92YW50YS1kZW1vLnppcCcgPi90bXAvN3oubG9nIDI+JjEgJiBcIiIKbmV3ID0gIlwibm9odXAgd2luZSAnL2hvbWUvdmFudGEvLndpbmUvZHJpdmVfYy9Qcm9ncmFtIEZpbGVzLzctWmlwLzd6Rk0uZXhlJyAnWjovdG1wL3ZhbnRhLWRlbW8uemlwJyA+L3RtcC83ei5sb2cgMj4mMSAmIFwiIgphc3NlcnQgb2xkIGluIHMsICJhbmNob3Igbm90IGZvdW5kIgpzID0gcy5yZXBsYWNlKG9sZCwgbmV3LCAxKQpwLndyaXRlX3RleHQocykK' | base64 -d > /tmp/patch19.py
-          python3 /tmp/patch19.py
-          python3 -m py_compile docs/demo/record-demo.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKc3RhcnQgPSBzLmluZGV4KCIgICAgICAgIHRjbWQgPSAoIikKZW5kID0gcy5pbmRleCgiICAgICAgICAjIC0tLS0gOS4gT3BlbiB0aGUgaW5zdGFsbGVkIDctWmlwIiwgc3RhcnQpCm5ldyA9ICcnJyAgICAgICAgdGNtZCA9ICgicHl0aG9uMyAtbSB6aXBmaWxlIC1jIC90bXAvdmFudGEtZGVtby56aXAgL2V0Yy9ob3N0bmFtZTsgIgogICAgICAgICAgICAgICAgIndpbmVzZXJ2ZXIgLWs7IHNsZWVwIDI7ICIKICAgICAgICAgICAgICAgICJub2h1cCAvdXNyL2xvY2FsL2Jpbi92YW50YS13aW5kb3dzLWFwcHMgcnVuICcvaG9tZS92YW50YS8ud2luZS9kcml2ZV9jL1Byb2dyYW0gRmlsZXMvNy1aaXAvN3pGTS5leGUnICdaOi90bXAvdmFudGEtZGVtby56aXAnID4vdG1wLzd6LmxvZyAyPiYxICYgIgogICAgICAgICAgICAgICAgImZvciBpIGluICQoc2VxIDQ1KTsgZG8geGRvdG9vbCBzZWFyY2ggLS1uYW1lICc3LVppcCcgPi9kZXYvbnVsbCAmJiBleGl0OyBzbGVlcCAxOyBkb25lOyBjYXQgL3RtcC83ei5sb2ciKQonJycKcyA9IHNbOnN0YXJ0XSArIG5ldyArIHNbZW5kOl0KcC53cml0ZV90ZXh0KHMpCgpwID0gUGF0aCgiZG9jcy9kZW1vL2ZpbmlzaC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKb2xkID0gJyAgICBhZGQobG9naW5fdmlzIC0gMC41LCBsc3ViIC0gMC4xNSlcbicKbmV3ID0gJyAgICBhZGQobG9naW5fdmlzIC0gMC4xLCBsc3ViIC0gMC4xNSlcbicKYXNzZXJ0IG9sZCBpbiBzLCAibG9naW4gYW5jaG9yIG5vdCBmb3VuZCIKcyA9IHMucmVwbGFjZShvbGQsIG5ldywgMSkKcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch20.py
+          python3 /tmp/patch20.py
+          python3 -m py_compile docs/demo/record-demo.py docs/demo/finish-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
-          git add docs/demo/record-demo.py
-          git commit -m 'demo: start wine with nohup instead of setsid'
+          git add docs/demo/record-demo.py docs/demo/finish-demo.py
+          git commit -m 'demo: open 7-Zip through the Vanta helper after stopping stale wine; trim login entry'
           git push origin HEAD:main
