@@ -16,12 +16,12 @@ jobs:
       - name: Patch demo scripts
         run: |
           git pull --rebase origin main
-          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCnAgPSBQYXRoKCJkb2NzL2RlbW8vcmVjb3JkLWRlbW8ucHkiKQpzID0gcC5yZWFkX3RleHQoKQpvbGQgPSAnICAgICAgICAgICAgaWYgKCgiNy16aXAiIGluIHRleHQpIG9yICgiN3pmbSIgaW4gdGV4dCkpIGFuZCAoKCJleHRyYWN0IiBpbiB0ZXh0KSBvciAoImZpbGUgbWFuYWdlciIgaW4gdGV4dCkpOicKbmV3ID0gJyAgICAgICAgICAgIGxvdyA9IHRleHQubG93ZXIoKVxuICAgICAgICAgICAgaWYgKCgiNy16aXAiIGluIGxvdykgb3IgKCI3emZtIiBpbiBsb3cpIG9yICgiN3oyaXAiIGluIGxvdykpIG9yICgoImV4dHJhY3QiIGluIGxvdykgYW5kICgiY29weSIgaW4gbG93KSBhbmQgKCJmYXZvcml0ZXMiIGluIGxvdykpOicKYXNzZXJ0IG9sZCBpbiBzLCAiZGV0ZWN0IG9sZCBub3QgZm91bmQiCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcpCm9sZDIgPSAnICAgICAgICBkcnYuc2VuZF9rZXkoWyJhbHQiLCAiZjQiXSwgNzApXG4gICAgICAgIHRpbWUuc2xlZXAoMy4wKVxuICAgICAgICBkcnYubW92ZV90bygxNjgwLCA4NjAsIHN0ZXBzPTE2LCBkdXJhdGlvbj0wLjYpJwpuZXcyID0gJyAgICAgICAgZHJ2LnNlbmRfa2V5KFsiYWx0IiwgImY0Il0sIDcwKVxuICAgICAgICB0aW1lLnNsZWVwKDIuNSlcbiAgICAgICAgZHJ2LnNlbmRfa2V5KFsiYWx0IiwgImY0Il0sIDcwKVxuICAgICAgICB0aW1lLnNsZWVwKDIuNSlcbiAgICAgICAgZHJ2Lm1vdmVfdG8oMTY4MCwgODYwLCBzdGVwcz0xNiwgZHVyYXRpb249MC42KScKYXNzZXJ0IG9sZDIgaW4gcywgImNsb3NlIG9sZCBub3QgZm91bmQiCnMgPSBzLnJlcGxhY2Uob2xkMiwgbmV3MikKcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch28.py
-          python3 /tmp/patch28.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCnAgPSBQYXRoKCJkb2NzL2RlbW8vcmVjb3JkLWRlbW8ucHkiKQpzID0gcC5yZWFkX3RleHQoKQpvbGQgPSAnICAgICAgICAgICAgaWYgKCgiNy16aXAiIGluIGxvdykgb3IgKCI3emZtIiBpbiBsb3cpIG9yICgiN3oyaXAiIGluIGxvdykpIG9yICgoImV4dHJhY3QiIGluIGxvdykgYW5kICgiY29weSIgaW4gbG93KSBhbmQgKCJmYXZvcml0ZXMiIGluIGxvdykpOicKbmV3ID0gJyAgICAgICAgICAgIGlmICgiZXh0cmFjdCIgaW4gbG93IGFuZCAiY29weSIgaW4gbG93IGFuZCAoKCJmYXZvcml0ZXMiIGluIGxvdykgb3IgKCJmYXZvcml0ZSIgaW4gbG93KSkpIG9yICgiNy16aXAgZmlsZSBtYW5hZ2VyIiBpbiBsb3cpOicKYXNzZXJ0IG9sZCBpbiBzLCAib2xkIG5vdCBmb3VuZCIKcyA9IHMucmVwbGFjZShvbGQsIG5ldykKcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch29.py
+          python3 /tmp/patch29.py
           python3 -m py_compile docs/demo/record-demo.py
-          grep -n 'favorites' docs/demo/record-demo.py | head
+          grep -n 'extract.*copy' docs/demo/record-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
           git add docs/demo/record-demo.py
-          git commit -m 'demo: detect 7-Zip window by its toolbar and close Konsole after'
+          git commit -m 'demo: detect only the real 7-Zip toolbar, not terminal text'
           git push origin HEAD:main
