@@ -358,6 +358,42 @@ def panel_script(js):
                 "org.kde.PlasmaShell.evaluateScript", js], timeout=15)
 
 
+def panel_containment_id():
+    """Find the panel containment number in plasma-org.kde.plasma.desktop-appletsrc."""
+    p = HOME / ".config" / "plasma-org.kde.plasma.desktop-appletsrc"
+    try:
+        lines = p.read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    section = ""
+    for line in lines:
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            section = s
+        elif s == "plugin=org.kde.panel":
+            if section.startswith("[Containments][") and section.endswith("]"):
+                return section[len("[Containments]["):-1]
+    return None
+
+
+def persist_panel(cfg):
+    """Write the panel height, floating and auto hide keys that Plasma reads at start."""
+    pid = panel_containment_id()
+    if not pid:
+        return False
+    group = "Panel %s" % pid
+    ok = kwrite("plasma-org.kde.plasma.desktop-appletsrc",
+                ["PlasmaViews", group, "Defaults"],
+                ("thickness", str(int(cfg.get("panel_height", "44")))))
+    ok = kwrite("plasma-org.kde.plasma.desktop-appletsrc",
+                ["PlasmaViews", group],
+                ("floating", "1" if cfg.get("panel_floating") == "on" else "0")) and ok
+    ok = kwrite("plasma-org.kde.plasma.desktop-appletsrc",
+                ["PlasmaViews", group],
+                ("panelVisibility", "1" if cfg.get("panel_autohide") == "on" else "0")) and ok
+    return ok
+
+
 def apply_panel(cfg):
     pos = cfg.get("panel_position", "bottom")
     if pos not in ("top", "bottom", "left", "right"):
@@ -371,6 +407,8 @@ def apply_panel(cfg):
           'p.location = "%s"; p.height = %d; p.floating = %s; p.hiding = "%s"; } '
           'print("VANTA_PANEL_SET");' % (pos, height, floating, hiding))
     rc, out, err = panel_script(js)
+    if rc == 0:
+        persist_panel(cfg)
     time.sleep(1)
     return rc, out, err
 
