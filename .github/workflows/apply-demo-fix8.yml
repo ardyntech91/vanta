@@ -16,12 +16,12 @@ jobs:
       - name: Patch demo scripts
         run: |
           git pull --rebase origin main
-          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKb2xkID0gJ1dJTkVQUkVGSVg9L2hvbWUvdmFudGEvdzIgV0lORURMTE9WRVJSSURFUz1cXCJtc2NvcmVlLG1zaHRtbD1cXCIgd2luZWJvb3QgLXUgPi90bXAvd2luZWJvb3QubG9nIDI+JjE7IGVjaG8gU1RFUF9CT09UOyAnCm5ldyA9ICdXSU5FUFJFRklYPS9ob21lL3ZhbnRhL3cyIFdJTkVETExPVkVSUklERVM9XFwibXNjb3JlZSxtc2h0bWw9XFwiIHRpbWVvdXQgMTIwIHdpbmUgcmVnIGFkZCBcJ0hLQ1VcXFxcU29mdHdhcmVcXFxcV2luZVwnIC92IFZlcnNpb24gL3QgUkVHX1NaIC9kIHdpbjEwIC9mID4vdG1wL3dpbmVib290LmxvZyAyPiYxOyBlY2hvIFNURVBfQk9PVDsgJwphc3NlcnQgb2xkIGluIHMsICJvbGQgbm90IGZvdW5kIgpzID0gcy5yZXBsYWNlKG9sZCwgbmV3KQpwLndyaXRlX3RleHQocykK' | base64 -d > /tmp/patch25.py
-          python3 /tmp/patch25.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCnAgPSBQYXRoKCJkb2NzL2RlbW8vcmVjb3JkLWRlbW8ucHkiKQpzID0gcC5yZWFkX3RleHQoKQpvbGQgPSAiICAgICAgICBkZWFkbGluZSA9IHRpbWUudGltZSgpICsgMzVcbiAgICAgICAgd2hpbGUgdGltZS50aW1lKCkgPCBkZWFkbGluZTpcbiAgICAgICAgICAgIGRydi5wcmVzcyhcInVwXCIsIHdhaXQ9MC4wOCkiCm5ldyA9ICIgICAgICAgIGRlYWRsaW5lID0gdGltZS50aW1lKCkgKyAxMTBcbiAgICAgICAgd2hpbGUgdGltZS50aW1lKCkgPCBkZWFkbGluZTpcbiAgICAgICAgICAgIGRydi5wcmVzcyhcInVwXCIsIHdhaXQ9MC4wOCkiCmFzc2VydCBvbGQgaW4gcywgIm9sZCBub3QgZm91bmQiCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcpCnAud3JpdGVfdGV4dChzKQo=' | base64 -d > /tmp/patch26.py
+          python3 /tmp/patch26.py
           python3 -m py_compile docs/demo/record-demo.py
-          grep -c 'wine reg add' docs/demo/record-demo.py
+          grep -n 'deadline = time.time' docs/demo/record-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
           git add docs/demo/record-demo.py
-          git commit -m 'demo: create fresh Wine prefix with reg add like the Vanta helper'
+          git commit -m 'demo: wait longer for GRUB menu on slow boots'
           git push origin HEAD:main
