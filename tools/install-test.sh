@@ -413,6 +413,13 @@ for pair in sound:sound animation-corners:animation-corners animation-corners-of
 done
 python3 "$SHOT_HELPER" finalize "$OUT/reboot" || REBOOT_OK=0
 RREPORT="$OUT/reboot/share/reboot-report.txt"
+# Mirror the reboot report and screenshots into the paths the workflow already
+# uploads with the install-test job, so they stay with the evidence.
+mkdir -p "$OUT/second/share"
+cp "$RREPORT" "$OUT/second/share/reboot-report.txt" 2>/dev/null || true
+cp "$OUT/reboot"/req-reboot-* "$OUT/second/" 2>/dev/null || true
+cp "$OUT/reboot"/req-reboot-*.txt "$OUT/second/share/" 2>/dev/null || true
+cp "$OUT/reboot"/splash-*.result "$OUT/second/share/" 2>/dev/null || true
 fail_reboot_gate() {
   echo "FAIL|reboot-run|$1" >> "$OUT/second/share/report.txt" 2>/dev/null || true
   echo "$1"
