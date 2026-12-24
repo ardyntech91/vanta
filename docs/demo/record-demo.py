@@ -591,7 +591,7 @@ def main():
         drv.mark("apps_closed")
 
         # ---- 9. Open the installed 7-Zip through KRunner ----
-        cmd = 'vanta-windows-apps run "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe"'
+        cmd = 'wine "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe"'
         z_ok = False
         for attempt in range(3):
             drv.send_key(["alt", "f2"], 70)
