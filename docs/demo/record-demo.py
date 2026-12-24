@@ -563,11 +563,12 @@ def main():
         start = time.time()
         done = False
         last_text = stat_text
-        while time.time() - start < 420:
+        while time.time() - start < 600:
             low = last_text.lower()
             if ("finished" in low) or ("is installed" in low) or ("done:" in low):
                 done = True
                 break
+            drv.move_to(1480 + (12 if int(time.time()) % 2 else 0), 880, steps=2, duration=0.12)
             time.sleep(4.0)
             png, _ = drv.screendump("appscheck")
             last_text = drv.crop_ocr(png, status_box) if png else ""
@@ -614,7 +615,7 @@ def main():
         last_text = ""
         while time.time() - start < 25:
             png, _ = drv.screendump("7zipcheck")
-            text = drv.crop_ocr(png, (0, 0, 1920, 340)) if png else ""
+            text = drv.crop_ocr(png, (300, 200, 1620, 900)) if png else ""
             last_text = text
             if ("7-zip" in text) or ("7zfm" in text) or ("file manager" in text):
                 zfound = True
