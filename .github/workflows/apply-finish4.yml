@@ -18,17 +18,15 @@ jobs:
           python3 - <<'PY'
           p = 'docs/demo/finish-demo.py'
           s = open(p).read()
-          a = '    trim0 = boot + 1.5'
-          assert a in s
-          s = s.replace(a, '    trim0 = boot + 3.8', 1)
-          b = '    add(login_vis - 0.5, lsub + 0.8)'
-          assert b in s
-          s = s.replace(b, '    add(login_vis - 0.5, lsub + 0.1)', 1)
+          old = '''        for text, s, e in caps:\n            cs = max(s, a)\n            ce = min(e, b)\n            if ce - cs > 0.15:\n                filters.append(draw_expr(text, cs, ce, a))'''
+          new = '''        o = out_starts[i]\n        for text, s, e in caps:\n            cs = max(s, o)\n            ce = min(e, o + (b - a))\n            if ce - cs > 0.15:\n                filters.append(draw_expr(text, cs, ce, o))'''
+          assert old in s
+          s = s.replace(old, new, 1)
           open(p, 'w').write(s)
           PY
           python3 -m py_compile docs/demo/finish-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
           git add docs/demo/finish-demo.py
-          git commit -m 'demo: trim boot black frames and login transition'
+          git commit -m 'demo: draw captions at their final timeline positions'
           git push origin HEAD:main
