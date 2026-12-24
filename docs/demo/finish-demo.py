@@ -124,7 +124,7 @@ def main():
     zc = et("7zip_cmd") or (acl + 5.0)
     fs = et("final_start") or (zc + 15.0)
     zo = et("7zip_open")
-    add(max(zc + 0.2, (zo - 0.3) if zo is not None else zc + 0.2), fs + 0.5)
+    add(max(zc + 0.2, (zo - 0.3) if zo is not None else zc + 0.2), min(fs + 0.5, zo + 7.8) if zo is not None else fs + 0.5)
     add(fs + 0.2, min(end_t, fs + 6.5))
     log("segments: %s" % json.dumps([[round(a, 2), round(b, 2)] for a, b in segs]))
     out_starts = []
