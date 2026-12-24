@@ -107,7 +107,7 @@ def main():
     trim0 = boot + 5.6
     add(trim0, trim0 + 6.5)
     lsub = et("login_submit") or (login_vis + 6.0)
-    add(login_vis - 0.5, lsub - 0.15)
+    add(login_vis - 0.1, lsub - 0.15)
     dk = et("desktop_ready") or (lsub + 10.0)
     lc = et("look_cmd") or (dk + 5.0)
     add(dk - 1.0, lc + 0.5)
