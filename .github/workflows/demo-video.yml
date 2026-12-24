@@ -63,13 +63,29 @@ jobs:
           mkdir -p demo-out
           python3 docs/demo/record-demo.py iso/live-image-amd64.hybrid.iso demo-out
 
+      - name: Save the raw capture
+        if: always() && inputs.raw_run_id == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-demo-raw
+          path: |
+            demo-out/capture.mkv
+            demo-out/qemu-audio.wav
+            demo-out/timeline.json
+            demo-out/demo.log
+            demo-out/*.png
+            demo-out/*.log
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Reuse a raw recording
         if: inputs.raw_run_id != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p demo-out
-          gh run download "${{ inputs.raw_run_id }}" --repo "$GITHUB_REPOSITORY" -n vanta-demo-output -D demo-out
+          mkdir -p demo-out demo-raw
+          gh run download "${{ inputs.raw_run_id }}" --repo "$GITHUB_REPOSITORY" -n vanta-demo-raw -D demo-raw
+          cp -a demo-raw/. demo-out/
           ls -lh demo-out | head -n 30
 
       - name: Make the final video, stills and checks
