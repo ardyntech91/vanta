@@ -3,6 +3,12 @@ name: Build Vanta live ISO
 # You can start this by hand from the GitHub "Actions" tab.
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Attach the tested ISO to the v1.0-test release (overwrites release assets)'
+        required: false
+        type: boolean
+        default: false
   push:
     paths:
       - "vanta/**"
@@ -412,11 +418,110 @@ jobs:
           done
           echo "The install test passed."
 
+  # Windows app relaunch test on an installed disk:
+  # install 7-Zip and Notepad++ through Vanta Apps, launch from the menu,
+  # log out and back in, reboot and launch again.
+  wine-relaunch-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+
+      - name: Get the ISO from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: vanta-live-iso
+          path: iso
+
+      - name: Check the ISO download is complete
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -s iso/live-image-amd64.hybrid.iso ] && (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256 >/dev/null 2>&1); then
+            echo "ISO checksum is correct."
+            exit 0
+          fi
+          echo "ISO download did not match the checksum; downloading it again."
+          rm -rf iso
+          for try in 1 2 3; do
+            if gh run download "$GITHUB_RUN_ID" -n vanta-live-iso -D iso && (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256); then
+              echo "ISO checksum is correct after try $try."
+              exit 0
+            fi
+            rm -rf iso
+            sleep 10
+          done
+          echo "Could not download a complete ISO artifact."
+          exit 1
+
+      - name: Free disk space on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/local/share/powershell /usr/local/lib/node_modules
+          sudo apt-get clean
+          df -h /
+
+      - name: Install QEMU, OVMF and screen tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils netpbm tesseract-ocr ovmf python3-pil >/dev/null
+          qemu-system-x86_64 --version | head -n 1
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; echo "KVM is ready."; else echo "No /dev/kvm: QEMU will use slow software emulation."; fi
+
+      - name: Install Vanta and test 7-Zip / Notepad++ relaunch
+        continue-on-error: true
+        env:
+          VANTA_FIRMWARE: uefi
+          VANTA_VIDEO: "1920"
+        run: |
+          ls -lh iso/
+          sh tools/wine-relaunch-test.sh iso/live-image-amd64.hybrid.iso wine-relaunch-test 2400
+
+      - name: Upload the Wine relaunch report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanta-wine-relaunch-test
+          path: |
+            wine-relaunch-test/install/share/*
+            wine-relaunch-test/first/req-*.png
+            wine-relaunch-test/first/share/*
+            wine-relaunch-test/first/serial.log
+            wine-relaunch-test/reboot/req-*.png
+            wine-relaunch-test/reboot/share/*
+            wine-relaunch-test/reboot/serial.log
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Check the Wine relaunch test result
+        run: |
+          echo "== First boot report:"
+          cat wine-relaunch-test/first/share/wine-relaunch-report.txt 2>/dev/null || true
+          echo "== After reboot report:"
+          cat wine-relaunch-test/reboot/share/wine-relaunch-report.txt 2>/dev/null || true
+          for phase in first reboot; do
+            rep="wine-relaunch-test/$phase/share/wine-relaunch-report.txt"
+            test -s "$rep" || { echo "Missing $phase report"; exit 1; }
+            grep -q '^DONE|' "$rep" || { echo "$phase report did not finish"; exit 1; }
+            if grep -q '^FAIL|' "$rep"; then echo "$phase has failures."; exit 1; fi
+          done
+          for app in 7zip notepadpp; do
+            for step in install first second after-logout after-reboot; do
+              f="wine-relaunch-test/$([ "$step" = after-reboot ] && echo reboot || echo first)/req-wine-relaunch-$app-$step.png"
+              test -s "$f" || { echo "Missing screenshot $f"; exit 1; }
+            done
+          done
+          echo "The Windows app relaunch test passed."
+
   # Attach the tested ISO parts, checksums and Windows join helper to the
   # v1.0-test release. This job runs only after the build, both live boot
-  # tests and both install tests pass.
+  # tests and both install tests pass. Push builds do not touch release assets.
   release:
-    needs: [build, boot-test, install-test]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    needs: [build, boot-test, install-test, wine-relaunch-test]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
