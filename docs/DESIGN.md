@@ -59,6 +59,29 @@ vanta-look reset
 
 The window and the command line use the same backend. After a setting is changed, the user can still change colours, fonts, icons, panel and so on in System Settings, and it stays changed. The existing KDE colour schemes and the colour editor still work.
 
+### How the build proves the settings stay
+
+The install test now restarts the installed VM once per group of related settings and checks the saved `look.conf` plus the live KDE/system state after each restart, with a screenshot. Related settings share a reboot, so there are 9 setting groups plus the setup boot and the final reset boot (36 reboot checks, 15 screenshots):
+
+| Reboot group | Settings changed together and checked after the restart |
+|---|---|
+| sound | sounds off, volume 35 (checked after the reboot); then sounds on, volume 70 |
+| animation-corners | animation normal; rounded corners on; then animation relaxed and corner radius 28 |
+| animation-corners-off | animation relaxed and corner radius 28 (checked after the reboot); then rounded corners off, radius 20 and animation off |
+| panel | animation off, corners off, radius 20; then panel top, height 60, floating off, auto hide off |
+| panel-side | panel top, height 60, floating off, auto hide off (checked after the reboot); then panel left, height 72, floating off, auto hide on |
+| look | panel left, height 72, floating off, auto hide on (checked after the reboot); then accent cyan, custom wallpaper, font size 12 and DejaVu Sans |
+| branding-off | accent cyan, custom wallpaper and custom font (checked after the reboot); then branding off (Breeze login, text boot) |
+| branding-plain | branding off (checked after the reboot); then branding on with plain-dark style (`vanta-plain` login, text boot) |
+| branding-vanta | plain-dark style (checked after the reboot, screenshots of the real plain login and plain boot splash); then Vanta style (`vanta` login and boot) |
+| final reset | Vanta style (checked after the reboot, screenshots of the real Vanta login and Vanta boot splash); then reset to defaults and check them |
+
+### How the build proves sound and branding are real
+
+- **Sound capture (exact method):** QEMU gets `-audiodev wav,id=snd0,path=$OUT/qemu-audio.wav -device intel-hda -device hda-output,audiodev=snd0` (Intel HDA card, host WAV backend). Inside the live guest, the self-test finds the default PipeWire/PulseAudio output sink and runs `parecord --device=<sink>.monitor --format=s16le --rate=44100 --channels=1` into `audio-on.wav` in the host shared folder while it plays the Vanta login sound (`vanta-look play-sound login`) with sounds on and volume 70. It repeats into `audio-off.wav` with sounds off and volume 35. It reads the raw samples and reports duration, peak sample (of 32767), percent of full scale, dBFS and RMS. `look-sound-record-on` needs at least 0.25 s and peak at least 300; `look-sound-record-off` needs at least 0.5 s, peak at most 128 and peak less than one twentieth of the on peak. The live self-test has 87 checks (3 new audio checks); the installed self-test has 90 checks and the full installed report has 130 checks (all 127 old checks still pass, plus the 3 new audio checks); the reboot report adds 36 checks.
+- **Real boot and login screens:** the host takes an early screenshot every second for 45 s in each branding reboot boot. `tools/reboot-shots.py` keeps real frames: Vanta splash needs the Vanta violet/cyan glow signature, while plain-dark and branding-off must have no Vanta splash frame and pick a real text/quiet boot frame; the real login screen is captured after logout and its host pixel statistics and greeter log theme are checked. Branding off shows the system Breeze login screen with no Vanta cyan accent; plain dark shows a dark neutral login screen with no Vanta logo. The saved `req-reboot-branding-{off,plain,vanta}-{login,splash}.png` files are actual QEMU screens, not config files.
+- **Panel settings across a reboot:** `vanta-look` sets the live panel with the Plasma shell script, then writes the `PlasmaViews` keys for panel height (`Defaults` `thickness`), floating and auto hide (`panelVisibility`) to `plasmashellrc` (and keeps `plasma-org.kde.plasma.desktop-appletsrc` in sync), because Plasma reads those keys at start.
+
 ## What the ISO sets up
 
 - **Colour schemes:** `VantaDark`, `VantaCyber`, `VantaAmethyst`, `VantaLight` in `/usr/share/color-schemes/`. They appear in System Settings → Colors & Themes → Colors, where the colour editor can change every single colour.
@@ -113,4 +136,4 @@ KDE is the most customisable mainstream desktop. Almost all of this works today,
 
 ## What has been seen on a real screen so far
 
-Each push builds the ISO and boots it in QEMU (the free virtual machine) twice: legacy BIOS at 1024x768 and UEFI at 1920x1080. The test takes screenshots of the boot menu, the boot splash, the desktop startup splash, the lock screen and the login screen, and the self-test checks the theme files. A third job installs Vanta to a virtual disk and boots the installed disk: its screenshots show the installed GRUB menu, the Vanta login screen, the desktop, Vanta Look and the lock screen. The newest run number is in [README.md](../README.md).
+Each push builds the ISO and boots it in QEMU (the free virtual machine) twice: legacy BIOS at 1024x768 and UEFI at 1920x1080. The test takes screenshots of the boot menu, the boot splash, the desktop startup splash, the lock screen and the login screen, and the self-test checks the theme files. It also records the VM's own audio sink while it plays a Vanta sound and proves the recording has audio and goes quiet when sounds are off. A third job installs Vanta to a virtual disk, boots the installed disk, then reboots it once per settings group and checks the settings stay, including real screenshots after turning branding off, plain dark and back to Vanta. The newest run number is in [README.md](../README.md). Full counts and limits are in [SELF-TEST.md](SELF-TEST.md).
