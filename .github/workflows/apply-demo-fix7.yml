@@ -1,0 +1,94 @@
+name: Apply demo fix 7
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch recorder
+        run: |
+          python3 - <<'PY'
+          import textwrap
+          def blk(x):
+              return textwrap.indent(textwrap.dedent(x).strip('\n'), '        ')
+          p = 'docs/demo/record-demo.py'
+          s = open(p).read()
+          old = 'stderr=subprocess.DEVNULL, text=True, timeout=20,'
+          assert old in s
+          s = s.replace(old, 'stderr=subprocess.DEVNULL, text=True, timeout=45,', 1)
+          new8 = blk('''
+                      # ---- 8. Find the real 7-Zip Install button on screen and click it ----
+                      app_png = OUT / "apps_open.png"
+                      cx, cy = None, None
+                      try:
+                          r = subprocess.run(["tesseract", str(app_png), "stdout", "--psm", "3", "tsv"],
+                                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=45)
+                          words = []
+                          for ln in r.stdout.splitlines()[1:]:
+                              p = ln.split("\t")
+                              if len(p) >= 12:
+                                  try:
+                                      words.append((p[11].strip().lower(), int(p[6]), int(p[7]), int(p[8]), int(p[9])))
+                                  except ValueError:
+                                      pass
+                          rows = [w for w in words if w[0].startswith("7-zip") or w[0].startswith("7zip") or w[0].startswith("7~zip")]
+                          inst = [w for w in words if w[0].startswith("install") and w[1] > 1000]
+                          for rw in rows:
+                              cands = [w for w in inst if abs(w[2] - rw[2]) < 40]
+                              if cands:
+                                  w = cands[0]
+                                  cx, cy = w[1] + w[3] // 2, w[2] + w[4] // 2
+                                  break
+                      except Exception as exc:
+                          log("install button OCR failed: %s" % exc)
+                      log("7-Zip Install button at %s,%s" % (cx, cy))
+                      if cx is None:
+                          for fx, fy in ((1296, 517), (1335, 538), (1282, 503)):
+                              drv.click(fx, fy, settle=0.45)
+                              time.sleep(1.5)
+                              png, text = drv.screendump("appscheck")
+                              if ("downloading" in text) or ("installing" in text):
+                                  cx, cy = fx, fy
+                                  break
+                      if cx is not None:
+                          drv.click(cx, cy, settle=0.45)
+                      drv.mark("install_click")
+                      time.sleep(3.0)
+                      start = time.time()
+                      done = False
+                      last_text = ""
+                      while time.time() - start < 240:
+                          png, text = drv.screendump("appscheck")
+                          last_text = text
+                          low = text.lower()
+                          if ("finished" in low) or ("is installed" in low) or ("done:" in low):
+                              done = True
+                              log("7-Zip install reported done after %.1fs: %s" % (time.time() - start, text[:200]))
+                              break
+                          time.sleep(3.0)
+                      shutil.copyfile(OUT / "appscheck.png", OUT / "install_state.png")
+                      if not done:
+                          drv.errors.append("7-Zip install completion was not detected")
+                          log("7-Zip install not detected; last OCR: %s" % last_text[:250])
+                      drv.mark("install_done")
+                      time.sleep(3.0)
+
+          ''')
+          a = s.index('        # ---- 8. Click Install for 7-Zip and wait for the real install ----')
+          z = s.index('        # Close Vanta Apps with the real close shortcut.')
+          s = s[:a] + new8 + '\n\n' + s[z:]
+          open(p, 'w').write(s)
+          PY
+          git config user.name 'Vanta Builder'
+          git config user.email 'vanta-builder@users.noreply.github.com'
+          git add docs/demo/record-demo.py
+          git commit -m 'demo: click the real 7-Zip Install button using OCR boxes'
+          git push origin HEAD:main
