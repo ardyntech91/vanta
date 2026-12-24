@@ -592,12 +592,12 @@ def main():
 
         # Make a small test archive, then open it with 7-Zip File Manager in a
         # fresh Wine prefix built from the installed 7-Zip folder.
-        tcmd = ("python3 -m zipfile -c /home/vanta/.wine/drive_c/vanta-demo.zip /etc/hostname; "
-                "rm -rf /home/vanta/w2; WINEPREFIX=/home/vanta/w2 WINEDLLOVERRIDES=\"mscoree,mshtml=\" wineboot -u >/tmp/wineboot.log 2>&1; "
+        tcmd = ("python3 -m zipfile -c /home/vanta/.wine/drive_c/vanta-demo.zip /etc/hostname; echo STEP_ZIP; "
+                "rm -rf /home/vanta/w2; WINEPREFIX=/home/vanta/w2 WINEDLLOVERRIDES=\"mscoree,mshtml=\" wineboot -u >/tmp/wineboot.log 2>&1; echo STEP_BOOT; "
                 "mkdir -p \"/home/vanta/w2/drive_c/Program Files\"; cp -r \"/home/vanta/.wine/drive_c/Program Files/7-Zip\" \"/home/vanta/w2/drive_c/Program Files/\"; "
-                "cp /home/vanta/.wine/drive_c/vanta-demo.zip /home/vanta/w2/drive_c/; "
-                "WINEPREFIX=/home/vanta/w2 nohup wine 'C:/Program Files/7-Zip/7zFM.exe' 'C:/vanta-demo.zip' >/tmp/7z.log 2>&1 & "
-                "for i in $(seq 45); do xdotool search --name '7-Zip' >/dev/null && exit; sleep 1; done; cat /tmp/wineboot.log /tmp/7z.log | tail -n 20")
+                "cp /home/vanta/.wine/drive_c/vanta-demo.zip /home/vanta/w2/drive_c/; echo STEP_COPY; "
+                "WINEPREFIX=/home/vanta/w2 nohup wine 'C:/Program Files/7-Zip/7zFM.exe' 'C:/vanta-demo.zip' >/tmp/7z.log 2>&1 & echo STEP_RUN; "
+                "for i in $(seq 150); do xdotool search --name '7-Zip' >/dev/null && exit; sleep 1; done; cat /tmp/wineboot.log /tmp/7z.log | tail -n 20")
         # ---- 9. Open the installed 7-Zip in a terminal window ----
         drv.send_key(["alt", "f2"], 70)
         time.sleep(1.1)
@@ -619,7 +619,7 @@ def main():
         zfound = False
         start = time.time()
         last_text = ""
-        while time.time() - start < 60:
+        while time.time() - start < 200:
             png, text = drv.screendump("7zipcheck")
             last_text = text
             if (("7-zip" in text) or ("7zfm" in text)) and (("extract" in text) or ("file manager" in text)):
