@@ -18,21 +18,15 @@ jobs:
           python3 - <<'PY'
           p = 'docs/demo/record-demo.py'
           s = open(p).read()
-          a = '            time.sleep(4.0)\n            png, _ = drv.screendump("appscheck")'
-          b = '            drv.move_to(1480 + (12 if int(time.time()) % 2 else 0), 880, steps=2, duration=0.12)\n            time.sleep(4.0)\n            png, _ = drv.screendump("appscheck")'
-          assert a in s
-          s = s.replace(a, b, 1)
-          assert 'while time.time() - start < 420:' in s
-          s = s.replace('while time.time() - start < 420:', 'while time.time() - start < 600:', 1)
-          old3 = 'text = drv.crop_ocr(png, (0, 0, 1920, 340)) if png else ""'
-          new3 = 'text = drv.crop_ocr(png, (300, 200, 1620, 900)) if png else ""'
-          assert old3 in s
-          s = s.replace(old3, new3, 1)
+          old = 'cmd = \'vanta-windows-apps run "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe"\''
+          new = 'cmd = \'wine "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe"\''
+          assert old in s
+          s = s.replace(old, new, 1)
           open(p, 'w').write(s)
           PY
           python3 -m py_compile docs/demo/record-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
           git add docs/demo/record-demo.py
-          git commit -m 'demo: keep screen awake during install and find 7-Zip window'
+          git commit -m 'demo: launch installed 7-Zip directly with wine'
           git push origin HEAD:main
