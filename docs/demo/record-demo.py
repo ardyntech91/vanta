@@ -333,14 +333,19 @@ def main():
         if grub is None:
             raise RuntimeError("GRUB menu was not detected")
         drv.mark("grub")
-        drv.press("e", wait=1.2)
-        for _ in range(28):
-            drv.press("down", wait=0.035)
-        drv.press("up", wait=0.15)
-        drv.press("end", wait=0.15)
-        drv.type_text(" live-config.noautologin")
-        time.sleep(0.4)
-        drv.send_key(["ctrl", "x"], 80)
+        drv.press("c", wait=1.2)
+        drv.screendump("grub_cli")
+        time.sleep(0.3)
+        cmds = [
+            "search --no-floppy --set=root --file /live/vmlinuz",
+            "linux /live/vmlinuz boot=live components quiet splash username=vanta hostname=vanta live-config.noautologin",
+            "initrd /live/initrd.img",
+            "boot",
+        ]
+        for line in cmds:
+            drv.type_text(line)
+            time.sleep(0.3)
+            drv.press("ret", wait=0.6)
         drv.mark("boot_start")
         time.sleep(1.5)
 
