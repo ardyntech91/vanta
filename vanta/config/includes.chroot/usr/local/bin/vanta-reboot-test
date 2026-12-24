@@ -230,7 +230,10 @@ greeter_shot() {
   done
   if [ "$GREETER" = 1 ]; then
     sleep 8
-    THEME_LINE=$(grep 'Loading theme configuration from' /var/log/sddm.log 2>/dev/null | tail -n 1)
+    THEME_LINE=$(journalctl -b --no-pager 2>/dev/null | grep 'Loading theme configuration from' | tail -n 1)
+    if [ -z "$THEME_LINE" ]; then
+      THEME_LINE=$(grep -h 'Loading theme configuration from' /var/log/sddm.log /var/log/syslog 2>/dev/null | tail -n 1)
+    fi
     if req_shot "reboot-$tag-login"; then
       VIO=$(stat_of violet)
       CYAN=$(stat_of cyan)
