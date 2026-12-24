@@ -601,9 +601,14 @@ def main():
         drv.type_text("konsole")
         time.sleep(0.9)
         drv.press("ret", wait=0.2)
-        time.sleep(1.5)
+        time.sleep(1.0)
+        for _try in range(12):
+            time.sleep(0.6)
+            png, ttext = drv.screendump("termcheck")
+            if "vanta@vanta" in ttext.lower():
+                break
         drv.click(960, 560)
-        time.sleep(0.7)
+        time.sleep(0.5)
         drv.type_text(tcmd)
         drv.press("ret", wait=0.2)
         drv.mark("7zip_cmd")
