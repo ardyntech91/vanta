@@ -177,7 +177,7 @@ class Driver:
         "5": "5", "6": "6", "7": "7", "8": "8", "9": "9",
     }
 
-    def type_text(self, text, delay=0.055):
+    def type_text(self, text, delay=0.035):
         for ch in text:
             if ch.isalpha() and ch.isupper():
                 keys = ["shift", ch.lower()]
@@ -191,7 +191,7 @@ class Driver:
                     keys = [k]
             else:
                 continue
-            self.send_key(keys, 35)
+            self.send_key(keys, 25)
             time.sleep(delay)
 
     def _abs(self, x, y):
@@ -458,7 +458,7 @@ def main():
             drv.press("ret", wait=0.4)
             time.sleep(1.0)
             drv.click(760, 250, settle=0.3)
-            time.sleep(3.8)
+            time.sleep(2.6)
             drv.screendump(preset_name)
             drv.mark(preset_name)
 
@@ -515,7 +515,7 @@ def main():
             rows = [w for w in words if w[0].startswith("7-zip") or w[0].startswith("7zip") or w[0].startswith("7~zip")]
             inst = [w for w in words if w[0].startswith("install") and w[1] > 1000]
             for rw in rows:
-                cands = [w for w in inst if abs(w[2] - rw[2]) < 40]
+                cands = [w for w in inst if abs(w[2] - rw[2]) < 50]
                 if cands:
                     w = cands[0]
                     cx, cy = w[1] + w[3] // 2, w[2] + w[4] // 2
@@ -524,33 +524,32 @@ def main():
             log("install button OCR failed: %s" % exc)
         log("7-Zip Install button at %s,%s" % (cx, cy))
         if cx is None:
-            for fx, fy in ((1296, 517), (1335, 538), (1282, 503)):
-                drv.click(fx, fy, settle=0.45)
-                time.sleep(1.5)
-                png, text = drv.screendump("appscheck")
-                if ("downloading" in text) or ("installing" in text):
-                    cx, cy = fx, fy
-                    break
-        if cx is not None:
-            drv.click(cx, cy, settle=0.45)
+            cx, cy = 1297, 500
+        drv.click(cx, cy, settle=0.45)
         drv.mark("install_click")
         time.sleep(3.0)
+        png, text = drv.screendump("appscheck")
+        log("after install click OCR tail: %s" % text[-220:])
         start = time.time()
         done = False
-        last_text = ""
-        while time.time() - start < 240:
-            png, text = drv.screendump("appscheck")
-            last_text = text
-            low = text.lower()
+        last_text = text
+        while time.time() - start < 90:
+            low = last_text.lower()
             if ("finished" in low) or ("is installed" in low) or ("done:" in low):
                 done = True
-                log("7-Zip install reported done after %.1fs: %s" % (time.time() - start, text[:200]))
                 break
             time.sleep(3.0)
+            png, text = drv.screendump("appscheck")
+            last_text = text
+        low = last_text.lower()
+        if ("finished" in low) or ("is installed" in low) or ("done:" in low):
+            done = True
         shutil.copyfile(OUT / "appscheck.png", OUT / "install_state.png")
-        if not done:
+        if done:
+            log("7-Zip install reported done after %.1fs: %s" % (time.time() - start, last_text[-220:]))
+        else:
             drv.errors.append("7-Zip install completion was not detected")
-            log("7-Zip install not detected; last OCR: %s" % last_text[:250])
+            log("7-Zip install not detected; last OCR tail: %s" % last_text[-250:])
         drv.mark("install_done")
         time.sleep(3.0)
 
@@ -582,7 +581,7 @@ def main():
         zfound = False
         start = time.time()
         last_text = ""
-        while time.time() - start < 45:
+        while time.time() - start < 25:
             png, text = drv.screendump("7zipcheck")
             last_text = text
             if ("7-zip" in text) or ("7zfm" in text) or ("file manager" in text):
