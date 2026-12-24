@@ -592,16 +592,18 @@ def main():
 
         # Make a small test archive, then open it with 7-Zip File Manager from a
         # terminal, so Wine gets the exact paths, focus and environment.
-        tcmd = ("python3 -m zipfile -c /tmp/vanta-demo.zip /etc/hostname; "
-                "/usr/local/bin/vanta-windows-apps run '/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe' '/tmp/vanta-demo.zip' & "
-                "for i in $(seq 60); do xdotool search --name '7-Zip File Manager' >/dev/null && exit; sleep 1; done")
+        tcmd = ("python3 -m zipfile -c /tmp/vanta-demo.zip /etc/hostname && ls -l /tmp/vanta-demo.zip; "
+                "setsid /usr/local/bin/vanta-windows-apps run '/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe' 'Z:/tmp/vanta-demo.zip' >/tmp/7z.log 2>&1 & "
+                "for i in $(seq 60); do xdotool search --name '7-Zip' >/dev/null && exit; sleep 1; done; cat /tmp/7z.log")
         # ---- 9. Open the installed 7-Zip in a terminal window ----
         drv.send_key(["alt", "f2"], 70)
         time.sleep(1.1)
         drv.type_text("konsole")
         time.sleep(0.9)
         drv.press("ret", wait=0.2)
-        time.sleep(2.6)
+        time.sleep(1.5)
+        drv.click(960, 560)
+        time.sleep(0.7)
         drv.type_text(tcmd)
         drv.press("ret", wait=0.2)
         drv.mark("7zip_cmd")
