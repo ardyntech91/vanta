@@ -13,14 +13,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Patch recorder
+      - name: Patch demo scripts
         run: |
           git pull --rebase origin main
-          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKCm9sZCA9ICdta3ppcCA9ICJweXRob24zIC1jIFxcImltcG9ydCB6aXBmaWxlO3ppcGZpbGUuWmlwRmlsZShcJy90bXAvdmFudGEtZGVtby56aXBcJyxcJ3dcJykud3JpdGVzdHIoXCdyZWFkbWUudHh0XCcsXCdWYW50YSBkZW1vIGFyY2hpdmVcJylcXCIiJwpuZXcgPSAnbWt6aXAgPSAicHl0aG9uMyAtbSB6aXBmaWxlIC1jIC90bXAvdmFudGEtZGVtby56aXAgL2V0Yy9ob3N0bmFtZSInCmFzc2VydCBvbGQgaW4gcywgIm1remlwIG5vdCBmb3VuZCIKcyA9IHMucmVwbGFjZShvbGQsIG5ldywgMSkKCm9sZCA9ICdjbWQgPSBcJ3dpbmUgIi9ob21lL3ZhbnRhLy53aW5lL2RyaXZlX2MvUHJvZ3JhbSBGaWxlcy83LVppcC83ekZNLmV4ZSIgL3RtcC92YW50YS1kZW1vLnppcFwnJwpuZXcgPSAnY21kID0gIndpbmUgXCdDOlxcXFxQcm9ncmFtIEZpbGVzXFxcXDctWmlwXFxcXDd6Rk0uZXhlXCcgXCdaOlxcXFx0bXBcXFxcdmFudGEtZGVtby56aXBcJyInCmFzc2VydCBvbGQgaW4gcywgImNtZCBub3QgZm91bmQiCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCgpwLndyaXRlX3RleHQocykK' | base64 -d > /tmp/patch_record11.py
-          python3 /tmp/patch_record11.py
-          python3 -m py_compile docs/demo/record-demo.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKb2xkID0gJ2NtZCA9ICJ3aW5lIFwnQzpcXFxcUHJvZ3JhbSBGaWxlc1xcXFw3LVppcFxcXFw3ekZNLmV4ZVwnIFwnWjpcXFxcdG1wXFxcXHZhbnRhLWRlbW8uemlwXCciJwpuZXcgPSAnY21kID0gXCd3aW5lICJDOlxcXFxQcm9ncmFtIEZpbGVzXFxcXDctWmlwXFxcXDd6Rk0uZXhlIiAiWjpcXFxcdG1wXFxcXHZhbnRhLWRlbW8uemlwIlwnJwphc3NlcnQgb2xkIGluIHMsICJjbWQgbm90IGZvdW5kIgpzID0gcy5yZXBsYWNlKG9sZCwgbmV3LCAxKQpwLndyaXRlX3RleHQocykKCnAgPSBQYXRoKCJkb2NzL2RlbW8vZmluaXNoLWRlbW8ucHkiKQpzID0gcC5yZWFkX3RleHQoKQpvbGQgPSAidHJpbTAgPSBib290ICsgMy44IgpuZXcgPSAidHJpbTAgPSBib290ICsgNS42Igphc3NlcnQgb2xkIGluIHMsICJ0cmltMCBub3QgZm91bmQiCnMgPSBzLnJlcGxhY2Uob2xkLCBuZXcsIDEpCnAud3JpdGVfdGV4dChzKQo=' | base64 -d > /tmp/patch_all12.py
+          python3 /tmp/patch_all12.py
+          python3 -m py_compile docs/demo/record-demo.py docs/demo/finish-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
-          git add docs/demo/record-demo.py
-          git commit -m 'demo: pass Windows paths to 7-Zip File Manager'
+          git add docs/demo/record-demo.py docs/demo/finish-demo.py
+          git commit -m 'demo: launch 7-Zip with double-quoted Windows paths; trim black boot handoff'
           git push origin HEAD:main
