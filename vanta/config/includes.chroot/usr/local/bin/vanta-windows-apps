@@ -19,7 +19,7 @@ cleanup_wine() {
   timeout 5 wineserver -k >/dev/null 2>&1 || true
   for p in /proc/[0-9]*; do
     [ -r "$p/environ" ] || continue
-    if tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -Fxq "WINEPREFIX=$WINEPREFIX"; then
+    if { tr '\0' '\n' < "$p/environ"; } 2>/dev/null | grep -Fxq "WINEPREFIX=$WINEPREFIX"; then
       pid=${p#/proc/}
       [ "$pid" = "$$" ] && continue
       comm=$(cat "$p/comm" 2>/dev/null || true)
@@ -72,6 +72,9 @@ setup_wine() {
     # A crashed Windows program should exit, not leave a Wine debugger
     # window open forever.
     WINEDLLOVERRIDES="mscoree,mshtml=" timeout 60 wine reg add 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog /t REG_DWORD /d 0 /f >/dev/null 2>&1 || true
+    # Give the first-time wineserver a bounded time to finish writing the
+    # prefix files. The old code waited here without a limit.
+    wait_wine_exit 30 || true
     if [ -d "$WINEPREFIX/drive_c" ] && [ -f "$WINEPREFIX/system.reg" ] && [ -f "$WINEPREFIX/user.reg" ]; then
       touch "$STATE/wine-defaults-done" 2>/dev/null || true
     else

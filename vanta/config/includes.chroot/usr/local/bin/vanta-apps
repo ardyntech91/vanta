@@ -317,6 +317,8 @@ def ensure_menu_entry(app):
         return
     apps_dir = HOME / ".local" / "share" / "applications"
     try:
+        apps_dir.mkdir(parents=True, exist_ok=True)
+        exec_line = "Exec=%s run \"%s\"" % (HELPER, exe)
         if apps_dir.is_dir():
             for p in apps_dir.rglob("*.desktop"):
                 if p.name.startswith("vanta-wine-"):
@@ -325,9 +327,17 @@ def ensure_menu_entry(app):
                     text = p.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-                if exe.name.lower() in text.lower() and re.search(r"^Exec=", text, re.M):
-                    return
-        apps_dir.mkdir(parents=True, exist_ok=True)
+                if exe.name.lower() not in text.lower() or not re.search(r"^Exec=", text, re.M):
+                    continue
+                # A Wine-generated entry often starts the .lnk through a
+                # shell-quoted command that does not work from the menu.
+                # Point it at the Vanta helper too, so both entries work.
+                fixed = re.sub(r"(?m)^Exec=.*$", lambda _m: exec_line, text, count=1)
+                if fixed != text:
+                    try:
+                        p.write_text(fixed, encoding="utf-8")
+                    except OSError:
+                        pass
         target = apps_dir / ("vanta-wine-%s.desktop" % app["id"])
         target.write_text(
             "[Desktop Entry]\n"
