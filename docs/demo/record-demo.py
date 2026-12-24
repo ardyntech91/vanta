@@ -339,7 +339,7 @@ def main():
     try:
         # ---- 1. GRUB menu: edit the live entry to add live-config.noautologin ----
         grub = None
-        deadline = time.time() + 35
+        deadline = time.time() + 110
         while time.time() < deadline:
             drv.press("up", wait=0.08)
             png, text = drv.screendump("bootcheck")
