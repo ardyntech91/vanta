@@ -1,0 +1,18 @@
+name: Probe runner apt
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check tools
+        run: |
+          for b in qemu-system-x86_64 ffmpeg Xvfb xvfb-run tesseract xdotool vncviewer xtigervncviewer; do echo "$b: $(command -v $b || echo MISSING)"; done
+      - name: Time no-update apt install
+        run: |
+          time sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf ffmpeg xvfb tigervnc-viewer xdotool tesseract-ocr python3-pil fonts-dejavu-core >/dev/null
+          echo rc=$?
+          qemu-system-x86_64 --version | head -n 1
+          ffmpeg -version | head -n 1
