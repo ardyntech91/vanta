@@ -189,30 +189,38 @@ def main():
     clip_lufs = lm[-1] if lm else None
     log("login sound at %.2fs, normalised clip loudness %s LUFS" % (login_at, clip_lufs))
 
-    parts = []
-    labels = ""
-    for i, (a, b) in enumerate(segs):
-        parts.append("[0:v]trim=start=%.3f:end=%.3f,setpts=PTS-STARTPTS[v%d]" % (a, b, i))
-        labels += "[v%d]" % i
-    parts.append("%sconcat=n=%d:v=1:a=0[vbase]" % (labels, len(segs)))
-    draw = []
-    for text, s, e in caps:
+    # Encode each real footage segment on its own to keep memory low.
+    def draw_expr(text, s, e, a):
         safe = text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-        draw.append(
-            "drawtext=fontfile=%s:text='%s':fontsize=30:fontcolor=white:"
-            "borderw=2:bordercolor=black@0.85:x=(w-text_w)/2:y=h-80:"
-            "enable='between(t,%.2f,%.2f)'" % (FONT, safe, s, e)
-        )
-    parts.append("[vbase]" + ",".join(draw) + ",fps=30,format=yuv420p[v]")
+        return ("drawtext=fontfile=%s:text='%s':fontsize=30:fontcolor=white:"
+                "borderw=2:bordercolor=black@0.85:x=(w-text_w)/2:y=h-80:"
+                "enable='between(t,%.2f,%.2f)'" % (FONT, safe, max(0.0, s - a), max(0.0, e - a)))
+    seg_paths = []
+    for i, (a, b) in enumerate(segs):
+        filters = []
+        for text, s, e in caps:
+            cs = max(s, a)
+            ce = min(e, b)
+            if ce - cs > 0.15:
+                filters.append(draw_expr(text, cs, ce, a))
+        vf = ",".join(filters + ["fps=30", "format=yuv420p"])
+        seg_path = OUT / ("seg-%d.mp4" % i)
+        run(["ffmpeg", "-y", "-loglevel", "warning", "-ss", "%.3f" % a, "-t", "%.3f" % (b - a),
+             "-i", str(CAPTURE), "-vf", vf, "-an", "-r", "30", "-c:v", "libx264",
+             "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+             "-profile:v", "high", "-level", "4.0", "-video_track_timescale", "90000", str(seg_path)])
+        seg_paths.append(seg_path)
+    concat_list = OUT / "concat.txt"
+    concat_list.write_text("".join("file '%s'\n" % str(p) for p in seg_paths))
+    base = OUT / "base.mp4"
+    run(["ffmpeg", "-y", "-loglevel", "warning", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+         "-c", "copy", str(base)])
     af = ("[1:a]" + clip_filter + ",adelay=%d|%d,apad=whole_dur=%.3f,aresample=48000[a]"
           % (delay_ms, delay_ms, duration))
-    fc = ";".join(parts) + ";" + af
-    (OUT / "filter.txt").write_text(fc + "\n")
-    run(["ffmpeg", "-y", "-loglevel", "warning", "-i", str(CAPTURE), "-i", str(audio_src),
-         "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", "%.3f" % duration,
-         "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-         "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.0",
-         "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000",
+    (OUT / "filter.txt").write_text(af + "\n")
+    run(["ffmpeg", "-y", "-loglevel", "warning", "-i", str(base), "-i", str(audio_src),
+         "-filter_complex", af, "-map", "0:v", "-map", "[a]", "-t", "%.3f" % duration,
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000",
          "-movflags", "+faststart", "-metadata", "title=Vanta demo", str(FINAL)])
 
     probe_raw = run(["ffprobe", "-v", "error", "-print_format", "json",
