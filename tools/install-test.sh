@@ -37,6 +37,15 @@ OUT=$(cd "$OUT" && pwd)
 DISK="$OUT/disk.qcow2"
 SHOT_HELPER="$(cd "$(dirname "$0")" && pwd)/reboot-shots.py"
 
+# Screenshot pixel statistics and splash frame selection need Pillow.
+if ! python3 -c 'import PIL' >/dev/null 2>&1; then
+  if [ "$(id -u)" = 0 ]; then
+    apt-get update -qq && apt-get install -y -qq python3-pil >/dev/null 2>&1 || true
+  else
+    sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil >/dev/null 2>&1 || true
+  fi
+fi
+
 ACCEL="-accel kvm -cpu host"
 if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
   echo "No usable /dev/kvm: using slow software emulation."
