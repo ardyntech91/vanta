@@ -622,7 +622,8 @@ def main():
         while time.time() - start < 200:
             png, text = drv.screendump("7zipcheck")
             last_text = text
-            if (("7-zip" in text) or ("7zfm" in text)) and (("extract" in text) or ("file manager" in text)):
+            low = text.lower()
+            if (("7-zip" in low) or ("7zfm" in low) or ("7z2ip" in low)) or (("extract" in low) and ("copy" in low) and ("favorites" in low)):
                 zfound = True
                 log("7-Zip window detected after %.1fs: %s" % (time.time() - start, text[:200]))
                 break
@@ -638,7 +639,9 @@ def main():
 
         # ---- 10. Close 7-Zip and end on the Vanta desktop ----
         drv.send_key(["alt", "f4"], 70)
-        time.sleep(3.0)
+        time.sleep(2.5)
+        drv.send_key(["alt", "f4"], 70)
+        time.sleep(2.5)
         drv.move_to(1680, 860, steps=16, duration=0.6)
         time.sleep(0.6)
         drv.mark("final_start")
