@@ -698,6 +698,87 @@ fi
 look_set sound_enabled on >/dev/null
 look_set sound_volume 70 >/dev/null
 
+# Real audio: the QEMU test VM now has an Intel HDA sound card. Record the
+# default sink monitor while Vanta plays the login sound, and again with
+# sounds turned off. The WAV files and peak levels go to the host share.
+AUDIO_CARD=0
+asrun aplay -l 2>/dev/null | grep -q 'card 0:' && AUDIO_CARD=1
+AUDIO_SINK=""
+i=0
+while [ "$i" -lt 25 ]; do
+  AUDIO_SINK=$(asrun pactl list short sinks 2>/dev/null | awk '{print $2}' | grep -v '^null$' | head -n 1)
+  [ -n "$AUDIO_SINK" ] && break
+  sleep 1
+  i=$((i + 1))
+done
+AUDIO_SRC=$(asrun pactl list short sources 2>/dev/null | awk '$2 ~ /\.monitor$/ {print $2; exit}')
+[ -z "$AUDIO_SRC" ] && AUDIO_SRC="@DEFAULT_MONITOR@"
+if [ "$AUDIO_CARD" = 1 ] && [ -n "$AUDIO_SINK" ]; then
+  pass "look-sound-device" "QEMU sound card present (aplay card 0); default sink '$AUDIO_SINK'; monitor source '$AUDIO_SRC'"
+else
+  fail "look-sound-device" "card=$AUDIO_CARD sink='${AUDIO_SINK:-missing}' sources='$(asrun pactl list short sources 2>&1 | tr '\n' ' ' | cut -c1-160)'"
+fi
+AUDIO_DUR=0; AUDIO_PEAK=0; AUDIO_RMS=0; AUDIO_PCT=0; AUDIO_PLAY_OUT=""
+audio_record() {
+  tag=$1
+  secs=$2
+  raw="$HOST/$tag.raw"
+  wav="$HOST/$tag.wav"
+  rm -f "$raw" "$wav" "$HOST/$tag-peak.txt" "$HOST/parecord-$tag.err"
+  ( asrun timeout -s INT "$secs" parecord -d "$AUDIO_SRC" --format=s16le --rate=44100 --channels=1 --raw > "$raw" 2>"$HOST/parecord-$tag.err" ) &
+  rpid=$!
+  sleep 0.7
+  AUDIO_PLAY_OUT=$(asrun /usr/local/bin/vanta-look play-sound login 2>&1)
+  wait "$rpid" 2>/dev/null || true
+  python3 - "$raw" "$wav" "$HOST/$tag-peak.txt" <<'PY'
+import math, os, struct, sys, wave
+raw_path, wav_path, peak_path = sys.argv[1:4]
+data = open(raw_path, 'rb').read() if os.path.exists(raw_path) else b''
+if len(data) % 2:
+    data = data[:-1]
+samples = struct.unpack('<%dh' % (len(data) // 2), data) if data else ()
+peak = max((abs(s) for s in samples), default=0)
+rms = int((sum(s * s for s in samples) / len(samples)) ** 0.5) if samples else 0
+dur = len(samples) / 44100.0
+pct = peak * 100.0 / 32767.0
+dbfs = 20.0 * math.log10(max(peak, 1) / 32768.0)
+try:
+    with wave.open(wav_path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(data)
+except Exception:
+    pass
+with open(peak_path, 'w') as f:
+    f.write('duration=%.3f\npeak=%d\nrms=%d\npeak_pct=%.2f\npeak_dbfs=%.1f\nsamples=%d\n' % (dur, peak, rms, pct, dbfs, len(samples)))
+PY
+  AUDIO_DUR=$(sed -n 's/^duration=//p' "$HOST/$tag-peak.txt" 2>/dev/null | head -n 1)
+  AUDIO_PEAK=$(sed -n 's/^peak=//p' "$HOST/$tag-peak.txt" 2>/dev/null | head -n 1)
+  AUDIO_RMS=$(sed -n 's/^rms=//p' "$HOST/$tag-peak.txt" 2>/dev/null | head -n 1)
+  AUDIO_PCT=$(sed -n 's/^peak_pct=//p' "$HOST/$tag-peak.txt" 2>/dev/null | head -n 1)
+  AUDIO_DBFS=$(sed -n 's/^peak_dbfs=//p' "$HOST/$tag-peak.txt" 2>/dev/null | head -n 1)
+  info "$tag-level" "$tag.wav duration=${AUDIO_DUR:-0}s peak=${AUDIO_PEAK:-0} (${AUDIO_PCT:-0}% full scale, ${AUDIO_DBFS:-0} dBFS) rms=${AUDIO_RMS:-0} play='$(echo "$AUDIO_PLAY_OUT" | tr '\n' ' ')'"
+}
+AUDIO_DUR=0; AUDIO_PEAK=0; AUDIO_RMS=0; AUDIO_PCT=0
+audio_record audio-on 3
+ON_PEAK=${AUDIO_PEAK:-0}
+ON_DUR=${AUDIO_DUR:-0}
+if awk -v d="$ON_DUR" -v p="$ON_PEAK" 'BEGIN{exit !(d >= 0.25 && p >= 300)}'; then
+  pass "look-sound-record-on" "audio-on.wav is real recorded audio: duration=${ON_DUR}s peak=${ON_PEAK} (${AUDIO_PCT}% full scale)"
+else
+  fail "look-sound-record-on" "audio-on.wav duration='$ON_DUR' peak='$ON_PEAK' play='$(echo "$AUDIO_PLAY_OUT" | tr '\n' ' ')' err='$(head -n 2 "$HOST/parecord-audio-on.err" 2>/dev/null | tr '\n' ' ')'"
+fi
+look_set sound_enabled off >/dev/null
+AUDIO_DUR=0; AUDIO_PEAK=0; AUDIO_RMS=0; AUDIO_PCT=0
+audio_record audio-off 2
+OFF_PEAK=${AUDIO_PEAK:-0}
+OFF_DUR=${AUDIO_DUR:-0}
+if awk -v d="$OFF_DUR" -v p="$OFF_PEAK" -v on="$ON_PEAK" 'BEGIN{exit !(d >= 0.5 && p <= 128 && p * 20 < on)}'; then
+  pass "look-sound-record-off" "audio-off.wav is quiet with sounds off: duration=${OFF_DUR}s peak=${OFF_PEAK} (${AUDIO_PCT}% full scale), lower than sound-on peak ${ON_PEAK}"
+else
+  fail "look-sound-record-off" "audio-off.wav duration='$OFF_DUR' peak='$OFF_PEAK' on_peak='$ON_PEAK' play='$(echo "$AUDIO_PLAY_OUT" | tr '\n' ' ')'"
+fi
+look_set sound_enabled on >/dev/null
+look_set sound_volume 70 >/dev/null
+
 # 2. Animation speed: all four values set KDE's AnimationDurationFactor.
 anim_bad=""
 for pair in off:0 fast:0.5 normal:1 relaxed:2; do

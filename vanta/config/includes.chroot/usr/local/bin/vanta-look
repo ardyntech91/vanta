@@ -552,25 +552,27 @@ def play_sound(event, quiet=False):
         volume = 70
     volume = max(0, min(100, volume))
     wav = scaled_sound(event, volume)
-    player = ""
-    args = []
+    players = []
     if have("paplay"):
-        player = "paplay"
-        args = ["paplay", str(wav)]
-    elif have("pw-play"):
-        player = "pw-play"
-        args = ["pw-play", "--volume=%.2f" % (volume / 100.0), str(wav)]
-    elif have("aplay"):
-        player = "aplay"
-        args = ["aplay", "-q", str(wav)]
-    if not player:
+        players.append(("paplay", ["paplay", str(wav)]))
+    if have("pw-play"):
+        players.append(("pw-play", ["pw-play", "--volume=%.2f" % (volume / 100.0), str(wav)]))
+    if have("aplay"):
+        players.append(("aplay", ["aplay", "-q", str(wav)]))
+    if not players:
         log_sound("%s enabled=on volume=%d file=%s player=none action=no_player" % (event, volume, wav))
         msg = "The sound file is ready, but no audio player is installed."
         if not quiet:
             print(msg)
         return msg
-    rc, out, err = run(["timeout", "8"] + args, timeout=12)
-    log_sound("%s enabled=on volume=%d file=%s player=%s rc=%d" % (event, volume, wav, player, rc))
+    rc = 1
+    player = ""
+    for name, args in players:
+        rc, out, err = run(["timeout", "8"] + args, timeout=12)
+        player = name
+        log_sound("%s enabled=on volume=%d file=%s player=%s rc=%d" % (event, volume, wav, player, rc))
+        if rc == 0:
+            break
     if not quiet:
         if rc == 0:
             print("Played the %s sound at %d%%." % (event, volume))
