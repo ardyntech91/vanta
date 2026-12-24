@@ -15,18 +15,12 @@ jobs:
           ref: main
       - name: Patch finish script
         run: |
-          python3 - <<'PY'
-          p = 'docs/demo/finish-demo.py'
-          s = open(p).read()
-          old = '''        for text, s, e in caps:\n            cs = max(s, a)\n            ce = min(e, b)\n            if ce - cs > 0.15:\n                filters.append(draw_expr(text, cs, ce, a))'''
-          new = '''        o = out_starts[i]\n        for text, s, e in caps:\n            cs = max(s, o)\n            ce = min(e, o + (b - a))\n            if ce - cs > 0.15:\n                filters.append(draw_expr(text, cs, ce, o))'''
-          assert old in s
-          s = s.replace(old, new, 1)
-          open(p, 'w').write(s)
-          PY
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL2ZpbmlzaC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKCm9sZCA9ICIgICAgYWRkKGxvZ2luX3ZpcyAtIDAuNSwgbHN1YiArIDAuMSkiCmFzc2VydCBvbGQgaW4gcwpzID0gcy5yZXBsYWNlKG9sZCwgIiAgICBhZGQobG9naW5fdmlzIC0gMC41LCBsc3ViIC0gMC4xNSkiLCAxKQoKb2xkID0gJyAgICBjYXAoImxvZ2luIiwgdnQoImxvZ2luX3Zpc2libGUiKSwgKHZ0KCJsb2dpbl9zdWJtaXQiKSBvciAodnQoImxvZ2luX3Zpc2libGUiKSBvciA4KSArIDYuMCkgKyAxLjIpJwphc3NlcnQgb2xkIGluIHMKcyA9IHMucmVwbGFjZShvbGQsICcgICAgY2FwKCJsb2dpbiIsIHZ0KCJsb2dpbl92aXNpYmxlIiksIHNlZ19vdXQoMSlbMV0gLSAwLjA1KScsIDEpCgpvbGQgPSAiIiIgICAgbG9naW5fYXQgPSB2dCgibG9naW5fc3VibWl0IikKICAgIGlmIGxvZ2luX2F0IGlzIE5vbmU6CiAgICAgICAgbG9naW5fYXQgPSB2dCgibG9naW5fdmlzaWJsZSIpIG9yIDguMAoiIiIKbmV3ID0gIiIiICAgIGxvZ2luX2F0ID0gdnQoImxvZ2luX3N1Ym1pdCIpCiAgICBpZiBsb2dpbl9hdCBpcyBOb25lOgogICAgICAgIGxvZ2luX2F0ID0gc2VnX291dCgxKVsxXSAtIDAuMDUKIiIiCmFzc2VydCBvbGQgaW4gcwpzID0gcy5yZXBsYWNlKG9sZCwgbmV3LCAxKQoKcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch_finish6.py
+          python3 /tmp/patch_finish6.py
           python3 -m py_compile docs/demo/finish-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
+          git pull --rebase origin main
           git add docs/demo/finish-demo.py
-          git commit -m 'demo: draw captions at their final timeline positions'
+          git commit -m 'demo: trim login black and place login sound at cut'
           git push origin HEAD:main
