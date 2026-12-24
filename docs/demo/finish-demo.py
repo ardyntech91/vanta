@@ -107,7 +107,7 @@ def main():
     trim0 = boot + 3.8
     add(trim0, trim0 + 6.5)
     lsub = et("login_submit") or (login_vis + 6.0)
-    add(login_vis - 0.5, lsub + 0.1)
+    add(login_vis - 0.5, lsub - 0.15)
     dk = et("desktop_ready") or (lsub + 10.0)
     lc = et("look_cmd") or (dk + 5.0)
     add(dk - 1.0, lc + 0.5)
@@ -157,7 +157,7 @@ def main():
         if e - s >= 0.8:
             caps.append([text, round(s, 2), round(e, 2)])
     cap("boot splash", 0.15, seg_out(0)[1] - 0.2)
-    cap("login", vt("login_visible"), (vt("login_submit") or (vt("login_visible") or 8) + 6.0) + 1.2)
+    cap("login", vt("login_visible"), seg_out(1)[1] - 0.05)
     cap("vanta desktop", seg_out(2)[0] + 0.8, seg_out(2)[1] - 0.15)
     cap("vanta look", (vt("look_open") or seg_out(3)[0] + 2.0) - 0.1, seg_out(3)[1] - 0.2)
     cap("windows apps", (vt("apps_open") or seg_out(4)[0] + 2.0) - 0.1, seg_out(5)[1] - 0.2)
@@ -177,7 +177,7 @@ def main():
     # Real login sound: the first 1.2 s of the QEMU WAV holds the login sound.
     login_at = vt("login_submit")
     if login_at is None:
-        login_at = vt("login_visible") or 8.0
+        login_at = seg_out(1)[1] - 0.05
     delay_ms = int(max(0.0, login_at - 0.1) * 1000)
     clip_filter = "atrim=start=0:duration=1.2,asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11"
     clip_loud = subprocess.run(

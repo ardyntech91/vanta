@@ -118,7 +118,7 @@ class Driver:
         except Exception as exc:
             log("screendump convert failed: %s" % exc)
             return None, ""
-        if tag.startswith("preset_") or tag in ("login_filled", "after_look", "install_state", "7zip_hold", "final", "final_end", "logincheck", "deskcheck", "lookcheck", "appscheck", "7zipcheck"):
+        if tag.startswith("preset_") or tag in ("login_filled", "after_look", "install_state", "7zip_hold", "final", "final_end", "logincheck", "deskcheck", "lookcheck", "appscheck"):
             try:
                 ppm.unlink()
             except OSError:
@@ -590,8 +590,16 @@ def main():
         time.sleep(1.8)
         drv.mark("apps_closed")
 
+        # Make a small test archive, then open it with 7-Zip File Manager.
+        mkzip = "python3 -c \"import zipfile;zipfile.ZipFile('/tmp/vanta-demo.zip','w').writestr('readme.txt','Vanta demo archive')\""
+        drv.send_key(["alt", "f2"], 70)
+        time.sleep(1.1)
+        drv.type_text(mkzip)
+        time.sleep(0.9)
+        drv.press("ret", wait=0.2)
+        time.sleep(1.6)
         # ---- 9. Open the installed 7-Zip through KRunner ----
-        cmd = 'wine "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe"'
+        cmd = 'wine "/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe" /tmp/vanta-demo.zip'
         z_ok = False
         for attempt in range(3):
             drv.send_key(["alt", "f2"], 70)
@@ -613,9 +621,8 @@ def main():
         zfound = False
         start = time.time()
         last_text = ""
-        while time.time() - start < 25:
-            png, _ = drv.screendump("7zipcheck")
-            text = drv.crop_ocr(png, (300, 200, 1620, 900)) if png else ""
+        while time.time() - start < 60:
+            png, text = drv.screendump("7zipcheck")
             last_text = text
             if ("7-zip" in text) or ("7zfm" in text) or ("file manager" in text):
                 zfound = True
