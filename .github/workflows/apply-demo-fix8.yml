@@ -16,11 +16,11 @@ jobs:
       - name: Patch demo scripts
         run: |
           git pull --rebase origin main
-          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKb2xkID0gJycnICAgICAgICBkcnYucHJlc3MoInJldCIsIHdhaXQ9MC4yKQogICAgICAgIHRpbWUuc2xlZXAoMS41KQogICAgICAgIGRydi5jbGljayg5NjAsIDU2MCkKICAgICAgICB0aW1lLnNsZWVwKDAuNykKICAgICAgICBkcnYudHlwZV90ZXh0KHRjbWQpJycnCm5ldyA9ICcnJyAgICAgICAgZHJ2LnByZXNzKCJyZXQiLCB3YWl0PTAuMikKICAgICAgICB0aW1lLnNsZWVwKDEuMCkKICAgICAgICBmb3IgX3RyeSBpbiByYW5nZSgxMik6CiAgICAgICAgICAgIHRpbWUuc2xlZXAoMC42KQogICAgICAgICAgICBwbmcsIHR0ZXh0ID0gZHJ2LnNjcmVlbmR1bXAoInRlcm1jaGVjayIpCiAgICAgICAgICAgIGlmICJ2YW50YUB2YW50YSIgaW4gdHRleHQubG93ZXIoKToKICAgICAgICAgICAgICAgIGJyZWFrCiAgICAgICAgZHJ2LmNsaWNrKDk2MCwgNTYwKQogICAgICAgIHRpbWUuc2xlZXAoMC41KQogICAgICAgIGRydi50eXBlX3RleHQodGNtZCknJycKYXNzZXJ0IG9sZCBpbiBzLCAiYW5jaG9yIG5vdCBmb3VuZCIKcyA9IHMucmVwbGFjZShvbGQsIG5ldywgMSkKcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch15.py
-          python3 /tmp/patch15.py
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL3JlY29yZC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKc3RhcnQgPSBzLmluZGV4KCIgICAgICAgIHRjbWQgPSAoIikKZW5kID0gcy5pbmRleCgiICAgICAgICAjIC0tLS0gOS4gT3BlbiB0aGUgaW5zdGFsbGVkIDctWmlwIiwgc3RhcnQpCm5ldyA9ICcnJyAgICAgICAgdGNtZCA9ICgicHl0aG9uMyAtbSB6aXBmaWxlIC1jIC90bXAvdmFudGEtZGVtby56aXAgL2V0Yy9ob3N0bmFtZTsgIgogICAgICAgICAgICAgICAgImxzIC1sICcvaG9tZS92YW50YS8ud2luZS9kcml2ZV9jL1Byb2dyYW0gRmlsZXMvNy1aaXAvN3pGTS5leGUnICcvdG1wL3ZhbnRhLWRlbW8uemlwJzsgIgogICAgICAgICAgICAgICAgIi91c3IvbG9jYWwvYmluL3ZhbnRhLXdpbmRvd3MtYXBwcyBydW4gJy9ob21lL3ZhbnRhLy53aW5lL2RyaXZlX2MvUHJvZ3JhbSBGaWxlcy83LVppcC83ekZNLmV4ZScgJ1o6L3RtcC92YW50YS1kZW1vLnppcCc7IGVjaG8gUkM9JD8iKQonJycKcyA9IHNbOnN0YXJ0XSArIG5ldyArIHNbZW5kOl0KcC53cml0ZV90ZXh0KHMpCg==' | base64 -d > /tmp/patch16.py
+          python3 /tmp/patch16.py
           python3 -m py_compile docs/demo/record-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
           git add docs/demo/record-demo.py
-          git commit -m 'demo: wait for Konsole prompt before typing the 7-Zip command'
+          git commit -m 'demo: diagnose 7-Zip launch synchronously in the terminal'
           git push origin HEAD:main
