@@ -285,6 +285,67 @@ def install_linux_package(app, dest, progress_cb):
     progress_cb("Finishing %s..." % app["name"], 0.97)
 
 
+# Known launch targets for the catalog apps, used to make sure they appear in
+# the desktop menu even if Wine's own menu builder was killed after hanging.
+MENU_APPS = {
+    "7zip": ("7-Zip File Manager", ("Program Files/7-Zip/7zFM.exe", "Program Files (x86)/7-Zip/7zFM.exe")),
+    "notepadpp": ("Notepad++", ("Program Files/Notepad++/notepad++.exe", "Program Files (x86)/Notepad++/notepad++.exe")),
+    "firefox": ("Firefox", ("Program Files/Mozilla Firefox/firefox.exe",)),
+    "vlc": ("VLC media player", ("Program Files/VideoLAN/VLC/vlc.exe",)),
+    "steam": ("Steam", ("Program Files (x86)/Steam/steam.exe", "Program Files/Steam/steam.exe")),
+}
+
+
+def ensure_menu_entry(app):
+    """Make sure a newly installed Windows app has a desktop menu entry.
+
+    Wine normally writes one through winemenubuilder. If that helper was
+    killed or did not finish (it is one of the helpers that can hang), create
+    a Vanta entry that starts the app through the Vanta Windows Apps helper.
+    """
+    spec = MENU_APPS.get(app.get("id"))
+    if not spec:
+        return
+    name, candidates = spec
+    exe = None
+    for rel in candidates:
+        cand = HOME / ".wine" / "drive_c" / rel
+        if cand.is_file():
+            exe = cand
+            break
+    if exe is None:
+        return
+    apps_dir = HOME / ".local" / "share" / "applications"
+    try:
+        if apps_dir.is_dir():
+            for p in apps_dir.rglob("*.desktop"):
+                if p.name.startswith("vanta-wine-"):
+                    continue
+                try:
+                    text = p.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                if exe.name.lower() in text.lower() and re.search(r"^Exec=", text, re.M):
+                    return
+        apps_dir.mkdir(parents=True, exist_ok=True)
+        target = apps_dir / ("vanta-wine-%s.desktop" % app["id"])
+        target.write_text(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=%s\n"
+            "Comment=Windows app installed by Vanta Apps (Wine)\n"
+            "Exec=%s run \"%s\"\n"
+            "Icon=application-x-executable\n"
+            "Terminal=false\n"
+            "Categories=Utility;\n"
+            "StartupNotify=true\n" % (name, HELPER, exe),
+            encoding="utf-8",
+        )
+        log_line("menu entry: %s -> %s" % (target, exe))
+    except OSError as exc:
+        log_line("menu entry error: %s" % exc)
+
+
 def install_app(app, progress_cb, custom_file=None):
     """Download and install one app, or run a user-chosen installer."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -308,6 +369,7 @@ def install_app(app, progress_cb, custom_file=None):
         install_linux_package(app, dest, progress_cb)
     else:
         run_installer(app, dest, app.get("args", []), progress_cb)
+        ensure_menu_entry(app)
     progress_cb("Done: %s is installed." % app["name"], 1.0)
     return "Done: %s is installed." % app["name"]
 

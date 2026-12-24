@@ -1,0 +1,400 @@
+#!/bin/sh
+# Vanta Windows app relaunch test (installed system, test VM only).
+#
+# Proves that apps installed through the Vanta Apps window keep working:
+# install, first launch, second launch, after logout/login, after reboot.
+# It launches each app from its desktop menu entry (the .desktop file that
+# Wine creates in ~/.local/share/applications) and never runs wineserver -k
+# or pkill between launches, so any stuck Wine server left by an install
+# shows up as a real failure.
+#
+# Phase "first": install 7-Zip and Notepad++ through Vanta Apps, test a
+# failed/timed-out install and retry, launch both from the menu twice, then
+# end the desktop session and launch both again after login.
+# Phase "after-reboot": run after the host reboots the same virtual disk and
+# launch both apps from the menu again.
+#
+# Results go to /mnt/vanta-host/wine-relaunch-report.txt. On a normal boot
+# there is no host marker, so this script does nothing.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+REPORT="$HOST/wine-relaunch-report.txt"
+DONE="$HOST/wine-relaunch-done"
+LOG=/tmp/vanta-wine-relaunch.log
+PHASE_ARG="${1:-first}"
+
+[ -f "$HOST/wine-relaunch-mode" ] || [ -f "$HOST/wine-relaunch-reboot-mode" ] || exit 0
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
+  exit 0
+fi
+
+: > "$LOG"
+: > "$REPORT"
+say() {
+  printf '%s\n' "$*" >> "$LOG"
+  printf '%s\n' "$*" >> "$REPORT"
+  if [ -e /dev/ttyS0 ]; then
+    printf 'VANTA-WINE-RELAUNCH|%s\n' "$*" >> /dev/ttyS0 2>/dev/null || true
+  fi
+}
+pass() { say "PASS|$1|$2"; }
+fail() { say "FAIL|$1|$2"; }
+info() { say "INFO|$1|$2"; }
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+WA="$LIVE_HOME/.wine/drive_c/vanta-relaunch"
+
+setup_env() {
+  PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+  for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+    val=""
+    if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+      val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+    fi
+    export "$v=$val"
+  done
+  SESSION_TYPE=x11
+  [ -n "$WAYLAND_DISPLAY" ] && SESSION_TYPE=wayland
+}
+
+asrun() {
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE="$SESSION_TYPE" \
+    "$@"
+}
+
+wait_desktop() {
+  max=${1:-120}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    if pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+      setup_env
+      sleep 4
+      return 0
+    fi
+    sleep 2
+    i=$((i + 1))
+  done
+  return 1
+}
+
+req_shot() {
+  rm -f "$HOST/shot-ack" "$HOST/shot-request" "$HOST/shot-stats.txt"
+  printf '%s\n' "$1" > "$HOST/shot-request"
+  i=0
+  while [ "$i" -lt 45 ]; do
+    if [ -e "$HOST/shot-ack" ]; then
+      rm -f "$HOST/shot-ack" "$HOST/shot-request"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  rm -f "$HOST/shot-request"
+  return 1
+}
+
+# Wait for a visible main window (name or class). Prints the window id.
+wait_window() {
+  name=$1
+  cls=${2:-}
+  max=${3:-60}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+    if [ -z "$wids" ] && [ -n "$cls" ]; then
+      wids=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null)
+    fi
+    for wid in $wids; do
+      geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+      w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+        echo "$wid"
+        return 0
+      fi
+    done
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+wait_window_gone() {
+  wid=$1
+  i=0
+  while [ "$i" -lt 25 ]; do
+    asrun xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$wid" || return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+now_ms() { date +%s%N; }
+ms_diff() {
+  ms=$(( ($2 - $1) / 1000000 ))
+  awk "BEGIN { printf \"%.1f\", $ms / 1000 }"
+}
+
+find_menu_file() {
+  pat=$1
+  find "$LIVE_HOME/.local/share/applications" "$LIVE_HOME/Desktop" \
+    -maxdepth 7 -type f -name '*.desktop' 2>/dev/null | sort | while IFS= read -r f; do
+      if echo "$f" | grep -qiE "$pat" || grep -qiE "^Name=.*($pat)" "$f" 2>/dev/null; then
+        echo "$f"
+        break
+      fi
+    done | head -n 1
+}
+
+# Run the Exec line of the app's menu entry, as the desktop menu would.
+menu_launch() {
+  app=$1
+  pat=$2
+  f=$(find_menu_file "$pat")
+  if [ -z "$f" ]; then
+    info "wine-relaunch-$app-menu-missing" "no .desktop menu entry matching '$pat' in $LIVE_HOME/.local/share/applications"
+    return 1
+  fi
+  execline=$(grep -m 1 '^Exec=' "$f" | sed 's/^Exec=//; s/ *%[fFuUdDnNickvm]//g')
+  info "wine-relaunch-$app-menu" "menu entry: $f"
+  if [ -z "$execline" ]; then
+    info "wine-relaunch-$app-menu-empty" "menu entry has no Exec line: $f"
+    return 1
+  fi
+  info "wine-relaunch-$app-menu-exec" "$execline"
+  ( asrun sh -c "$execline" >"/tmp/wine-relaunch-$app-menu.log" 2>&1 & )
+  return 0
+}
+
+launch_phase() {
+  app=$1
+  pat=$2
+  title=$3
+  cls=$4
+  phase=$5
+  t0=$(now_ms)
+  if ! menu_launch "$app" "$pat"; then
+    fail "wine-relaunch-$app-$phase" "launch failed: no menu entry"
+    req_shot "wine-relaunch-$app-$phase" || true
+    return 1
+  fi
+  wid=$(wait_window "$title" "$cls" 150)
+  t1=$(now_ms)
+  sec=$(ms_diff "$t0" "$t1")
+  if [ -n "$wid" ]; then
+    sleep 3
+    asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
+    sleep 1
+    if req_shot "wine-relaunch-$app-$phase"; then
+      pass "wine-relaunch-$app-$phase" "$app $phase launch: window opened in ${sec}s (window id $wid, screenshot req-wine-relaunch-$app-$phase.png)"
+    else
+      fail "wine-relaunch-$app-$phase" "$app $phase window opened in ${sec}s but screenshot failed"
+    fi
+    if [ "$phase" = "first" ]; then
+      pid=$(asrun xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
+      [ -n "$pid" ] && info "wine-relaunch-$app-$phase-pid" "window pid=$pid cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-160)"
+    fi
+    asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
+    if wait_window_gone "$wid"; then
+      sleep 2
+    else
+      fail "wine-relaunch-$app-$phase-close" "$app window $wid did not close within 25s"
+      asrun xdotool key --window "$wid" alt+F4 >/dev/null 2>&1 || true
+      sleep 3
+    fi
+    return 0
+  else
+    req_shot "wine-relaunch-$app-$phase" || true
+    fail "wine-relaunch-$app-$phase" "$app $phase window not found after ${sec}s; menu_log=$(tail -n 4 "/tmp/wine-relaunch-$app-menu.log" 2>/dev/null | tr '\n' ' ')"
+    return 1
+  fi
+}
+
+app_exe() {
+  id=$1
+  case "$id" in
+    7zip)
+      find "$LIVE_HOME/.wine/drive_c" -maxdepth 6 -type f -iname '7zFM.exe' 2>/dev/null | head -n 1 ;;
+    notepadpp)
+      find "$LIVE_HOME/.wine/drive_c" -maxdepth 6 -type f -iname 'notepad++.exe' 2>/dev/null | head -n 1 ;;
+  esac
+}
+
+wait_app_closed() {
+  i=0
+  while [ "$i" -lt 30 ]; do
+    pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+install_via_menu_button() {
+  id=$1
+  name=$2
+  shot=$3
+  res="/tmp/wine-relaunch-$id.result"
+  rm -f "$res"
+  t0=$(now_ms)
+  ( asrun timeout 900 /usr/local/bin/vanta-apps --test-install "$id" --result-file "$res" \
+      > "/tmp/wine-relaunch-$id-install.log" 2>&1 & )
+  i=0
+  while [ "$i" -lt 900 ] && [ ! -s "$res" ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  t1=$(now_ms)
+  sec=$(ms_diff "$t0" "$t1")
+  sleep 1
+  if [ -n "$shot" ]; then
+    req_shot "$shot" || true
+  fi
+  resline=$(head -n 1 "$res" 2>/dev/null)
+  if echo "$resline" | grep -q '^RESULT|ok|' && echo "$resline" | grep -q "Done: $name is installed."; then
+    pass "wine-relaunch-$id-install" "$name installed through Vanta Apps in ${sec}s: $(echo "$resline" | cut -d'|' -f3-)"
+    install_ok=1
+  else
+    fail "wine-relaunch-$id-install" "$name install through Vanta Apps failed after ${sec}s: result='${resline:-missing}' log=$(tail -n 4 "/tmp/wine-relaunch-$id-install.log" 2>/dev/null | tr '\n' ' ')"
+    install_ok=0
+  fi
+  wait_app_closed || true
+  return 0
+}
+
+wine_proc_list() {
+  ps -u "$LIVE_UID" -o pid=,stat=,args= 2>/dev/null | grep -E '\.exe( |$)|wineserver|wine64?(-preloader)? ' | grep -v grep || true
+}
+
+# ---------- phase: first boot on installed system ----------
+if [ "$PHASE_ARG" = "first" ]; then
+  if ! wait_desktop 120; then
+    fail "wine-relaunch-desktop" "plasmashell did not start"
+    printf 'DONE\n' > "$DONE"
+    exit 0
+  fi
+  asrun mkdir -p "$WA"
+
+  # 7-Zip installed through the real Vanta Apps button.
+  install_via_menu_button 7zip "7-Zip" "wine-relaunch-7zip-install"
+  SEVEN_FM=$(app_exe 7zip)
+  if [ -z "$SEVEN_FM" ]; then
+    fail "wine-relaunch-7zip-exe" "7zFM.exe was not found after install"
+  else
+    info "wine-relaunch-7zip-exe" "installed exe: $SEVEN_FM"
+  fi
+
+  # Failed install must clean up: run 7zFM.exe as a fake installer with a
+  # very short timeout, check the helper returns a failure and leaves no
+  # stuck Wine processes, then retry the real 7-Zip install.
+  if [ -n "$SEVEN_FM" ]; then
+    t0=$(now_ms)
+    out=$(asrun env VANTA_INSTALL_TIMEOUT=8 timeout 90 /usr/local/bin/vanta-windows-apps install-app "$SEVEN_FM" 2>&1)
+    rc=$?
+    t1=$(now_ms)
+    sec=$(ms_diff "$t0" "$t1")
+    sleep 5
+    left=$(wine_proc_list)
+    if [ "$rc" -ne 0 ] && [ -z "$left" ]; then
+      pass "wine-relaunch-failed-install" "timed-out installer failed in ${sec}s (rc=$rc); helper cleanup left no stuck Wine processes"
+    else
+      fail "wine-relaunch-failed-install" "rc=$rc left='${left:-none}' sec=${sec}s out=$(echo "$out" | tail -n 3 | tr '\n' ' ')"
+    fi
+    info "wine-relaunch-failed-install-log" "$(echo "$out" | tail -n 4 | tr '\n' ' ')"
+    # Retry through Vanta Apps; this must work and must leave the prefix usable.
+    install_via_menu_button 7zip "7-Zip" "wine-relaunch-7zip-retry-install"
+    SEVEN_FM=$(app_exe 7zip)
+  fi
+
+  # Install Notepad++ through the real Vanta Apps button, without any cleanup.
+  install_via_menu_button notepadpp "Notepad++" "wine-relaunch-notepadpp-install"
+  NPP_EXE=$(app_exe notepadpp)
+  if [ -z "$NPP_EXE" ]; then
+    fail "wine-relaunch-notepadpp-exe" "notepad++.exe was not found after install"
+  else
+    info "wine-relaunch-notepadpp-exe" "installed exe: $NPP_EXE"
+  fi
+
+  info "wine-relaunch-processes-after-install" "$(wine_proc_list | tr '\n' ';' | cut -c1-500)"
+  req_shot "wine-relaunch-desktop-after-install" || true
+
+  # First and second launch from the menu for both apps.
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "first"
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "second"
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "first"
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "second"
+
+  # Real logout and login.
+  info "wine-relaunch-logout" "ending the desktop session for $LIVE_USER and logging back in"
+  oldpid=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+  asrun loginctl terminate-user "$LIVE_USER" >/dev/null 2>&1 || true
+  loginctl terminate-user "$LIVE_USER" >/dev/null 2>&1 || true
+  i=0
+  newpid=""
+  while [ "$i" -lt 120 ]; do
+    newpid=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+    if [ -n "$newpid" ] && [ "$newpid" != "$oldpid" ]; then
+      break
+    fi
+    if [ "$i" -eq 25 ]; then
+      info "wine-relaunch-logout-fallback" "autologin did not return within 50s; restarting SDDM"
+      systemctl restart sddm >/dev/null 2>&1 || true
+    fi
+    sleep 2
+    i=$((i + 1))
+  done
+  if [ -n "$newpid" ] && [ "$newpid" != "$oldpid" ]; then
+    sleep 5
+    setup_env
+    sleep 4
+    pass "wine-relaunch-logout-login" "session ended and logged back in: plasmashell pid $oldpid -> $newpid"
+  else
+    fail "wine-relaunch-logout-login" "no new plasmashell after logout (old=$oldpid new=$newpid)"
+  fi
+  req_shot "wine-relaunch-desktop-after-logout" || true
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-logout"
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-logout"
+
+  say "DONE|first"
+  printf 'first\n' > "$HOST/wine-relaunch-first-done"
+  sync
+  exit 0
+fi
+
+# ---------- phase: after reboot of the same installed disk ----------
+if [ "$PHASE_ARG" = "after-reboot" ]; then
+  if ! wait_desktop 120; then
+    fail "wine-relaunch-after-reboot-desktop" "plasmashell did not start after reboot"
+    printf 'DONE\n' > "$DONE"
+    exit 0
+  fi
+  pass "wine-relaunch-after-reboot-desktop" "installed desktop started after reboot; plasmashell pid $(pgrep -u "$LIVE_UID" -x plasmashell | head -n 1)"
+  info "wine-relaunch-processes-after-reboot" "$(wine_proc_list | tr '\n' ';' | cut -c1-500)"
+  req_shot "wine-relaunch-desktop-after-reboot" || true
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-reboot"
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-reboot"
+  say "DONE|after-reboot"
+  printf 'after-reboot\n' > "$HOST/wine-relaunch-reboot-done"
+  sync
+  exit 0
+fi
+
+fail "wine-relaunch-unknown-phase" "unknown phase: $PHASE_ARG"
+printf 'DONE\n' > "$DONE"
+exit 0

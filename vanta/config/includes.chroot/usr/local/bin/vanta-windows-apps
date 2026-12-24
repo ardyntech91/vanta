@@ -9,6 +9,50 @@ STATE="$HOME/.config/vanta"
 BOTTLES_ID="com.usebottles.bottles"
 FLATHUB_REPO="https://flathub.org/repo/flathub.flatpakrepo"
 
+# Stop stuck Wine processes in this prefix and wait a short, bounded time for
+# its wineserver to exit. A successful installer can leave hung helpers behind
+# (for example a frozen winemenubuilder/services.exe). If they stay alive, the
+# next Wine command connects to a deadlocked server and hangs forever. Only
+# processes whose environment points at this prefix are touched.
+cleanup_wine() {
+  command -v wineserver >/dev/null 2>&1 || return 0
+  timeout 5 wineserver -k >/dev/null 2>&1 || true
+  for p in /proc/[0-9]*; do
+    [ -r "$p/environ" ] || continue
+    if tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -Fxq "WINEPREFIX=$WINEPREFIX"; then
+      pid=${p#/proc/}
+      [ "$pid" = "$$" ] && continue
+      comm=$(cat "$p/comm" 2>/dev/null || true)
+      case "$comm" in
+        *.exe|wineserver|wine|wine64|wine-preloader|wine64-preloader)
+          kill -9 "$pid" >/dev/null 2>&1 || true ;;
+      esac
+    fi
+  done
+  i=0
+  while [ "$i" -lt 8 ]; do
+    timeout 1 wineserver -w >/dev/null 2>&1
+    [ $? -eq 124 ] || break
+    sleep 0.5
+    i=$((i + 1))
+  done
+  return 0
+}
+
+# Wait up to about 1.5 seconds per step for a normal Wine shutdown. Returns 0
+# when the wineserver has exited, 1 if it is still running.
+wait_wine_exit() {
+  steps=${1:-10}
+  i=0
+  while [ "$i" -lt "$steps" ]; do
+    timeout 1 wineserver -w >/dev/null 2>&1
+    [ $? -ne 124 ] && return 0
+    sleep 0.5
+    i=$((i + 1))
+  done
+  return 1
+}
+
 setup_wine() {
   mkdir -p "$STATE"
   if [ ! -e "$STATE/wine-defaults-done" ] && command -v wine >/dev/null 2>&1; then
@@ -22,17 +66,24 @@ setup_wine() {
     # or Gecko installer windows open. It needs no downloads.
     if ! WINEDLLOVERRIDES="mscoree,mshtml=" timeout 300 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1; then
       # Do not leave a half-started helper behind for the next try.
-      wineserver -k >/dev/null 2>&1 || true
+      cleanup_wine
       WINEDLLOVERRIDES="mscoree,mshtml=" timeout 300 wine reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1 || true
     fi
     # A crashed Windows program should exit, not leave a Wine debugger
     # window open forever.
     WINEDLLOVERRIDES="mscoree,mshtml=" timeout 60 wine reg add 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog /t REG_DWORD /d 0 /f >/dev/null 2>&1 || true
-    if [ -d "$WINEPREFIX/drive_c" ]; then
+    if [ -d "$WINEPREFIX/drive_c" ] && [ -f "$WINEPREFIX/system.reg" ] && [ -f "$WINEPREFIX/user.reg" ]; then
       touch "$STATE/wine-defaults-done" 2>/dev/null || true
+    else
+      # First-time prefix setup did not finish. Remove the incomplete prefix so
+      # a retry starts from a clean state instead of inheriting broken files.
+      cleanup_wine
+      rm -rf "$WINEPREFIX"
     fi
   fi
-  wineserver -w >/dev/null 2>&1 || true
+  # Never wait forever here: another Windows app may still be open, or a stuck
+  # helper may be left over. Callers that launched something do their own
+  # bounded cleanup.
 }
 
 bottles_installed() {
@@ -107,15 +158,42 @@ install_app() {
     return 1
   fi
   echo "Starting the Windows installer: $exe"
-  timeout -k 10 1200 wine "$win_exe" "$@"
+  INSTALL_TIMEOUT="${VANTA_INSTALL_TIMEOUT:-1200}"
+  timeout -k 10 "$INSTALL_TIMEOUT" wine "$win_exe" "$@"
   rc=$?
   if [ "$rc" -ne 0 ]; then
-    # Crashed or timed out: do not leave a Wine process behind.
-    wineserver -k >/dev/null 2>&1 || true
+    # Crashed or timed out: kill the installer and any stuck Wine helpers so a
+    # retry (and every later launch) starts from a clean prefix.
+    cleanup_wine
   else
-    # Wait for helper processes, but do not hang if the installer started the
-    # app itself (for example Steam). Sixty seconds is plenty for cleanup.
-    timeout 60 wineserver -w >/dev/null 2>&1 || true
+    # Give helper processes a short time to exit normally (Wine's server
+    # normally exits after about 3 seconds). If they are still stuck, clean
+    # them up now instead of leaving a deadlocked server for the next launch.
+    if ! wait_wine_exit 10; then
+      cleanup_wine
+    fi
+  fi
+  return $rc
+}
+
+# Run a user-chosen installer from the GUI helper with the same cleanup rules.
+install_user_exe() {
+  exe="$1"
+  setup_wine
+  win_exe="$(win_path "$exe")"
+  if [ -z "$win_exe" ]; then
+    echo "Could not find $exe" >&2
+    return 1
+  fi
+  INSTALL_TIMEOUT="${VANTA_INSTALL_TIMEOUT:-1200}"
+  timeout -k 10 "$INSTALL_TIMEOUT" wine "$win_exe" >/tmp/vanta-windows-install.log 2>&1
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    cleanup_wine
+  else
+    if ! wait_wine_exit 10; then
+      cleanup_wine
+    fi
   fi
   return $rc
 }
@@ -156,7 +234,7 @@ gui() {
     installapp)
       file="$(kdialog --title "Vanta Windows Apps" --getopenfilename "$HOME" "*.exe|Windows programs (*.exe)")" || return 0
       if [ -n "$file" ]; then
-        (setup_wine; wine "$(win_path "$file")" >/tmp/vanta-windows-install.log 2>&1 &)
+        (install_user_exe "$file" &)
         kdialog --title "Vanta Windows Apps" --passivepopup "Opening the Windows installer...\nFollow its windows to install the app." 6
       fi
       ;;

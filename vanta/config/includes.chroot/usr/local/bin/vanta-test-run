@@ -20,6 +20,14 @@ if ! mountpoint -q /mnt/vanta-host 2>/dev/null; then
   mount -t 9p -o trans=virtio,version=9p2000.L hostshare /mnt/vanta-host 2>/dev/null || true
 fi
 
+# Installed-system Windows app relaunch test (only when the host asks for it).
+if [ -f /mnt/vanta-host/wine-relaunch-mode ]; then
+  exec /usr/local/bin/vanta-wine-relaunch-test first
+fi
+if [ -f /mnt/vanta-host/wine-relaunch-reboot-mode ]; then
+  exec /usr/local/bin/vanta-wine-relaunch-test after-reboot
+fi
+
 # Installed-system reboot persistence test (only when the host asks for it).
 if [ -f /mnt/vanta-host/reboot-mode ]; then
   exec /usr/local/bin/vanta-reboot-test
