@@ -1,0 +1,24 @@
+name: Apply docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update README
+        run: |
+          echo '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' | base64 -d | gunzip > /tmp/readme.patch
+          git apply /tmp/readme.patch
+          git config user.name 'Vanta Builder'
+          git config user.email 'vanta-builder@users.noreply.github.com'
+          git add README.md
+          git commit -m 'docs: update README for final test run'
+          git push origin HEAD:main
