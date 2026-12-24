@@ -107,10 +107,10 @@ def main():
     trim0 = boot + 1.5
     add(trim0, trim0 + 6.5)
     lsub = et("login_submit") or (login_vis + 6.0)
-    add(login_vis - 1.0, lsub + 1.8)
+    add(login_vis - 0.5, lsub + 0.8)
     dk = et("desktop_ready") or (lsub + 10.0)
     lc = et("look_cmd") or (dk + 5.0)
-    add(dk - 2.0, lc + 0.5)
+    add(dk - 1.0, lc + 0.5)
     lop = et("look_open") or (lc + 5.0)
     lcl = et("look_closed") or (lop + 30.0)
     add(lc + 0.2, lcl + 0.6)
@@ -124,7 +124,7 @@ def main():
     zc = et("7zip_cmd") or (acl + 5.0)
     fs = et("final_start") or (zc + 15.0)
     add(zc + 0.2, fs + 0.5)
-    add(fs + 0.2, min(end_t, fs + 7.5))
+    add(fs + 0.2, min(end_t, fs + 6.5))
     log("segments: %s" % json.dumps([[round(a, 2), round(b, 2)] for a, b in segs]))
     out_starts = []
     cum = 0.0
