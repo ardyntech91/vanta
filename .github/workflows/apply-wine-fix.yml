@@ -19,7 +19,7 @@ jobs:
       - name: Decode the fix files and commit them
         run: |
           set -e
-          curl -fsSL --retry 3 -o /tmp/payload.tar.gz 'https://tmpfiles.org/dl/w7AsPKVog7cV/winefix-payload.tar.gz'
+          curl -fsSL --retry 3 -o /tmp/payload.tar.gz 'https://tmpfiles.org/dl/1798143169.53aab9bcd89b2593/w7AsPKVog7cV/winefix-payload.tar.gz'
           mkdir -p /tmp/payload
           tar xzf /tmp/payload.tar.gz -C /tmp/payload
           decode() { base64 -d "/tmp/payload/$1.gz.b64" | gzip -dc > "$2"; }
