@@ -593,7 +593,7 @@ def main():
         # Make a small test archive, then open it with 7-Zip File Manager in a
         # fresh Wine prefix built from the installed 7-Zip folder.
         tcmd = ("python3 -m zipfile -c /home/vanta/.wine/drive_c/vanta-demo.zip /etc/hostname; echo STEP_ZIP; "
-                "rm -rf /home/vanta/w2; WINEPREFIX=/home/vanta/w2 WINEDLLOVERRIDES=\"mscoree,mshtml=\" wineboot -u >/tmp/wineboot.log 2>&1; echo STEP_BOOT; "
+                "rm -rf /home/vanta/w2; WINEPREFIX=/home/vanta/w2 WINEDLLOVERRIDES=\"mscoree,mshtml=\" timeout 120 wine reg add 'HKCU\\Software\\Wine' /v Version /t REG_SZ /d win10 /f >/tmp/wineboot.log 2>&1; echo STEP_BOOT; "
                 "mkdir -p \"/home/vanta/w2/drive_c/Program Files\"; cp -r \"/home/vanta/.wine/drive_c/Program Files/7-Zip\" \"/home/vanta/w2/drive_c/Program Files/\"; "
                 "cp /home/vanta/.wine/drive_c/vanta-demo.zip /home/vanta/w2/drive_c/; echo STEP_COPY; "
                 "WINEPREFIX=/home/vanta/w2 nohup wine 'C:/Program Files/7-Zip/7zFM.exe' 'C:/vanta-demo.zip' >/tmp/7z.log 2>&1 & echo STEP_RUN; "
