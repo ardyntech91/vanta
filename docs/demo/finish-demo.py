@@ -198,11 +198,12 @@ def main():
     seg_paths = []
     for i, (a, b) in enumerate(segs):
         filters = []
+        o = out_starts[i]
         for text, s, e in caps:
-            cs = max(s, a)
-            ce = min(e, b)
+            cs = max(s, o)
+            ce = min(e, o + (b - a))
             if ce - cs > 0.15:
-                filters.append(draw_expr(text, cs, ce, a))
+                filters.append(draw_expr(text, cs, ce, o))
         vf = ",".join(filters + ["fps=30", "format=yuv420p"])
         seg_path = OUT / ("seg-%d.mp4" % i)
         run(["ffmpeg", "-y", "-loglevel", "warning", "-ss", "%.3f" % a, "-t", "%.3f" % (b - a),
