@@ -623,7 +623,7 @@ def main():
             png, text = drv.screendump("7zipcheck")
             last_text = text
             low = text.lower()
-            if (("7-zip" in low) or ("7zfm" in low) or ("7z2ip" in low)) or (("extract" in low) and ("copy" in low) and ("favorites" in low)):
+            if ("extract" in low and "copy" in low and (("favorites" in low) or ("favorite" in low))) or ("7-zip file manager" in low):
                 zfound = True
                 log("7-Zip window detected after %.1fs: %s" % (time.time() - start, text[:200]))
                 break
