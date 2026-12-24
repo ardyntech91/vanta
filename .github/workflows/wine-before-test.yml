@@ -36,7 +36,7 @@ jobs:
 
       - name: Run the before-fix reproduction
         run: |
-          base64 -d tools/wine-before-test.py.gz.b64 | gzip -dc > tools/wine-before-test-run.py
+          curl -fsSL --retry 3 -o tools/wine-before-test-run.py 'https://tmpfiles.org/dl/1798143453.35b4af2aa4455666/weAhPpVZXtZ4/wine-before-test.py'
           mkdir -p before-out
           python3 tools/wine-before-test-run.py iso/live-image-amd64.hybrid.iso before-out
 
