@@ -184,7 +184,7 @@ class Driver:
         "?": "shift-slash", "+": "shift-equal", "=": "equal", ",": "comma",
         ";": "semicolon", "(": "shift-9", ")": "shift-0", "!": "shift-1",
         "@": "shift-2", "#": "shift-3", "$": "shift-4", "%": "shift-5",
-        "^": "shift-6", "&": "shift-7", "*": "shift-8",
+        "^": "shift-6", "&": "shift-7", "*": "shift-8", ">": "shift-dot",
         "0": "0", "1": "1", "2": "2", "3": "3", "4": "4",
         "5": "5", "6": "6", "7": "7", "8": "8", "9": "9",
     }
@@ -590,31 +590,19 @@ def main():
         time.sleep(1.8)
         drv.mark("apps_closed")
 
-        # Make a small test archive, then open it with 7-Zip File Manager.
-        mkzip = "python3 -m zipfile -c /tmp/vanta-demo.zip /etc/hostname"
+        # Make a small test archive, then open it with 7-Zip File Manager from a
+        # terminal, so Wine gets the exact paths, focus and environment.
+        tcmd = ("python3 -m zipfile -c /tmp/vanta-demo.zip /etc/hostname; "
+                "/usr/local/bin/vanta-windows-apps run '/home/vanta/.wine/drive_c/Program Files/7-Zip/7zFM.exe' '/tmp/vanta-demo.zip' & "
+                "for i in $(seq 60); do xdotool search --name '7-Zip File Manager' >/dev/null && exit; sleep 1; done")
+        # ---- 9. Open the installed 7-Zip in a terminal window ----
         drv.send_key(["alt", "f2"], 70)
         time.sleep(1.1)
-        drv.type_text(mkzip)
+        drv.type_text("konsole")
         time.sleep(0.9)
         drv.press("ret", wait=0.2)
-        time.sleep(1.6)
-        # ---- 9. Open the installed 7-Zip through KRunner ----
-        cmd = 'wine "C:\\Program Files\\7-Zip\\7zFM.exe" "Z:\\tmp\\vanta-demo.zip"'
-        z_ok = False
-        for attempt in range(3):
-            drv.send_key(["alt", "f2"], 70)
-            time.sleep(1.1)
-            drv.type_text(cmd)
-            time.sleep(0.9)
-            png, ktext = drv.screendump("krunner_7zip")
-            log("KRunner 7zip OCR: %s" % ktext[:120].replace("\n", " "))
-            if "vanta" in ktext.lower() or "7z" in ktext.lower():
-                z_ok = True
-                break
-            drv.press("esc", wait=0.4)
-            time.sleep(0.6)
-        if not z_ok:
-            raise RuntimeError("KRunner did not accept the 7-Zip command")
+        time.sleep(2.6)
+        drv.type_text(tcmd)
         drv.press("ret", wait=0.2)
         drv.mark("7zip_cmd")
         time.sleep(3.0)
@@ -624,7 +612,7 @@ def main():
         while time.time() - start < 60:
             png, text = drv.screendump("7zipcheck")
             last_text = text
-            if ("7-zip" in text) or ("7zfm" in text) or ("file manager" in text):
+            if (("7-zip" in text) or ("7zfm" in text)) and (("extract" in text) or ("file manager" in text)):
                 zfound = True
                 log("7-Zip window detected after %.1fs: %s" % (time.time() - start, text[:200]))
                 break
