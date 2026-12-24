@@ -149,6 +149,8 @@ run_phase() {
   qemu-system-x86_64 \
     $ACCEL -smp 2 -m 4096 -machine q35 $VIDEO_ARGS $FIRMWARE_ARGS -display none \
     -drive "file=$DISK,if=virtio,format=qcow2" $DISK_ARGS \
+    -audiodev wav,id=snd0,path=$DIR/qemu-audio.wav \
+    -device intel-hda -device hda-output,audiodev=snd0 \
     -netdev user,id=net0 -device e1000,netdev=net0 \
     -virtfs "local,path=$SHARE,mount_tag=hostshare,security_model=none" \
     -serial "file:$DIR/serial.log" \
@@ -251,6 +253,8 @@ run_reboot_phase() {
   qemu-system-x86_64 \
     $ACCEL -smp 2 -m 4096 -machine q35 $VIDEO_ARGS $FIRMWARE_ARGS -display none \
     -drive "file=$DISK,if=virtio,format=qcow2" -boot order=c \
+    -audiodev wav,id=snd0,path=$RDIR/qemu-audio.wav \
+    -device intel-hda -device hda-output,audiodev=snd0 \
     -netdev user,id=net0 -device e1000,netdev=net0 \
     -virtfs "local,path=$RSHARE,mount_tag=hostshare,security_model=none" \
     -serial "file:$RDIR/serial.log" \
