@@ -382,15 +382,15 @@ def persist_panel(cfg):
     if not pid:
         return False
     group = "Panel %s" % pid
-    ok = kwrite("plasma-org.kde.plasma.desktop-appletsrc",
-                ["PlasmaViews", group, "Defaults"],
-                ("thickness", str(int(cfg.get("panel_height", "44")))))
-    ok = kwrite("plasma-org.kde.plasma.desktop-appletsrc",
-                ["PlasmaViews", group],
-                ("floating", "1" if cfg.get("panel_floating") == "on" else "0")) and ok
-    ok = kwrite("plasma-org.kde.plasma.desktop-appletsrc",
-                ["PlasmaViews", group],
-                ("panelVisibility", "1" if cfg.get("panel_autohide") == "on" else "0")) and ok
+    ok = True
+    # Plasma reads these keys from plasmashellrc; keep appletsrc in sync too.
+    for file_name in ("plasmashellrc", "plasma-org.kde.plasma.desktop-appletsrc"):
+        ok = kwrite(file_name, ["PlasmaViews", group, "Defaults"],
+                    ("thickness", str(int(cfg.get("panel_height", "44"))))) and ok
+        ok = kwrite(file_name, ["PlasmaViews", group],
+                    ("floating", "1" if cfg.get("panel_floating") == "on" else "0")) and ok
+        ok = kwrite(file_name, ["PlasmaViews", group],
+                    ("panelVisibility", "1" if cfg.get("panel_autohide") == "on" else "0")) and ok
     return ok
 
 
