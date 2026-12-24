@@ -24,6 +24,9 @@ fi
 if [ -f /mnt/vanta-host/reboot-mode ]; then
   exec /usr/local/bin/vanta-reboot-test
 fi
+# The normal scripts below mount the host share themselves. Unmount it here so
+# their own mount call succeeds (a second mount on the same folder fails).
+umount /mnt/vanta-host 2>/dev/null || true
 
 # Stop the test desktop from blanking the screen while the long self-test runs.
 # The helper does nothing on a normal boot (there is no host share).
