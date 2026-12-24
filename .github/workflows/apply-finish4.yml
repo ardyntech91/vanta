@@ -15,49 +15,8 @@ jobs:
           ref: main
       - name: Patch finish script
         run: |
-          python3 - <<'PY'
-          p = 'docs/demo/finish-demo.py'
-          s = open(p).read()
-          a = s.index('    parts = []')
-          b = s.index('    probe_raw = run([')
-          new = '''    # Encode each real footage segment on its own to keep memory low.
-    def draw_expr(text, s, e, a):
-        safe = text.replace("\\\\", "\\\\\\\\").replace(":", "\\:").replace("'", "\\\\'")
-        return ("drawtext=fontfile=%s:text='%s':fontsize=30:fontcolor=white:"
-                "borderw=2:bordercolor=black@0.85:x=(w-text_w)/2:y=h-80:"
-                "enable='between(t,%.2f,%.2f)'" % (FONT, safe, max(0.0, s - a), max(0.0, e - a)))
-    seg_paths = []
-    for i, (a, b) in enumerate(segs):
-        filters = []
-        for text, s, e in caps:
-            cs = max(s, a)
-            ce = min(e, b)
-            if ce - cs > 0.15:
-                filters.append(draw_expr(text, cs, ce, a))
-        vf = ",".join(filters + ["fps=30", "format=yuv420p"])
-        seg_path = OUT / ("seg-%d.mp4" % i)
-        run(["ffmpeg", "-y", "-loglevel", "warning", "-ss", "%.3f" % a, "-t", "%.3f" % (b - a),
-             "-i", str(CAPTURE), "-vf", vf, "-an", "-r", "30", "-c:v", "libx264",
-             "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-             "-profile:v", "high", "-level", "4.0", "-video_track_timescale", "90000", str(seg_path)])
-        seg_paths.append(seg_path)
-    concat_list = OUT / "concat.txt"
-    concat_list.write_text("".join("file '%s'\\n" % str(p) for p in seg_paths))
-    base = OUT / "base.mp4"
-    run(["ffmpeg", "-y", "-loglevel", "warning", "-f", "concat", "-safe", "0", "-i", str(concat_list),
-         "-c", "copy", str(base)])
-    af = ("[1:a]" + clip_filter + ",adelay=%d|%d,apad=whole_dur=%.3f,aresample=48000[a]"
-          % (delay_ms, delay_ms, duration))
-    (OUT / "filter.txt").write_text(af + "\\n")
-    run(["ffmpeg", "-y", "-loglevel", "warning", "-i", str(base), "-i", str(audio_src),
-         "-filter_complex", af, "-map", "0:v", "-map", "[a]", "-t", "%.3f" % duration,
-         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000",
-         "-movflags", "+faststart", "-metadata", "title=Vanta demo", str(FINAL)])
-
-'''
-          s = s[:a] + new + s[b:]
-          open(p, 'w').write(s)
-          PY
+          echo 'ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwID0gUGF0aCgiZG9jcy9kZW1vL2ZpbmlzaC1kZW1vLnB5IikKcyA9IHAucmVhZF90ZXh0KCkKYSA9IHMuaW5kZXgoIiAgICBwYXJ0cyA9IFtdIikKYiA9IHMuaW5kZXgoIiAgICBwcm9iZV9yYXcgPSBydW4oWyIpCm5ldyA9IHInJycgICAgIyBFbmNvZGUgZWFjaCByZWFsIGZvb3RhZ2Ugc2VnbWVudCBvbiBpdHMgb3duIHRvIGtlZXAgbWVtb3J5IGxvdy4KICAgIGRlZiBkcmF3X2V4cHIodGV4dCwgcywgZSwgYSk6CiAgICAgICAgc2FmZSA9IHRleHQucmVwbGFjZSgiXFwiLCAiXFxcXCIpLnJlcGxhY2UoIjoiLCAiXFw6IikucmVwbGFjZSgiJyIsICJcXCciKQogICAgICAgIHJldHVybiAoImRyYXd0ZXh0PWZvbnRmaWxlPSVzOnRleHQ9JyVzJzpmb250c2l6ZT0zMDpmb250Y29sb3I9d2hpdGU6IgogICAgICAgICAgICAgICAgImJvcmRlcnc9Mjpib3JkZXJjb2xvcj1ibGFja0AwLjg1Ong9KHctdGV4dF93KS8yOnk9aC04MDoiCiAgICAgICAgICAgICAgICAiZW5hYmxlPSdiZXR3ZWVuKHQsJS4yZiwlLjJmKSciICUgKEZPTlQsIHNhZmUsIG1heCgwLjAsIHMgLSBhKSwgbWF4KDAuMCwgZSAtIGEpKSkKICAgIHNlZ19wYXRocyA9IFtdCiAgICBmb3IgaSwgKGEsIGIpIGluIGVudW1lcmF0ZShzZWdzKToKICAgICAgICBmaWx0ZXJzID0gW10KICAgICAgICBmb3IgdGV4dCwgcywgZSBpbiBjYXBzOgogICAgICAgICAgICBjcyA9IG1heChzLCBhKQogICAgICAgICAgICBjZSA9IG1pbihlLCBiKQogICAgICAgICAgICBpZiBjZSAtIGNzID4gMC4xNToKICAgICAgICAgICAgICAgIGZpbHRlcnMuYXBwZW5kKGRyYXdfZXhwcih0ZXh0LCBjcywgY2UsIGEpKQogICAgICAgIHZmID0gIiwiLmpvaW4oZmlsdGVycyArIFsiZnBzPTMwIiwgImZvcm1hdD15dXY0MjBwIl0pCiAgICAgICAgc2VnX3BhdGggPSBPVVQgLyAoInNlZy0lZC5tcDQiICUgaSkKICAgICAgICBydW4oWyJmZm1wZWciLCAiLXkiLCAiLWxvZ2xldmVsIiwgIndhcm5pbmciLCAiLXNzIiwgIiUuM2YiICUgYSwgIi10IiwgIiUuM2YiICUgKGIgLSBhKSwKICAgICAgICAgICAgICItaSIsIHN0cihDQVBUVVJFKSwgIi12ZiIsIHZmLCAiLWFuIiwgIi1yIiwgIjMwIiwgIi1jOnYiLCAibGlieDI2NCIsCiAgICAgICAgICAgICAiLXByZXNldCIsICJ2ZXJ5ZmFzdCIsICItY3JmIiwgIjIwIiwgIi1waXhfZm10IiwgInl1djQyMHAiLAogICAgICAgICAgICAgIi1wcm9maWxlOnYiLCAiaGlnaCIsICItbGV2ZWwiLCAiNC4wIiwgIi12aWRlb190cmFja190aW1lc2NhbGUiLCAiOTAwMDAiLCBzdHIoc2VnX3BhdGgpXSkKICAgICAgICBzZWdfcGF0aHMuYXBwZW5kKHNlZ19wYXRoKQogICAgY29uY2F0X2xpc3QgPSBPVVQgLyAiY29uY2F0LnR4dCIKICAgIGNvbmNhdF9saXN0LndyaXRlX3RleHQoIiIuam9pbigiZmlsZSAnJXMnXG4iICUgc3RyKHApIGZvciBwIGluIHNlZ19wYXRocykpCiAgICBiYXNlID0gT1VUIC8gImJhc2UubXA0IgogICAgcnVuKFsiZmZtcGVnIiwgIi15IiwgIi1sb2dsZXZlbCIsICJ3YXJuaW5nIiwgIi1mIiwgImNvbmNhdCIsICItc2FmZSIsICIwIiwgIi1pIiwgc3RyKGNvbmNhdF9saXN0KSwKICAgICAgICAgIi1jIiwgImNvcHkiLCBzdHIoYmFzZSldKQogICAgYWYgPSAoIlsxOmFdIiArIGNsaXBfZmlsdGVyICsgIixhZGVsYXk9JWR8JWQsYXBhZD13aG9sZV9kdXI9JS4zZixhcmVzYW1wbGU9NDgwMDBbYV0iCiAgICAgICAgICAlIChkZWxheV9tcywgZGVsYXlfbXMsIGR1cmF0aW9uKSkKICAgIChPVVQgLyAiZmlsdGVyLnR4dCIpLndyaXRlX3RleHQoYWYgKyAiXG4iKQogICAgcnVuKFsiZmZtcGVnIiwgIi15IiwgIi1sb2dsZXZlbCIsICJ3YXJuaW5nIiwgIi1pIiwgc3RyKGJhc2UpLCAiLWkiLCBzdHIoYXVkaW9fc3JjKSwKICAgICAgICAgIi1maWx0ZXJfY29tcGxleCIsIGFmLCAiLW1hcCIsICIwOnYiLCAiLW1hcCIsICJbYV0iLCAiLXQiLCAiJS4zZiIgJSBkdXJhdGlvbiwKICAgICAgICAgIi1jOnYiLCAiY29weSIsICItYzphIiwgImFhYyIsICItYjphIiwgIjE5MmsiLCAiLWFjIiwgIjIiLCAiLWFyIiwgIjQ4MDAwIiwKICAgICAgICAgIi1tb3ZmbGFncyIsICIrZmFzdHN0YXJ0IiwgIi1tZXRhZGF0YSIsICJ0aXRsZT1WYW50YSBkZW1vIiwgc3RyKEZJTkFMKV0pCgonJycKcC53cml0ZV90ZXh0KHNbOmFdICsgbmV3ICsgc1tiOl0pCg==' | base64 -d > /tmp/patch_finish5.py
+          python3 /tmp/patch_finish5.py
           python3 -m py_compile docs/demo/finish-demo.py
           git config user.name 'Vanta Builder'
           git config user.email 'vanta-builder@users.noreply.github.com'
