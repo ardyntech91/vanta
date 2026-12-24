@@ -210,7 +210,7 @@ def main():
     (OUT / "filter.txt").write_text(fc + "\n")
     run(["ffmpeg", "-y", "-loglevel", "warning", "-i", str(CAPTURE), "-i", str(audio_src),
          "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", "%.3f" % duration,
-         "-r", "30", "-c:v", "libx264", "-preset", "slow", "-crf", "22",
+         "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
          "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.0",
          "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000",
          "-movflags", "+faststart", "-metadata", "title=Vanta demo", str(FINAL)])
