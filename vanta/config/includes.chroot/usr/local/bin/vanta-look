@@ -43,6 +43,7 @@ PRESET_MARKER = HOME / ".config" / "vanta-preset"
 SOUND_DIR = HOME / ".local" / "share" / "vanta" / "sounds"
 SOUND_CACHE = HOME / ".cache" / "vanta" / "sounds"
 SOUND_LOG = CONFIG_DIR / "look-sound.log"
+RESTORE_LOG = CONFIG_DIR / "look-restore.log"
 WALLPAPER_DIR = HOME / ".local" / "share" / "vanta" / "wallpapers"
 BG = Path("/usr/share/backgrounds/vanta")
 SYSTEM_HELPER = "/usr/local/bin/vanta-look-system"
@@ -383,14 +384,14 @@ def persist_panel(cfg):
         return False
     group = "Panel %s" % pid
     ok = True
-    # Plasma reads these keys from plasmashellrc; keep appletsrc in sync too.
-    for file_name in ("plasmashellrc", "plasma-org.kde.plasma.desktop-appletsrc"):
-        ok = kwrite(file_name, ["PlasmaViews", group, "Defaults"],
-                    ("thickness", str(int(cfg.get("panel_height", "44"))))) and ok
-        ok = kwrite(file_name, ["PlasmaViews", group],
-                    ("floating", "1" if cfg.get("panel_floating") == "on" else "0")) and ok
-        ok = kwrite(file_name, ["PlasmaViews", group],
-                    ("panelVisibility", "1" if cfg.get("panel_autohide") == "on" else "0")) and ok
+    # Plasma 6 reads PlasmaViews from plasmashellrc. Do not write appletsrc
+    # here: plasmashell owns that file and rewrites it on shutdown.
+    ok = kwrite("plasmashellrc", ["PlasmaViews", group, "Defaults"],
+                ("thickness", str(int(cfg.get("panel_height", "44"))))) and ok
+    ok = kwrite("plasmashellrc", ["PlasmaViews", group],
+                ("floating", "1" if cfg.get("panel_floating") == "on" else "0")) and ok
+    ok = kwrite("plasmashellrc", ["PlasmaViews", group],
+                ("panelVisibility", "1" if cfg.get("panel_autohide") == "on" else "0")) and ok
     return ok
 
 
@@ -1196,6 +1197,118 @@ def animation_preview():
     Gtk.main()
 
 
+def restore_log(message):
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        with open(RESTORE_LOG, "a") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), message))
+    except Exception:
+        pass
+
+
+def boot_id_short():
+    try:
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            return f.read().strip().replace("-", "")[:8]
+    except Exception:
+        return "unknown"
+
+
+def panel_want(cfg):
+    try:
+        height = int(cfg.get("panel_height", "44"))
+    except ValueError:
+        height = 44
+    height = max(28, min(96, height))
+    pos = cfg.get("panel_position", "bottom")
+    if pos not in ("top", "bottom", "left", "right"):
+        pos = "bottom"
+    floating = "true" if cfg.get("panel_floating") == "on" else "false"
+    hiding = "autohide" if cfg.get("panel_autohide") == "on" else "none"
+    return pos, height, floating, hiding, "VANTA_PANEL|%s|%d|%s|%s" % (pos, height, floating, hiding)
+
+
+def restore_saved():
+    """Re-apply the saved Vanta Look settings at login so they win over Plasma defaults.
+
+    Runs from the vanta-look-restore XDG autostart entry. It waits for the
+    Plasma panel scripting API, applies every saved control, and verifies the
+    live panel state matches look.conf. It never changes look.conf.
+    """
+    started = time.time()
+    cfg = load_config()
+    boot = boot_id_short()
+    errors = []
+    restore_log("restore-start boot=%s" % boot)
+
+    # Colours, wallpaper, animation, corners and fonts.
+    for name, fn in (("accent", apply_accent), ("animation", apply_animation),
+                     ("corners", apply_corners), ("fonts", apply_fonts)):
+        try:
+            fn(cfg)
+            restore_log("restore-%s ok" % name)
+        except Exception as exc:
+            errors.append("%s: %s" % (name, exc))
+            restore_log("restore-%s error=%s" % (name, exc))
+
+    try:
+        wpfile = cfg.get("wallpaper_file", "")
+        preset = cfg.get("wallpaper_preset", "")
+        if wpfile and Path(wpfile).is_file():
+            set_wallpaper(wpfile)
+            restore_log("restore-wallpaper ok custom=%s" % Path(wpfile).name)
+        elif preset in PRESET_IDS:
+            apply_preset(cfg, preset, save=False)
+            restore_log("restore-wallpaper ok preset=%s" % preset)
+        else:
+            raise ValueError("no valid saved wallpaper")
+    except Exception as exc:
+        errors.append("wallpaper: %s" % exc)
+        restore_log("restore-wallpaper error=%s" % exc)
+
+    # Panel: wait for the Plasma shell panel script API, apply, then verify the
+    # live state. Plasma can briefly recreate the PanelView when the side
+    # changes (top -> left), so retry until the live state matches look.conf.
+    pos, height, floating, hiding, want = panel_want(cfg)
+    deadline = time.time() + 55
+    panel_state_now = ""
+    panel_ok = False
+    tries = 0
+    while time.time() < deadline:
+        tries += 1
+        try:
+            rc, out, err = apply_panel(cfg)
+        except Exception as exc:
+            restore_log("restore-panel try=%d error=%s" % (tries, exc))
+            time.sleep(1)
+            continue
+        panel_state_now = panel_state()
+        if panel_state_now.startswith(want):
+            panel_ok = True
+            break
+        time.sleep(1)
+    if panel_ok:
+        restore_log("restore-panel ok state=%s tries=%d" % (panel_state_now, tries))
+    else:
+        errors.append("panel: live='%s' want='%s'" % (panel_state_now, want))
+        restore_log("restore-panel error live=%s want=%s tries=%d" % (panel_state_now, want, tries))
+
+    # Login and boot branding (root helper; writes the same saved theme).
+    try:
+        apply_branding(cfg)
+        restore_log("restore-branding ok")
+    except Exception as exc:
+        errors.append("branding: %s" % exc)
+        restore_log("restore-branding error=%s" % exc)
+
+    elapsed = time.time() - started
+    if errors:
+        restore_log("restore-partial boot=%s %.1fs errors=%s" % (boot, elapsed, "; ".join(errors)))
+        return 1
+    restore_log("restore-ok boot=%s %.1fs panel=%s" % (boot, elapsed, panel_state_now))
+    return 0
+
+
 def main(argv):
     if len(argv) < 2:
         argv = [argv[0], "gui"]
@@ -1275,6 +1388,8 @@ def main(argv):
     if cmd == "panel-state":
         print(panel_state())
         return 0
+    if cmd == "restore":
+        return restore_saved()
     if cmd == "font-list":
         for f in installed_fonts():
             print(f)

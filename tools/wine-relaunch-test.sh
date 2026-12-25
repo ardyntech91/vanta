@@ -4,11 +4,11 @@
 # Phase 1 (install): boot the live ISO and let vanta-install-test install Vanta
 #          to a qcow2 disk with the real Calamares installer.
 # Phase 2 (first): boot the installed disk and run vanta-wine-relaunch-test:
-#          install 7-Zip and Notepad++ through Vanta Apps, test a failed
-#          install and retry, launch both from the desktop menu twice, log out
-#          and back in, then launch both again.
-# Phase 3 (reboot): boot the same installed disk again and launch both apps
-#          from the desktop menu after reboot.
+#          install 7-Zip, Notepad++, Firefox, VLC and Steam through Vanta Apps,
+#          test a failed 7-Zip install and retry, launch all from the desktop
+#          menu, log out and back in, then launch 7-Zip and Notepad++ again.
+# Phase 3 (reboot): boot the same installed disk again and launch all five
+#          apps from the desktop menu after reboot.
 #
 # Settings (environment variables):
 #   VANTA_FIRMWARE=bios|uefi   firmware for the VM (default: bios)
@@ -251,10 +251,10 @@ run_phase() {
 RC=0
 run_phase install install "$TIMEOUT" || RC=1
 if [ "$RC" -eq 0 ]; then
-  run_phase first first 900 || RC=1
+  run_phase first first 2400 || RC=1
 fi
 if [ "$RC" -eq 0 ]; then
-  run_phase reboot reboot 600 || RC=1
+  run_phase reboot reboot 1200 || RC=1
 fi
 if [ "$RC" -ne 0 ]; then
   echo "Wine relaunch test FAILED."

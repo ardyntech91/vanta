@@ -1086,6 +1086,24 @@ else
 fi
 look_gui_shot look-reset
 
+# 10. Login restore path: the autostart hook and the restore command must
+# re-apply the saved look.conf values and confirm the live panel state.
+if [ -f /etc/xdg/autostart/vanta-look-restore.desktop ] && grep -q '^Exec=/usr/local/bin/vanta-look restore' /etc/xdg/autostart/vanta-look-restore.desktop; then
+  pass "look-restore-autostart" "login autostart hook runs vanta-look restore"
+else
+  fail "look-restore-autostart" "missing or wrong /etc/xdg/autostart/vanta-look-restore.desktop"
+fi
+restore_out=$(asrun /usr/local/bin/vanta-look restore 2>&1)
+restore_rc=$?
+restore_bid=$(tr -d '-' < /proc/sys/kernel/random/boot_id | cut -c1-8)
+restore_pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+restore_line=$(grep "restore-ok boot=$restore_bid" "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null | tail -n 1)
+if [ "$restore_rc" -eq 0 ] && [ -n "$restore_line" ] && case "$restore_pst" in VANTA_PANEL\|bottom\|44\|false\|none*) true ;; *) false ;; esac; then
+  pass "look-restore-at-login" "vanta-look restore re-applied saved defaults and matched live panel state: $restore_line"
+else
+  fail "look-restore-at-login" "rc=$restore_rc state='$restore_pst' log='${restore_line:-missing}' out='$(echo "$restore_out" | tr '\n' ' ')'"
+fi
+
 # ---------- Wine ----------
 ver=$(asrun sh -c 'wine --version 2>/dev/null' 2>/dev/null | head -n 1)
 case "$ver" in

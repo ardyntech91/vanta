@@ -8,11 +8,11 @@
 # or pkill between launches, so any stuck Wine server left by an install
 # shows up as a real failure.
 #
-# Phase "first": install 7-Zip and Notepad++ through Vanta Apps, test a
-# failed/timed-out install and retry, launch both from the menu twice, then
-# end the desktop session and launch both again after login.
+# Phase "first": install 7-Zip, Notepad++, Firefox, VLC and Steam through
+# Vanta Apps, test a failed/timed-out install and retry, launch them from the
+# menu, then end the desktop session and launch 7-Zip/Notepad++ again.
 # Phase "after-reboot": run after the host reboots the same virtual disk and
-# launch both apps from the menu again.
+# launch all five apps from the menu again.
 #
 # Results go to /mnt/vanta-host/wine-relaunch-report.txt. On a normal boot
 # there is no host marker, so this script does nothing.
@@ -189,6 +189,9 @@ wait_app_exit() {
   case "$id" in
     7zip) pat='7zFM\.exe' ;;
     notepadpp) pat='notepad\+\+\.exe' ;;
+    firefox) pat='firefox\.exe' ;;
+    vlc) pat='vlc\.exe' ;;
+    steam) pat='steam\.exe' ;;
     *) pat="$id" ;;
   esac
   EXIT_SEC=0
@@ -215,13 +218,15 @@ launch_phase() {
   title=$3
   cls=$4
   phase=$5
+  waitsec=${6:-150}
+  lenient=${7:-0}
   t0=$(now_ms)
   if ! menu_launch "$app" "$pat"; then
     fail "wine-relaunch-$app-$phase" "launch failed: no menu entry"
     req_shot "wine-relaunch-$app-$phase" || true
     return 1
   fi
-  wid=$(wait_window "$title" "$cls" 150)
+  wid=$(wait_window "$title" "$cls" "$waitsec")
   t1=$(now_ms)
   sec=$(ms_diff "$t0" "$t1")
   if [ -n "$wid" ]; then
@@ -249,6 +254,8 @@ launch_phase() {
     if wait_window_gone "$wid"; then
       if wait_app_exit "$app"; then
         info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"
+      elif [ "$lenient" = 1 ]; then
+        info "wine-relaunch-$app-$phase-exit" "$app window closed; process still running after ${EXIT_SEC}s (Steam close-to-tray style, not a launch failure)"
       else
         fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(ps -u "$LIVE_UID" -o pid=,stat=,args= | grep -v vanta-wine-relaunch | tr '\n' ';' | cut -c1-500)"
       fi
@@ -273,6 +280,12 @@ app_exe() {
       find "$LIVE_HOME/.wine/drive_c" -maxdepth 6 -type f -iname '7zFM.exe' 2>/dev/null | head -n 1 ;;
     notepadpp)
       find "$LIVE_HOME/.wine/drive_c" -maxdepth 6 -type f -iname 'notepad++.exe' 2>/dev/null | head -n 1 ;;
+    firefox)
+      find "$LIVE_HOME/.wine/drive_c" -maxdepth 7 -type f -iname 'firefox.exe' 2>/dev/null | head -n 1 ;;
+    vlc)
+      find "$LIVE_HOME/.wine/drive_c" -maxdepth 7 -type f -iname 'vlc.exe' 2>/dev/null | head -n 1 ;;
+    steam)
+      find "$LIVE_HOME/.wine/drive_c" -maxdepth 6 -type f -iname 'steam.exe' 2>/dev/null | head -n 1 ;;
   esac
 }
 
@@ -371,14 +384,42 @@ if [ "$PHASE_ARG" = "first" ]; then
     info "wine-relaunch-notepadpp-exe" "installed exe: $NPP_EXE"
   fi
 
+  # Firefox, VLC and Steam through the real Vanta Apps button.
+  install_via_menu_button firefox "Firefox" "wine-relaunch-firefox-install"
+  FIREFOX_EXE=$(app_exe firefox)
+  if [ -z "$FIREFOX_EXE" ]; then
+    fail "wine-relaunch-firefox-exe" "firefox.exe was not found after install"
+  else
+    info "wine-relaunch-firefox-exe" "installed exe: $FIREFOX_EXE"
+  fi
+  install_via_menu_button vlc "VLC media player" "wine-relaunch-vlc-install"
+  VLC_EXE=$(app_exe vlc)
+  if [ -z "$VLC_EXE" ]; then
+    fail "wine-relaunch-vlc-exe" "vlc.exe was not found after install"
+  else
+    info "wine-relaunch-vlc-exe" "installed exe: $VLC_EXE"
+  fi
+  install_via_menu_button steam "Steam" "wine-relaunch-steam-install"
+  STEAM_EXE=$(app_exe steam)
+  if [ -z "$STEAM_EXE" ]; then
+    fail "wine-relaunch-steam-exe" "steam.exe was not found after install"
+  else
+    info "wine-relaunch-steam-exe" "installed exe: $STEAM_EXE"
+  fi
+
   info "wine-relaunch-processes-after-install" "$(wine_proc_list | tr '\n' ';' | cut -c1-500)"
   req_shot "wine-relaunch-desktop-after-install" || true
 
-  # First and second launch from the menu for both apps.
+  # First and second launch from the menu for 7-Zip and Notepad++.
   launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "first"
   launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "second"
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "first"
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "second"
+  # First launch from the menu for Firefox, VLC and Steam. Steam is allowed to
+  # stay in the tray after its window closes (normal Steam close behavior).
+  launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "first" 240
+  launch_phase vlc "vlc" "VLC" "vlc" "first" 180
+  launch_phase steam "steam" "Steam" "steam" "first" 300 1
 
   # Real logout and login.
   info "wine-relaunch-logout" "ending the desktop session for $LIVE_USER and logging back in"
@@ -429,6 +470,9 @@ if [ "$PHASE_ARG" = "after-reboot" ]; then
   req_shot "wine-relaunch-desktop-after-reboot" || true
   launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-reboot"
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-reboot"
+  launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "after-reboot" 240
+  launch_phase vlc "vlc" "VLC" "vlc" "after-reboot" 180
+  launch_phase steam "steam" "Steam" "steam" "after-reboot" 300 1
   say "DONE|after-reboot"
   printf 'after-reboot\n' > "$HOST/wine-relaunch-reboot-done"
   sync

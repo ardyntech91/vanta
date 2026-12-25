@@ -112,6 +112,22 @@ asrun() {
     "$@"
 }
 
+cur_bootid() { tr -d '-' < /proc/sys/kernel/random/boot_id 2>/dev/null | cut -c1-8; }
+
+wait_look_restore() {
+  bid=$(cur_bootid)
+  i=0
+  while [ "$i" -lt 75 ]; do
+    if grep -q "restore-ok boot=$bid" "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null \
+       && ! pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
 look_get() { asrun /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
 look_set() {
   out=$(asrun /usr/local/bin/vanta-look set "$1" "$2" 2>&1)
@@ -247,7 +263,15 @@ greeter_shot() {
   fi
   restore_autologin || true
   setup_env
-  sleep 2
+  sleep 3
+  # Wait for the login restore helper started by this login to finish before
+  # the next setting is changed.
+  i=0
+  while [ "$i" -lt 60 ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1; do
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 1
 }
 
 # ---------- dispatch by phase ----------
@@ -259,6 +283,7 @@ if [ "$PHASE" = setup ]; then
   fi
   setup_env
   sleep 2
+  wait_look_restore || info "reboot-restore-wait" "login restore did not log completion for boot $(cur_bootid)"
   asrun /usr/local/bin/vanta-look reset >/dev/null 2>&1 || true
   sleep 2
   look_set sound_enabled off
@@ -279,9 +304,16 @@ if ! wait_desktop; then
 fi
 setup_env
 sleep 2
+wait_look_restore || info "reboot-restore-wait" "login restore did not log completion for boot $(cur_bootid)"
 
 case "$PHASE" in
 sound)
+  bid=$(cur_bootid)
+  if grep -q "restore-ok boot=$bid" "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null; then
+    pass "reboot-restore-log" "login restore applied saved Vanta Look settings: $(grep "restore-ok boot=$bid" "$LIVE_HOME/.config/vanta/look-restore.log" | tail -n 1)"
+  else
+    fail "reboot-restore-log" "no restore-ok line for boot $bid; log=$(tail -n 4 "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null | tr '\n' ' ')"
+  fi
   en=$(look_get sound_enabled)
   vol=$(look_get sound_volume)
   if [ "$en" = off ] && [ "$vol" = 35 ]; then
@@ -311,6 +343,20 @@ sound)
   look_set animation_speed relaxed
   look_set corners_enabled on
   look_set corner_radius 28
+  ( asrun /usr/local/bin/vanta-look animation-preview >/tmp/vanta-reboot-anim-before.log 2>&1 & )
+  aw=$(wait_window 'Animation preview' '' 25 100)
+  sleep 2
+  if [ -n "$aw" ] && req_shot reboot-animation-before; then
+    pass "reboot-animation-before-screenshot" "pre-reboot preview window with relaxed speed; host saved req-reboot-animation-before.png"
+  else
+    fail "reboot-animation-before-screenshot" "animation preview before reboot window=${aw:-missing}"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look animation-preview' >/dev/null 2>&1 || true
+  if window_shot "reboot-corners-before" "Vanta reboot corners before" kdialog kdialog --title "Vanta reboot corners before" --msgbox "Rounded corners are on with radius 28 before restart." 8 50; then
+    pass "reboot-corners-before-screenshot" "pre-reboot window with corners on; host saved req-reboot-corners-before.png"
+  else
+    fail "reboot-corners-before-screenshot" "pre-reboot corners window screenshot failed"
+  fi
   ;;
 animation-corners)
   anim=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
@@ -404,6 +450,13 @@ panel)
   look_set panel_height 72
   look_set panel_floating off
   look_set panel_autohide on
+  sleep 2
+  info "reboot-panel-side-before-state" "$(asrun /usr/local/bin/vanta-look panel-state 2>&1) conf=$(look_get panel_position)/$(look_get panel_height)/$(look_get panel_floating)/$(look_get panel_autohide)"
+  if req_shot reboot-panel-side-before; then
+    pass "reboot-panel-side-before-screenshot" "pre-reboot left panel 72, floating off, autohide on; host saved req-reboot-panel-side-before.png"
+  else
+    fail "reboot-panel-side-before-screenshot" "host did not save the pre-reboot side panel screenshot"
+  fi
   ;;
 panel-side)
   pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
@@ -419,30 +472,35 @@ panel-side)
     fail "reboot-panel-side-screenshot" "host did not save the side panel screenshot"
   fi
   look_set accent cyan
-  python3 - <<'PY'
-import struct, zlib
-w = h = 120
-raw = b""
-for y in range(h):
-    raw += b"\x00"
-    for x in range(w):
-        raw += bytes([(255 if x > w // 2 else 30), (190 if y > h // 2 else 90), 40, 255])
-def chunk(tag, data):
-    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
-png = b"\x89PNG\r\n\x1a\n"
-png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-png += chunk(b"IDAT", zlib.compress(raw))
-png += chunk(b"IEND", b"")
-open("/tmp/vanta-reboot-wall.png", "wb").write(png)
-PY
-  chmod 0644 /tmp/vanta-reboot-wall.png
-  out=$(asrun /usr/local/bin/vanta-look choose-wallpaper /tmp/vanta-reboot-wall.png 2>&1)
+  sleep 1
+  ( asrun /usr/local/bin/vanta-apps >/tmp/vanta-reboot-apps-before.log 2>&1 & )
+  vaw=$(wait_window 'Vanta Apps' '' 25 160)
+  sleep 2
+  if [ -n "$vaw" ] && req_shot reboot-accent-before; then
+    pass "reboot-accent-before-screenshot" "Vanta Apps window with cyan accent before restart; host saved req-reboot-accent-before.png"
+  else
+    fail "reboot-accent-before-screenshot" "Vanta Apps window before reboot=${vaw:-missing}"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || true
+  sleep 1
+  out=$(look_set wallpaper_preset vanta-amethyst 2>&1)
   info "reboot-wallpaper-set" "rc=$? out=$(echo "$out" | tr '\n' ' ')"
+  sleep 2
+  if req_shot reboot-wallpaper-before; then
+    pass "reboot-wallpaper-before-screenshot" "desktop with saved wallpaper preset vanta-amethyst before restart; host saved req-reboot-wallpaper-before.png"
+  else
+    fail "reboot-wallpaper-before-screenshot" "host did not save the pre-reboot wallpaper screenshot"
+  fi
   look_set font_size large
   pick=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | grep -x 'DejaVu Sans' | head -n 1)
   [ -z "$pick" ] && pick=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | head -n 1)
   look_set font_family "$pick"
   printf '%s\n' "$pick" > "$HOST/reboot-font-pick"
+  if window_shot "reboot-fonts-before" "Vanta reboot fonts before" kdialog kdialog --title "Vanta reboot fonts before" --msgbox "Text is large with DejaVu Sans before restart." 8 55; then
+    pass "reboot-fonts-before-screenshot" "pre-reboot window with large font; host saved req-reboot-fonts-before.png"
+  else
+    fail "reboot-fonts-before-screenshot" "pre-reboot font window screenshot failed"
+  fi
   ;;
 look)
   acc=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
@@ -453,14 +511,15 @@ look)
     fail "reboot-accent" "AccentColor='$acc' Selection='$selc' conf='$(look_get accent)'"
   fi
   wpfile=$(look_get wallpaper_file)
+  wppreset=$(look_get wallpaper_preset)
   wplive=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
   wplock=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
-  case "$wplive" in *vanta/wallpapers/user-*) wpok=1 ;; *) wpok=0 ;; esac
-  case "$wplock" in *vanta/wallpapers/user-*) lockok=1 ;; *) lockok=0 ;; esac
-  if [ -n "$wpfile" ] && [ -f "$wpfile" ] && [ "$wpok" = 1 ] && [ "$lockok" = 1 ]; then
-    pass "reboot-wallpaper" "after reboot custom wallpaper is still on the desktop and lock screen: $(basename "$wpfile")"
+  case "$wplive" in *vanta-amethyst.png*) wpok=1 ;; *) wpok=0 ;; esac
+  case "$wplock" in *vanta-amethyst.png*) lockok=1 ;; *) lockok=0 ;; esac
+  if [ "$wppreset" = "vanta-amethyst" ] && [ -z "$wpfile" ] && [ "$wpok" = 1 ] && [ "$lockok" = 1 ]; then
+    pass "reboot-wallpaper" "after reboot wallpaper preset vanta-amethyst is still on the desktop and lock screen"
   else
-    fail "reboot-wallpaper" "file='$wpfile' exists=$([ -f "$wpfile" ] && echo yes || echo no) live='$wplive' lock='$wplock'"
+    fail "reboot-wallpaper" "preset='$wppreset' file='$wpfile' live='$wplive' lock='$wplock'"
   fi
   pick=$(cat "$HOST/reboot-font-pick" 2>/dev/null)
   [ -n "$pick" ] || pick=$(look_get font_family)
@@ -492,6 +551,12 @@ look)
     pass "reboot-fonts-screenshot" "new window opened with the saved font and size; host saved req-reboot-fonts.png"
   else
     fail "reboot-fonts-screenshot" "font window screenshot failed"
+  fi
+  greeter_shot "branding-before"
+  if [ "$GREETER_OK" = 1 ] && echo "$THEME_LINE" | grep -q '/themes/vanta/'; then
+    pass "reboot-branding-before-theme" "real login before turning branding off used the Vanta theme: $THEME_LINE"
+  else
+    fail "reboot-branding-before-theme" "greeter_ok=$GREETER_OK theme='$THEME_LINE'"
   fi
   log_out=$(look_set branding off 2>&1)
   rc=$?

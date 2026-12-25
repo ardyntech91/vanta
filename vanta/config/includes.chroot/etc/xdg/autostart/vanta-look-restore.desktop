@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Look Restore
+Comment=Re-apply saved Vanta Look settings at login so saved values win
+Exec=/usr/local/bin/vanta-look restore
+Terminal=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true

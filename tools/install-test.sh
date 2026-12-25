@@ -390,7 +390,10 @@ for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.
   req-vanta-apps-steam-progress.png req-vanta-apps-steam-done.png req-vanta-apps-steam-app.png \
   req-vanta-apps-custom-choose.png req-vanta-apps-custom-progress.png req-vanta-apps-custom-done.png \
   req-vanta-apps-custom-app.png req-vanta-apps-offline.png req-vanta-apps-office-dialog.png \
-  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
+  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png \
+  req-reboot-animation-before.png req-reboot-corners-before.png req-reboot-panel-side-before.png \
+  req-reboot-accent-before.png req-reboot-wallpaper-before.png req-reboot-fonts-before.png \
+  req-reboot-branding-before-login.png; do
   if [ ! -s "$OUT/second/$f" ]; then
     echo "Missing required installed-system screenshot: $f"
     exit 1
@@ -411,7 +414,8 @@ for c in vanta-apps-firefox-progress vanta-apps-firefox-done vanta-apps-firefox-
 done
 for c in look-descriptions look-sound-off look-sound-play look-animation look-corners-effect look-corners \
   look-panel-top look-panel-left look-panel-options look-accent-cyan look-accent-custom \
-  look-wallpaper-custom look-wallpaper-bad look-fonts look-branding look-branding-on look-reset-everything; do
+  look-wallpaper-custom look-wallpaper-bad look-fonts look-branding look-branding-on look-reset-everything \
+  look-restore-autostart look-restore-at-login; do
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Look setting check: $c"; exit 1; }
 done
 # ---------- phase 3: reboot persistence and real boot/login branding ----------
@@ -447,8 +451,12 @@ fi
 for c in reboot-setup reboot-sound-config reboot-sound-autostart reboot-sound-screenshot \
   reboot-animation-config reboot-corners-config reboot-corners-live reboot-animation-screenshot reboot-corners-screenshot \
   reboot-animation-off-config reboot-corners-off-config reboot-corners-off-live reboot-corners-off-screenshot \
-  reboot-panel-top reboot-panel-screenshot reboot-panel-side reboot-panel-side-screenshot \
-  reboot-accent reboot-wallpaper reboot-fonts reboot-wallpaper-screenshot reboot-accent-screenshot reboot-fonts-screenshot \
+  reboot-restore-log reboot-panel-top reboot-panel-screenshot reboot-panel-side reboot-panel-side-screenshot \
+  reboot-panel-side-before-screenshot reboot-accent reboot-wallpaper reboot-fonts \
+  reboot-wallpaper-screenshot reboot-accent-screenshot reboot-fonts-screenshot \
+  reboot-animation-before-screenshot reboot-corners-before-screenshot \
+  reboot-accent-before-screenshot reboot-wallpaper-before-screenshot reboot-fonts-before-screenshot \
+  reboot-branding-before-theme \
   reboot-branding-off-config reboot-branding-off-theme reboot-branding-off-login reboot-branding-off-splash \
   reboot-branding-plain-config reboot-branding-plain-theme reboot-branding-plain-login reboot-branding-plain-splash \
   reboot-branding-vanta-config reboot-branding-vanta-theme reboot-branding-vanta-login reboot-branding-vanta-splash \
@@ -457,6 +465,9 @@ for c in reboot-setup reboot-sound-config reboot-sound-autostart reboot-sound-sc
 done
 for f in req-reboot-sound.png req-reboot-animation.png req-reboot-corners.png req-reboot-corners-off.png \
   req-reboot-panel.png req-reboot-panel-side.png req-reboot-wallpaper.png req-reboot-accent.png req-reboot-fonts.png \
+  req-reboot-animation-before.png req-reboot-corners-before.png req-reboot-panel-side-before.png \
+  req-reboot-accent-before.png req-reboot-wallpaper-before.png req-reboot-fonts-before.png \
+  req-reboot-branding-before-login.png \
   req-reboot-branding-off-login.png req-reboot-branding-off-splash.png \
   req-reboot-branding-plain-login.png req-reboot-branding-plain-splash.png \
   req-reboot-branding-vanta-login.png req-reboot-branding-vanta-splash.png; do
