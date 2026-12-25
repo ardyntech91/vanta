@@ -262,6 +262,28 @@ close_all_windows() {
 # Reproduce the old menu behavior on a second click: vanta-windows-apps used
 # to run plain `wine <exe>` with no check for an already-running app.
 # Records the real outcome before the new launcher handles the click.
+close_visible_main_windows() {
+  title=$1
+  max=${2:-3}
+  CLOSE_TRIES=0
+  while [ "$CLOSE_TRIES" -lt "$max" ]; do
+    cur=$(list_windows "$title" | head -n 1)
+    [ -z "$cur" ] && return 0
+    asrun xdotool windowactivate "$cur" >/dev/null 2>&1 || true
+    sleep 1
+    asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
+    if ! wait_window_gone "$cur"; then
+      asrun xdotool windowclose "$cur" >/dev/null 2>&1 || true
+    fi
+    wait_window_gone "$cur" || return 1
+    sleep 1
+    CLOSE_TRIES=$((CLOSE_TRIES + 1))
+  done
+  cur=$(list_windows "$title" | head -n 1)
+  [ -z "$cur" ] && return 0
+  return 1
+}
+
 probe_legacy_second() {
   app=$1
   exe=$2
@@ -270,6 +292,25 @@ probe_legacy_second() {
   shot=$5
   bw=$(window_count "$title")
   bp=$(live_exe_pids "$exe" | wc -l | tr -d ' ')
+  if [ "$app" = "steam" ] && [ "$bp" -eq 0 ]; then
+    # Steam can exit after its first-run window closes. Start it once more
+    # from the menu and close its window so the background process is alive
+    # for the legacy second-click probe.
+    info "wine-relaunch-steam-legacy-warm" "no steam.exe process after close; starting Steam once more from the menu to leave its background process alive"
+    menu_launch "$app" "$pat" || true
+    i=0
+    while [ "$i" -lt 60 ]; do
+      [ "$(window_count "$title")" -gt 0 ] && break
+      sleep 1
+      i=$((i + 1))
+    done
+    sleep 4
+    close_visible_main_windows "$title" 3 || true
+    sleep 2
+    bw=$(window_count "$title")
+    bp=$(live_exe_pids "$exe" | wc -l | tr -d ' ')
+    info "wine-relaunch-steam-legacy-warm-after" "after warm Steam close: visible main windows=$bw app processes=$bp"
+  fi
   info "wine-relaunch-$app-legacy-before" "before old second click: visible main windows=$bw app processes=$bp background=$(wine_proc_list | grep -E '\.exe( |$)' | head -n 2 | tr '\n' ';')"
   t0=$(now_ms)
   ( asrun env WINEPREFIX="$LIVE_HOME/.wine" WINEDEBUG=-all wine "$exe" >"/tmp/wine-relaunch-$app-legacy.log" 2>&1 & )
@@ -301,11 +342,18 @@ probe_legacy_second() {
     outcome="one_window"
   fi
   pass "wine-relaunch-$app-legacy-second" "before fix, old plain-wine second click with background process alive: outcome=$outcome; visible main windows=$wc; app processes=$pc; elapsed=${sec:-30+}s; windows='$wids' pids='$pids' (screenshot req-$shot.png, menu log: $(tail -n 2 "/tmp/wine-relaunch-$app-legacy.log" 2>/dev/null | tr '\n' ' ' | cut -c1-200))"
-  close_all_windows "$title"
-  sleep 2
+  if close_visible_main_windows "$title" 3; then
+    close_ok=yes
+  else
+    close_ok=no
+  fi
+  sleep 1
   aw=$(window_count "$title")
   ap=$(live_exe_pids "$exe" | wc -l | tr -d ' ')
-  info "wine-relaunch-$app-legacy-after-close" "after closing legacy second-click windows: visible main windows=$aw app processes=$ap"
+  info "wine-relaunch-$app-legacy-after-close" "after closing legacy second-click windows: visible main windows=$aw app processes=$ap closed=$close_ok tries=$CLOSE_TRIES"
+  if [ "$aw" -ne 0 ]; then
+    fail "wine-relaunch-$app-legacy-close" "legacy second-click windows did not close: visible main windows=$aw app processes=$ap tries=$CLOSE_TRIES"
+  fi
 }
 
 # Wait for the app's .exe process to exit after its window is closed.
@@ -485,33 +533,12 @@ launch_phase() {
     # can change into a second main window, so repeat until none remain.
     # xdotool windowclose destroys the X window only, which can leave the
     # Windows program running without a window.
-    closed=0
-    tries=0
-    while [ "$tries" -lt 3 ]; do
-      cur=$(list_windows "$title" | head -n 1)
-      if [ -z "$cur" ]; then
-        closed=1
-        break
-      fi
-      wid=$cur
-      asrun xdotool windowactivate "$wid" >/dev/null 2>&1 || true
-      sleep 1
-      asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
-      if ! wait_window_gone "$wid"; then
-        asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
-      fi
-      if wait_window_gone "$wid"; then
-        sleep 1
-        cur=$(list_windows "$title" | head -n 1)
-        if [ -z "$cur" ]; then
-          closed=1
-          break
-        fi
-      else
-        break
-      fi
-      tries=$((tries + 1))
-    done
+    if close_visible_main_windows "$title" 3; then
+      closed=1
+    else
+      closed=0
+      tries=$CLOSE_TRIES
+    fi
     if [ "$closed" = 1 ]; then
       if wait_app_exit "$app"; then
         info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"

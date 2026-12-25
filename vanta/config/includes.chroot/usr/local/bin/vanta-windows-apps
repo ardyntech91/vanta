@@ -230,8 +230,12 @@ app_real_pids() {
 activate_visible_window() {
   exe=$1
   for wid in $(app_visible_windows "$exe"); do
+    # Map first as well as raise: a minimized app can still be listed as
+    # visible by xdotool --onlyvisible --pid, and needs mapping to come back.
+    timeout 2 xdotool windowmap "$wid" >/dev/null 2>&1 || true
     timeout 2 xdotool windowraise "$wid" >/dev/null 2>&1 || true
     timeout 2 xdotool windowactivate "$wid" >/dev/null 2>&1 || true
+    sleep 0.4
     return 0
   done
   return 1
