@@ -1,0 +1,25 @@
+name: Apply Piece 21f
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798171220.94fad4fa1a8b8e9e/wRAuPtuj1fv8/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo 'b37b404029590233431471ccd0e3fb433090886cb9dbc2f09ed3b4faae7d0389  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          chmod +x vanta/config/includes.chroot/usr/local/bin/vanta-look
+          python3 -m py_compile vanta/config/includes.chroot/usr/local/bin/vanta-look
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add vanta/config/includes.chroot/usr/local/bin/vanta-look
+          git diff --cached --check
+          git commit -m 'fix: restore only the preset wallpaper image at login, not the colour scheme'
+          git push origin HEAD:main
