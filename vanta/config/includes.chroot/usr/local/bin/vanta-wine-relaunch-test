@@ -166,7 +166,12 @@ find_menu_file() {
 menu_launch() {
   app=$1
   pat=$2
-  f=$(find_menu_file "$pat")
+  # Prefer the Vanta-created menu entry. It quotes the full executable path
+  # and runs through vanta-windows-apps, which is what the menu lists.
+  f="$LIVE_HOME/.local/share/applications/vanta-wine-$app.desktop"
+  if [ ! -f "$f" ]; then
+    f=$(find_menu_file "$pat")
+  fi
   if [ -z "$f" ]; then
     info "wine-relaunch-$app-menu-missing" "no .desktop menu entry matching '$pat' in $LIVE_HOME/.local/share/applications"
     return 1

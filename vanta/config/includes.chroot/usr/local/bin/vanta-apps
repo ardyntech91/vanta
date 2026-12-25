@@ -307,31 +307,44 @@ def ensure_menu_entry(app):
     if not spec:
         return
     name, candidates = spec
+    # Some installers (Firefox, VLC, Steam) return from Wine before their
+    # last files are on disk. Wait briefly so the menu entry is not skipped.
     exe = None
-    for rel in candidates:
-        cand = HOME / ".wine" / "drive_c" / rel
-        if cand.is_file():
-            exe = cand
+    deadline = time.time() + 20
+    while True:
+        for rel in candidates:
+            cand = HOME / ".wine" / "drive_c" / rel
+            if cand.is_file():
+                exe = cand
+                break
+        if exe is not None or time.time() >= deadline:
             break
+        time.sleep(1)
     if exe is None:
+        log_line("menu entry skipped: executable not found for %s" % app.get("id"))
         return
     apps_dir = HOME / ".local" / "share" / "applications"
     try:
         apps_dir.mkdir(parents=True, exist_ok=True)
         exec_line = "Exec=%s run \"%s\"" % (HELPER, exe)
-        if apps_dir.is_dir():
-            for p in apps_dir.rglob("*.desktop"):
+        # Fix Wine-generated shortcuts in the application menu and on the
+        # desktop. Some contain a space in the .lnk path without quoting, so
+        # a click fails. Point them at the Vanta helper too.
+        for menu_dir in (apps_dir, HOME / "Desktop"):
+            if not menu_dir.is_dir():
+                continue
+            for p in menu_dir.rglob("*.desktop"):
                 if p.name.startswith("vanta-wine-"):
                     continue
                 try:
                     text = p.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-                if exe.name.lower() not in text.lower() or not re.search(r"^Exec=", text, re.M):
+                low = text.lower()
+                is_wine = "wine" in low and "users" in low and "public" in low
+                matches = exe.name.lower() in low or name.lower() in low or is_wine
+                if not matches or not re.search(r"^Exec=", text, re.M):
                     continue
-                # A Wine-generated entry often starts the .lnk through a
-                # shell-quoted command that does not work from the menu.
-                # Point it at the Vanta helper too, so both entries work.
                 fixed = re.sub(r"(?m)^Exec=.*$", lambda _m: exec_line, text, count=1)
                 if fixed != text:
                     try:

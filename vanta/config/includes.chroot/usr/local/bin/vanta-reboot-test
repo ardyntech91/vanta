@@ -117,7 +117,7 @@ cur_bootid() { tr -d '-' < /proc/sys/kernel/random/boot_id 2>/dev/null | cut -c1
 wait_look_restore() {
   bid=$(cur_bootid)
   i=0
-  while [ "$i" -lt 75 ]; do
+  while [ "$i" -lt 100 ]; do
     if grep -q "restore-ok boot=$bid" "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null \
        && ! pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1; then
       return 0
@@ -125,6 +125,17 @@ wait_look_restore() {
     sleep 1
     i=$((i + 1))
   done
+  # Do not let a slow restore change settings while the test is running.
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1 || true
+  return 1
+}
+
+check_look_restore() {
+  if wait_look_restore; then
+    return 0
+  fi
+  bid=$(cur_bootid)
+  fail "reboot-restore-wait-$PHASE" "login restore did not finish for boot $bid; log=$(tail -n 4 "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null | tr '\n' ' ')"
   return 1
 }
 
@@ -267,10 +278,17 @@ greeter_shot() {
   # Wait for the login restore helper started by this login to finish before
   # the next setting is changed.
   i=0
-  while [ "$i" -lt 60 ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1; do
+  while [ "$i" -lt 80 ]; do
+    if ! pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1; then
+      break
+    fi
     sleep 1
     i=$((i + 1))
   done
+  # If the helper is still there after 80s, stop it so it cannot race.
+  if [ "$i" -ge 80 ]; then
+    pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1 || true
+  fi
   sleep 1
 }
 
@@ -283,7 +301,7 @@ if [ "$PHASE" = setup ]; then
   fi
   setup_env
   sleep 2
-  wait_look_restore || info "reboot-restore-wait" "login restore did not log completion for boot $(cur_bootid)"
+  check_look_restore || true
   asrun /usr/local/bin/vanta-look reset >/dev/null 2>&1 || true
   sleep 2
   look_set sound_enabled off
@@ -304,7 +322,7 @@ if ! wait_desktop; then
 fi
 setup_env
 sleep 2
-wait_look_restore || info "reboot-restore-wait" "login restore did not log completion for boot $(cur_bootid)"
+check_look_restore || true
 
 case "$PHASE" in
 sound)

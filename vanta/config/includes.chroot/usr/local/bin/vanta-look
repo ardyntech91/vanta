@@ -1231,26 +1231,20 @@ def panel_want(cfg):
 def restore_saved():
     """Re-apply the saved Vanta Look settings at login so they win over Plasma defaults.
 
-    Runs from the vanta-look-restore XDG autostart entry. It waits for the
-    Plasma panel scripting API, applies every saved control, and verifies the
-    live panel state matches look.conf. It never changes look.conf.
+    Runs from the vanta-look-restore XDG autostart entry. It applies the saved
+    desktop controls, waits for the Plasma panel scripting API, and verifies
+    the live panel state matches look.conf. It never changes look.conf and it
+    does not touch login/boot branding at login: branding is saved to system
+    files when the user changes it, and rewriting SDDM/Plymouth from a live
+    session can race with the desktop and with initramfs updates.
     """
     started = time.time()
     cfg = load_config()
     boot = boot_id_short()
     errors = []
     restore_log("restore-start boot=%s" % boot)
-    # Give Plasma a moment to expose the panel scripting API before applying.
-    ready_deadline = time.time() + 30
-    while time.time() < ready_deadline:
-        try:
-            if panel_state().startswith("VANTA_PANEL|"):
-                break
-        except Exception:
-            pass
-        time.sleep(1)
 
-    # Colours, wallpaper, animation, corners and fonts.
+    # Colours, animation, corners and fonts first (fast file writes).
     for name, fn in (("accent", apply_accent), ("animation", apply_animation),
                      ("corners", apply_corners), ("fonts", apply_fonts)):
         try:
@@ -1259,6 +1253,17 @@ def restore_saved():
         except Exception as exc:
             errors.append("%s: %s" % (name, exc))
             restore_log("restore-%s error=%s" % (name, exc))
+
+    # Wait briefly for the Plasma panel scripting API before changing the
+    # wallpaper and panel. This also makes sure the desktop is ready.
+    ready_deadline = time.time() + 25
+    while time.time() < ready_deadline:
+        try:
+            if panel_state().startswith("VANTA_PANEL|"):
+                break
+        except Exception:
+            pass
+        time.sleep(1)
 
     wperr = None
     for _ in range(5):
@@ -1282,11 +1287,11 @@ def restore_saved():
         errors.append("wallpaper: %s" % wperr)
         restore_log("restore-wallpaper error=%s" % wperr)
 
-    # Panel: wait for the Plasma shell panel script API, apply, then verify the
-    # live state. Plasma can briefly recreate the PanelView when the side
-    # changes (top -> left), so retry until the live state matches look.conf.
+    # Panel: apply, then verify the live state. Plasma can briefly recreate the
+    # PanelView when the side changes (top -> left), so retry until the live
+    # state matches look.conf.
     pos, height, floating, hiding, want = panel_want(cfg)
-    deadline = time.time() + 55
+    deadline = time.time() + 45
     panel_state_now = ""
     panel_ok = False
     tries = 0
@@ -1309,14 +1314,7 @@ def restore_saved():
         errors.append("panel: live='%s' want='%s'" % (panel_state_now, want))
         restore_log("restore-panel error live=%s want=%s tries=%d" % (panel_state_now, want, tries))
 
-    # Login and boot branding (root helper; writes the same saved theme).
-    try:
-        apply_branding(cfg)
-        restore_log("restore-branding ok")
-    except Exception as exc:
-        errors.append("branding: %s" % exc)
-        restore_log("restore-branding error=%s" % exc)
-
+    restore_log("restore-branding skipped (saved system files)")
     elapsed = time.time() - started
     if errors:
         restore_log("restore-partial boot=%s %.1fs errors=%s" % (boot, elapsed, "; ".join(errors)))
