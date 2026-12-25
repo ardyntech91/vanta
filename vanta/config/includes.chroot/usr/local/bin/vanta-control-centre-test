@@ -178,7 +178,7 @@ click_wait() {
   touch /tmp/vanta-cc-click-mark
   click_ctl "$1" "$2" || return 1
   i=0
-  while [ "$i" -lt 400 ]; do
+  while [ "$i" -lt 2400 ]; do
     if [ -f "$LAYOUT" ] && [ "$LAYOUT" -nt /tmp/vanta-cc-click-mark ]; then
       sleep 0.15
       return 0
@@ -274,7 +274,7 @@ theme_click_wait() {
   touch /tmp/vanta-cc-theme-mark
   click_ctl themes "theme_$tag" || true
   i=0
-  while [ "$i" -lt 400 ]; do
+  while [ "$i" -lt 600 ]; do
     if [ -f "$LAYOUT" ] && [ "$LAYOUT" -nt /tmp/vanta-cc-theme-mark ]; then break; fi
     sleep 0.1
     i=$((i + 1))

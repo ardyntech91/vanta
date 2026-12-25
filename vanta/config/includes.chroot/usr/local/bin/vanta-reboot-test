@@ -452,7 +452,15 @@ control-centre)
     else
       fail "reboot-control-centre-panel-on" "shown=$shown conf=$(look_get panel_visible) window=$(asrun /usr/local/bin/vanta-look panel-window 2>&1)"
     fi
+    rm -f /tmp/vanta-reboot-cc-mark
+    touch /tmp/vanta-reboot-cc-mark
     cc_click desktop reset
+    ci=0
+    while [ "$ci" -lt 2400 ]; do
+      if [ -f "$CCLAYOUT" ] && [ "$CCLAYOUT" -nt /tmp/vanta-reboot-cc-mark ]; then break; fi
+      sleep 0.1; ci=$((ci + 1))
+    done
+    sleep 0.3
     ci=0
     while [ "$ci" -lt 400 ]; do
       [ "$(look_get sound_volume)" = 70 ] && [ "$(look_get accent)" = violet ] && [ "$(look_get panel_position)" = bottom ] && [ "$(look_get panel_height)" = 44 ] && [ "$(look_get branding)" = on ] && [ "$(cfg "$SDDMZ" Theme Current)" = vanta ] && [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] && [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = shown ] && break
