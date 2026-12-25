@@ -59,6 +59,20 @@ vanta-look reset
 
 The window and the command line use the same backend. After a setting is changed, the user can still change colours, fonts, icons, panel and so on in System Settings, and it stays changed. The existing KDE colour schemes and the colour editor still work.
 
+## Vanta Control Centre
+
+The **Vanta Control Centre** is a second, simpler front end for the same `vanta-look` backend. It is in the application menu under **Settings** (and **System Settings**) as `/usr/share/applications/vanta-control-centre.desktop`. It opens a fixed 940x660 GTK 3 window with a dark Vanta sidebar and four pages: Themes, Appearance, Desktop, and Sound & System. It has a Reset button in the sidebar.
+
+- **Themes:** Violet (default), Cyan and Midnight one-click presets. Each sets accent, wallpaper preset, animation, corner radius, panel side/size/floating/auto-hide/visibility, font size, sound volume and branding together.
+- **Appearance:** accent swatches plus custom colour, four wallpaper presets, text size and font family.
+- **Desktop:** animation speed, corner radius and corners switch, panel side, panel thickness, auto-hide and show panel.
+- **Sound & System:** Vanta sounds on/off, volume in steps of 5, play test sound, and login/boot branding on/off.
+- **Reset to defaults:** one click puts every setting and the login/boot theme back to default Vanta.
+
+Every control calls the same `set_key` / `apply_*` code and writes the same `look.conf`; login restore picks the saved values up after reboot. The window shows a status line for each change and lists live limits in [CONTROL-CENTRE.md](CONTROL-CENTRE.md).
+
+The installed-system test `vanta-control-centre-test` clicks the real widgets with `xdotool` (the window writes the visible click centres to `/tmp/vanta-control-centre-layout.tsv`), checks each change live, takes before/after screenshots, measures open and apply times, and leaves a picked look for a new first reboot phase `control-centre`. That phase checks the picked look after reboot, the non-Vanta login theme, then reopens the window, clicks Show panel, clicks Reset and checks the defaults. See [CONTROL-CENTRE.md](CONTROL-CENTRE.md) and [SELF-TEST.md](SELF-TEST.md).
+
 ### How the build proves the settings stay
 
 The install test now restarts the installed VM once per group of related settings and checks the saved `look.conf` plus the live KDE/system state after each restart, with a screenshot. Related settings share a reboot, so there are 9 setting groups plus the setup boot and the final reset boot (36 reboot checks, 15 screenshots):
