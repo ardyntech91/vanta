@@ -178,7 +178,7 @@ click_wait() {
   touch /tmp/vanta-cc-click-mark
   click_ctl "$1" "$2" || return 1
   i=0
-  while [ "$i" -lt 180 ]; do
+  while [ "$i" -lt 400 ]; do
     if [ -f "$LAYOUT" ] && [ "$LAYOUT" -nt /tmp/vanta-cc-click-mark ]; then
       sleep 0.15
       return 0
@@ -577,7 +577,7 @@ fi
 
 # Branding toggle (off, then leave on for this test).
 req_shot cc-branding-before >/dev/null 2>&1 || true
-click_ctl system branding || true
+click_wait system branding || true
 wait_val branding off 200 || true
 i=0
 while [ "$i" -lt 300 ]; do
@@ -589,7 +589,7 @@ while [ "$i" -lt 300 ]; do
 done
 sleep 0.5
 req_shot cc-branding-after >/dev/null 2>&1 || true
-click_ctl system branding || true
+click_wait system branding || true
 wait_val branding on 300 || true
 i=0; while [ "$i" -lt 200 ]; do [ "$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)" = vanta ] && [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] && break; sleep 0.1; i=$((i + 1)); done
 sddm_on=$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)
