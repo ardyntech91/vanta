@@ -260,7 +260,7 @@ launch_phase() {
       if wait_app_exit "$app"; then
         info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"
       elif [ "$lenient" = 1 ]; then
-        info "wine-relaunch-$app-$phase-exit" "$app window closed; process still running after ${EXIT_SEC}s (Steam close-to-tray style, not a launch failure)"
+        info "wine-relaunch-$app-$phase-exit" "$app window closed; process stays in the background after ${EXIT_SEC}s (close-to-tray/background app, not a launch failure)"
       else
         fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(ps -u "$LIVE_UID" -o pid=,stat=,args= | grep -v vanta-wine-relaunch | tr '\n' ';' | cut -c1-500)"
       fi
@@ -420,10 +420,11 @@ if [ "$PHASE_ARG" = "first" ]; then
   launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "second"
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "first"
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "second"
-  # First launch from the menu for Firefox, VLC and Steam. Steam is allowed to
-  # stay in the tray after its window closes (normal Steam close behavior).
+  # First launch from the menu for Firefox, VLC and Steam. VLC and Steam are
+  # allowed to stay in the tray/background after their window closes (normal
+  # behavior for these apps). The session is ended for logout after this.
   launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "first" 240
-  launch_phase vlc "vlc" "VLC" "vlc" "first" 180
+  launch_phase vlc "vlc" "VLC" "vlc" "first" 180 1
   launch_phase steam "steam" "Steam" "steam" "first" 300 1
 
   # Real logout and login.

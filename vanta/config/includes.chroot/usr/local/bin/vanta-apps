@@ -317,6 +317,19 @@ def ensure_menu_entry(app):
             if cand.is_file():
                 exe = cand
                 break
+            # Windows paths are case-insensitive: Steam installs Steam.exe,
+            # but the catalog path says steam.exe.
+            parent = cand.parent
+            if parent.is_dir():
+                try:
+                    for child in parent.iterdir():
+                        if child.is_file() and child.name.lower() == cand.name.lower():
+                            exe = child
+                            break
+                except OSError:
+                    pass
+            if exe is not None:
+                break
         if exe is not None or time.time() >= deadline:
             break
         time.sleep(1)
