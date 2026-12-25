@@ -1,0 +1,26 @@
+name: Apply Piece 21b
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798159404.22af7c37decc2577/wtAgPTXc6E08/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo '73e7a2ad92c5398013e762656cf4351c380a4602d41c7159d738c540a9301894  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          chmod +x vanta/config/includes.chroot/usr/local/bin/vanta-look tools/install-test.sh
+          python3 -m py_compile vanta/config/includes.chroot/usr/local/bin/vanta-look
+          sh -n tools/install-test.sh
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add tools/install-test.sh vanta/config/includes.chroot/usr/local/bin/vanta-look
+          git diff --cached --check
+          git commit -m 'fix: correct install-test reboot screenshot gate and retry wallpaper restore'
+          git push origin HEAD:main
