@@ -187,6 +187,109 @@ menu_launch() {
   return 0
 }
 
+# Visible main windows for a window title (same size rule as wait_window).
+list_windows() {
+  name=$1
+  wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+  for wid in $wids; do
+    geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+    w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+    h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+    case "$w" in ''|*[!0-9]*) continue ;; esac
+    case "$h" in ''|*[!0-9]*) continue ;; esac
+    if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+      echo "$wid"
+    fi
+  done
+}
+
+window_count() {
+  list_windows "$1" | wc -l | tr -d ' '
+}
+
+# PIDs of the real Windows .exe processes of an app (not launcher scripts).
+live_exe_pids() {
+  target=$(basename "$1" | tr 'A-Z' 'a-z')
+  for p in /proc/[0-9]*; do
+    pid=${p#/proc/}
+    owner=$(stat -c %u "$p" 2>/dev/null) || continue
+    [ "$owner" = "$LIVE_UID" ] || continue
+    cmd=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null | tr 'A-Z' 'a-z')
+    if printf '%s' "$cmd" | grep -Fq "\\$target"; then
+      echo "$pid"
+    fi
+  done
+}
+
+# Close all visible main windows of an app with Alt+F4 (fallback windowclose).
+close_all_windows() {
+  name=$1
+  for wid in $(list_windows "$name"); do
+    asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
+    sleep 0.5
+    asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 10 ]; do
+      asrun xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$wid" || break
+      sleep 1
+      i=$((i + 1))
+    done
+    if asrun xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$wid"; then
+      asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
+      sleep 1
+    fi
+  done
+}
+
+# Reproduce the old menu behavior on a second click: vanta-windows-apps used
+# to run plain `wine <exe>` with no check for an already-running app.
+# Records the real outcome before the new launcher handles the click.
+probe_legacy_second() {
+  app=$1
+  exe=$2
+  title=$3
+  cls=$4
+  shot=$5
+  bw=$(window_count "$title")
+  bp=$(live_exe_pids "$exe" | wc -l | tr -d ' ')
+  info "wine-relaunch-$app-legacy-before" "before old second click: visible main windows=$bw app processes=$bp background=$(wine_proc_list | grep -E '\.exe( |$)' | head -n 2 | tr '\n' ';')"
+  t0=$(now_ms)
+  ( asrun env WINEPREFIX="$LIVE_HOME/.wine" WINEDEBUG=-all wine "$exe" >"/tmp/wine-relaunch-$app-legacy.log" 2>&1 & )
+  found=0
+  sec=""
+  i=0
+  while [ "$i" -lt 30 ]; do
+    wc=$(window_count "$title")
+    if [ "$wc" -gt 0 ]; then
+      found=1
+      t1=$(now_ms)
+      sec=$(ms_diff "$t0" "$t1")
+      break
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 3
+  wc=$(window_count "$title")
+  pc=$(live_exe_pids "$exe" | wc -l | tr -d ' ')
+  wids=$(list_windows "$title" | tr '\n' ' ')
+  pids=$(live_exe_pids "$exe" | tr '\n' ' ')
+  req_shot "$shot" || true
+  if [ "$found" = 0 ]; then
+    outcome="nothing"
+  elif [ "$wc" -gt 1 ]; then
+    outcome="duplicate_windows"
+  else
+    outcome="one_window"
+  fi
+  pass "wine-relaunch-$app-legacy-second" "before fix, old plain-wine second click with background process alive: outcome=$outcome; visible main windows=$wc; app processes=$pc; elapsed=${sec:-30+}s; windows='$wids' pids='$pids' (screenshot req-$shot.png, menu log: $(tail -n 2 "/tmp/wine-relaunch-$app-legacy.log" 2>/dev/null | tr '\n' ' ' | cut -c1-200))"
+  close_all_windows "$title"
+  sleep 2
+  aw=$(window_count "$title")
+  ap=$(live_exe_pids "$exe" | wc -l | tr -d ' ')
+  info "wine-relaunch-$app-legacy-after-close" "after closing legacy second-click windows: visible main windows=$aw app processes=$ap"
+}
+
 # Wait for the app's .exe process to exit after its window is closed.
 # Returns 0 when the process is gone; EXIT_SEC is the number of seconds waited.
 wait_app_exit() {
@@ -225,14 +328,53 @@ launch_phase() {
   phase=$5
   waitsec=${6:-150}
   lenient=${7:-0}
+  openclick=${8:-1}
+  if [ "$app" = "steam" ] && [ "$phase" = "first" ]; then
+    steam_before_kb=$(du -sk "$(dirname "$STEAM_EXE")" 2>/dev/null | awk '{print $1}')
+    info "wine-relaunch-steam-first-before" "steam_dir=$(dirname "$STEAM_EXE") size_kb=${steam_before_kb:-unknown}"
+  fi
   t0=$(now_ms)
   if ! menu_launch "$app" "$pat"; then
     fail "wine-relaunch-$app-$phase" "launch failed: no menu entry"
     req_shot "wine-relaunch-$app-$phase" || true
     return 1
   fi
-  wid=$(wait_window "$title" "$cls" "$waitsec")
-  t1=$(now_ms)
+  if [ "$app" = "steam" ] && [ "$phase" = "first" ]; then
+    firstproc_ms=""
+    wid=""
+    i=0
+    maxsteps=$((waitsec * 2))
+    while [ "$i" -lt "$maxsteps" ]; do
+      if [ -z "$firstproc_ms" ] && [ -n "$(live_exe_pids "$STEAM_EXE")" ]; then
+        firstproc_ms=$(now_ms)
+      fi
+      wids=$(list_windows "$title")
+      if [ -n "$wids" ]; then
+        wid=$(printf '%s\n' "$wids" | head -n 1)
+        break
+      fi
+      if [ "$i" -gt 0 ] && [ $((i % 20)) -eq 0 ]; then
+        info "wine-relaunch-steam-first-wait" "still waiting after $((i / 2))s: first_process=$([ -n "$firstproc_ms" ] && echo yes || echo no) procs=$(live_exe_pids "$STEAM_EXE" | wc -l | tr -d ' ')"
+      fi
+      sleep 0.5
+      i=$((i + 1))
+    done
+    t1=$(now_ms)
+    if [ -n "$firstproc_ms" ]; then
+      fp=$(ms_diff "$t0" "$firstproc_ms")
+      info "wine-relaunch-steam-first-firstproc" "first steam.exe process seen ${fp}s after menu click"
+      if [ -n "$wid" ]; then
+        total=$(ms_diff "$t0" "$t1")
+        win_after=$(awk "BEGIN { printf \"%.1f\", $total - $fp }")
+        info "wine-relaunch-steam-first-window" "visible Steam window ${win_after}s after first process, ${total}s after menu click"
+      fi
+    else
+      info "wine-relaunch-steam-first-firstproc" "no steam.exe process seen while waiting"
+    fi
+  else
+    wid=$(wait_window "$title" "$cls" "$waitsec")
+    t1=$(now_ms)
+  fi
   sec=$(ms_diff "$t0" "$t1")
   if [ -n "$wid" ]; then
     sleep 3
@@ -246,6 +388,55 @@ launch_phase() {
     if [ "$phase" = "first" ]; then
       pid=$(asrun xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
       [ -n "$pid" ] && info "wine-relaunch-$app-$phase-pid" "window pid=$pid cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-160)"
+    fi
+    if [ "$app" = "steam" ] && [ "$phase" = "first" ]; then
+      steam_dir=$(dirname "$STEAM_EXE")
+      after_kb=$(du -sk "$steam_dir" 2>/dev/null | awk '{print $1}')
+      logdir="$steam_dir/logs"
+      {
+        echo "steam_dir=$steam_dir size_before_kb=${steam_before_kb:-unknown} size_after_kb=${after_kb:-unknown}"
+        ls -la "$logdir" 2>/dev/null || true
+        for f in "$logdir"/bootstrap_log.txt "$logdir"/content_log.txt "$logdir"/package_log.txt "$logdir"/console_log.txt; do
+          [ -f "$f" ] && { echo "=== $f"; tail -n 120 "$f"; }
+        done
+      } > "$HOST/steam-first-logs.txt" 2>/dev/null || true
+      info "wine-relaunch-steam-first-download" "Steam directory size before first launch=${steam_before_kb:-unknown} KiB, after window=${after_kb:-unknown} KiB; logs saved as steam-first-logs.txt"
+    fi
+    if [ "$phase" = "second" ] && { [ "$app" = "vlc" ] || [ "$app" = "steam" ]; }; then
+      exe_path=$(app_exe "$app")
+      wc=$(window_count "$title")
+      pc=$(live_exe_pids "$exe_path" | wc -l | tr -d ' ')
+      if [ "$wc" -eq 1 ] && [ "$pc" -eq 1 ]; then
+        pass "wine-relaunch-$app-$phase-single" "after the fixed second click there is exactly 1 visible $app window and 1 $app process"
+      else
+        fail "wine-relaunch-$app-$phase-single" "after the fixed second click visible windows=$wc app processes=$pc (want 1 and 1)"
+      fi
+    fi
+    if [ "$openclick" = 1 ]; then
+      asrun xdotool windowminimize "$wid" >/dev/null 2>&1 || true
+      sleep 1
+      before_active=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
+      t2=$(now_ms)
+      menu_launch "$app" "$pat" || true
+      active=""
+      i=0
+      while [ "$i" -lt 20 ]; do
+        active=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
+        [ "$active" = "$wid" ] && break
+        sleep 0.5
+        i=$((i + 1))
+      done
+      t3=$(now_ms)
+      osec=$(ms_diff "$t2" "$t3")
+      wc2=$(window_count "$title")
+      req_shot "wine-relaunch-$app-open-click" || true
+      if [ "$active" = "$wid" ] && [ "$wc2" -eq 1 ]; then
+        pass "wine-relaunch-$app-open-click" "menu click while $app window was minimized brought the same window back in ${osec}s; visible main windows=1 (screenshot req-wine-relaunch-$app-open-click.png)"
+      else
+        fail "wine-relaunch-$app-open-click" "menu click with $app minimized: active='${active:-none}' want=$wid, visible main windows=$wc2, before_active='${before_active:-none}', after ${osec}s; menu_log=$(tail -n 4 "/tmp/wine-relaunch-$app-menu.log" 2>/dev/null | tr '\n' ' ')"
+      fi
+      asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
+      sleep 1
     fi
     # Close the window like a user: Alt+F4 through the window manager.
     # xdotool windowclose destroys the X window only, which can leave the
@@ -417,15 +608,23 @@ if [ "$PHASE_ARG" = "first" ]; then
 
   # First and second launch from the menu for 7-Zip and Notepad++.
   launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "first"
-  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "second"
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "second" 150 0 0
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "first"
-  launch_phase notepadpp "notepad\+\+" "Notepad" "" "second"
-  # First launch from the menu for Firefox, VLC and Steam. VLC and Steam are
-  # allowed to stay in the tray/background after their window closes (normal
-  # behavior for these apps). The session is ended for logout after this.
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "second" 150 0 0
+  # First and second launch for Firefox (normal close exits the app).
   launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "first" 240
-  launch_phase vlc "vlc" "VLC" "vlc" "first" 180 1
-  launch_phase steam "steam" "Steam" "steam" "first" 300 1
+  launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "second" 240 0 0
+  # VLC stays in the background after its window closes. Record what the old
+  # plain-wine second click did, then do the real menu second click through
+  # the fixed launcher.
+  launch_phase vlc "vlc" "VLC" "vlc" "first" 180 1 1
+  probe_legacy_second vlc "$VLC_EXE" "VLC" "vlc" "wine-relaunch-vlc-legacy-second"
+  launch_phase vlc "vlc" "VLC" "vlc" "second" 180 1 0
+  # Steam stays in the background after its window closes. The first launch
+  # is instrumented for a timing/download breakdown.
+  launch_phase steam "steam" "Steam" "steam" "first" 300 1 1
+  probe_legacy_second steam "$STEAM_EXE" "Steam" "steam" "wine-relaunch-steam-legacy-second"
+  launch_phase steam "steam" "Steam" "steam" "second" 300 1 0
 
   # Real logout and login.
   info "wine-relaunch-logout" "ending the desktop session for $LIVE_USER and logging back in"
@@ -455,8 +654,11 @@ if [ "$PHASE_ARG" = "first" ]; then
     fail "wine-relaunch-logout-login" "no new plasmashell after logout (old=$oldpid new=$newpid)"
   fi
   req_shot "wine-relaunch-desktop-after-logout" || true
-  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-logout"
-  launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-logout"
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-logout" 150 0 0
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-logout" 150 0 0
+  launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "after-logout" 240 0 0
+  launch_phase vlc "vlc" "VLC" "vlc" "after-logout" 180 1 0
+  launch_phase steam "steam" "Steam" "steam" "after-logout" 300 1 0
 
   say "DONE|first"
   printf 'first\n' > "$HOST/wine-relaunch-first-done"
@@ -474,11 +676,11 @@ if [ "$PHASE_ARG" = "after-reboot" ]; then
   pass "wine-relaunch-after-reboot-desktop" "installed desktop started after reboot; plasmashell pid $(pgrep -u "$LIVE_UID" -x plasmashell | head -n 1)"
   info "wine-relaunch-processes-after-reboot" "$(wine_proc_list | tr '\n' ';' | cut -c1-500)"
   req_shot "wine-relaunch-desktop-after-reboot" || true
-  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-reboot"
-  launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-reboot"
-  launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "after-reboot" 240
-  launch_phase vlc "vlc" "VLC" "vlc" "after-reboot" 180 1
-  launch_phase steam "steam" "Steam" "steam" "after-reboot" 300 1
+  launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-reboot" 150 0 0
+  launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-reboot" 150 0 0
+  launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "after-reboot" 240 0 0
+  launch_phase vlc "vlc" "VLC" "vlc" "after-reboot" 180 1 0
+  launch_phase steam "steam" "Steam" "steam" "after-reboot" 300 1 0
   say "DONE|after-reboot"
   printf 'after-reboot\n' > "$HOST/wine-relaunch-reboot-done"
   sync

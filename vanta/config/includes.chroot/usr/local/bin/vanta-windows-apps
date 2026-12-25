@@ -123,6 +123,10 @@ open_notepad() {
 win_path() {
   case "$1" in
     [A-Za-z]:*) printf '%s' "$1" ;;
+    "$WINEPREFIX"/drive_c/*)
+      # Already inside this prefix: convert without starting winepath.
+      rel=${1#*/drive_c/}
+      printf 'C:\\%s' "$(printf '%s' "$rel" | sed 's#/#\\#g')" ;;
     *)
       if [ -e "$1" ]; then
         winepath -w "$1" 2>/dev/null | head -n 1
@@ -131,6 +135,106 @@ win_path() {
       fi
       ;;
   esac
+}
+
+# Lower-case basename of a Windows executable path.
+exe_base_lc() {
+  base=${1##*\\}
+  base=${base##*/}
+  printf '%s' "$base" | tr 'A-Z' 'a-z'
+}
+
+# List Wine processes for this executable in this prefix. Both Windows-style
+# and Linux paths are matched, so an old launcher process is cleaned up too.
+app_pids() {
+  target=$(exe_base_lc "$1")
+  for p in /proc/[0-9]*; do
+    [ -r "$p/environ" ] || continue
+    pid=${p#/proc/}
+    [ "$pid" = "$$" ] && continue
+    { tr '\0' '\n' < "$p/environ"; } 2>/dev/null | grep -Fxq "WINEPREFIX=$WINEPREFIX" || continue
+    cmd=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null | tr 'A-Z' 'a-z')
+    if printf '%s' "$cmd" | grep -Fq "\\$target" || printf '%s' "$cmd" | grep -Fq "/$target"; then
+      echo "$pid"
+    fi
+  done
+}
+
+# Print X window ids that belong to the given executable and are big enough
+# to be its main window. Minimized windows are included.
+app_windows() {
+  target=$(exe_base_lc "$1")
+  command -v xdotool >/dev/null 2>&1 || return 0
+  for wid in $(xdotool search --name '.*' 2>/dev/null); do
+    case "$wid" in ''|*[!0-9]*) continue ;; esac
+    geo=$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null) || continue
+    w=$(printf '%s\n' "$geo" | sed -n 's/^WIDTH=//p')
+    h=$(printf '%s\n' "$geo" | sed -n 's/^HEIGHT=//p')
+    case "$w" in ''|*[!0-9]*) continue ;; esac
+    case "$h" in ''|*[!0-9]*) continue ;; esac
+    [ "$w" -ge 240 ] && [ "$h" -ge 160 ] || continue
+    wpid=$(xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
+    [ -n "$wpid" ] || continue
+    cmd=$(tr '\0' ' ' < "/proc/$wpid/cmdline" 2>/dev/null | tr 'A-Z' 'a-z')
+    if printf '%s' "$cmd" | grep -Fq "\\$target" || printf '%s' "$cmd" | grep -Fq "/$target"; then
+      echo "$wid"
+    fi
+  done
+}
+
+# Bring an existing main window of the app to the front and make it active.
+activate_app_window() {
+  exe=$1
+  for wid in $(app_windows "$exe"); do
+    timeout 5 xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || continue
+    timeout 5 xdotool windowraise "$wid" >/dev/null 2>&1 || true
+    sleep 0.3
+    if timeout 5 xdotool getactivewindow 2>/dev/null | grep -qx "$wid"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Print a list of root PIDs and all of their descendants.
+pid_tree() {
+  all="$*"
+  changed=1
+  while [ "$changed" = 1 ]; do
+    changed=0
+    for p in /proc/[0-9]*; do
+      pid=${p#/proc/}
+      case " $all " in *" $pid "*) continue ;; esac
+      ppid=$(sed -n 's/^.*) //p' "$p/stat" 2>/dev/null | awk '{print $2}')
+      case "$ppid" in ''|*[!0-9]*) continue ;; esac
+      case " $all " in *" $ppid "*) all="$all $pid"; changed=1 ;; esac
+    done
+  done
+  printf '%s\n' $all
+}
+
+# Stop only the target app and its children, leaving other Wine apps open.
+kill_app_tree() {
+  exe=$1
+  roots=$(app_pids "$exe")
+  [ -n "$roots" ] || return 0
+  all=$(pid_tree $roots)
+  kill -TERM $all 2>/dev/null || true
+  i=0
+  while [ "$i" -lt 10 ]; do
+    left=""
+    for pid in $all; do
+      [ -d "/proc/$pid" ] || continue
+      state=$(sed -n 's/^.*) //p' "/proc/$pid/stat" 2>/dev/null | awk '{print $1}')
+      [ "$state" = "Z" ] || left="$left $pid"
+    done
+    [ -z "$left" ] && return 0
+    sleep 0.3
+    i=$((i + 1))
+  done
+  kill -KILL $all 2>/dev/null || true
+  sleep 0.3
+  return 0
 }
 
 # Run a Windows .exe (or installer) inside the Vanta Wine prefix.
@@ -144,6 +248,23 @@ run_app() {
   if [ -z "$win_exe" ]; then
     echo "Could not find $exe" >&2
     return 1
+  fi
+  # A second click on the menu entry must never start a duplicate window or
+  # do nothing. With no extra arguments: raise the running app's window if it
+  # has one; if it is only a background/tray process, stop that app cleanly
+  # and start a fresh instance.
+  if [ "$#" -eq 0 ] && [ -n "$(app_pids "$win_exe")" ]; then
+    i=0
+    while [ "$i" -lt 3 ]; do
+      if activate_app_window "$win_exe"; then
+        echo "Vanta Windows Apps: bringing the running $(exe_base_lc "$win_exe") window to the front."
+        return 0
+      fi
+      sleep 0.5
+      i=$((i + 1))
+    done
+    echo "Vanta Windows Apps: $(exe_base_lc "$win_exe") is in the background; restarting it."
+    kill_app_tree "$win_exe"
   fi
   wine "$win_exe" "$@"
 }

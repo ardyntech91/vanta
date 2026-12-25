@@ -6,7 +6,10 @@
 # Phase 2 (first): boot the installed disk and run vanta-wine-relaunch-test:
 #          install 7-Zip, Notepad++, Firefox, VLC and Steam through Vanta Apps,
 #          test a failed 7-Zip install and retry, launch all from the desktop
-#          menu, log out and back in, then launch 7-Zip and Notepad++ again.
+#          menu, click every menu entry again while its window is minimized,
+#          test second launch for all five (including VLC/Steam while their
+#          background process is alive and the old plain-wine behavior),
+#          log out and back in, then launch all five again.
 # Phase 3 (reboot): boot the same installed disk again and launch all five
 #          apps from the desktop menu after reboot.
 #
