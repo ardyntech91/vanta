@@ -1,0 +1,26 @@
+name: Apply Piece 21e
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798170397.8b4cb60d1fb226be/wPA4P71Km5s9/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo 'a22a60a973815ac4e8c13fd7a391920a46953abd62b6a24bfd9ea41bb56c9318  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          chmod +x vanta/config/includes.chroot/usr/local/bin/vanta-selftest vanta/config/includes.chroot/usr/local/bin/vanta-apps-test
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-selftest
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-apps-test
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add vanta/config/includes.chroot/usr/local/bin/vanta-selftest vanta/config/includes.chroot/usr/local/bin/vanta-apps-test
+          git diff --cached --check
+          git commit -m 'fix: wait for new desktop session after login screen test; accept created Bottles bottle with dependency warning'
+          git push origin HEAD:main
