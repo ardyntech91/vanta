@@ -1,0 +1,31 @@
+name: Apply Piece 21
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798159143.4c414f651dac3e0d/wMAAPXt6qlZK/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo 'dd465452157ef2a8627bd8688b6483d47a7681d2d5a3225b03193c8213680784  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          chmod +x vanta/config/includes.chroot/usr/local/bin/vanta-look vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test vanta/config/includes.chroot/usr/local/bin/vanta-selftest vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test tools/install-test.sh tools/wine-relaunch-test.sh
+          python3 -m py_compile vanta/config/includes.chroot/usr/local/bin/vanta-look
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-selftest
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          sh -n tools/install-test.sh
+          sh -n tools/wine-relaunch-test.sh
+          python3 -c 'import yaml; yaml.safe_load(open(".github/workflows/build-iso.yml"))'
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add .github/workflows/build-iso.yml tools/install-test.sh tools/wine-relaunch-test.sh vanta/config/includes.chroot/usr/local/bin/vanta-look vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test vanta/config/includes.chroot/usr/local/bin/vanta-selftest vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test vanta/config/includes.chroot/etc/xdg/autostart/vanta-look-restore.desktop
+          git diff --cached --check
+          git commit -m 'fix: restore Vanta Look at login and extend persistence and relaunch proofs'
+          git push origin HEAD:main
