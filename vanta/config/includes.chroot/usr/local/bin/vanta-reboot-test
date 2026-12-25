@@ -325,6 +325,163 @@ sleep 2
 check_look_restore || true
 
 case "$PHASE" in
+control-centre)
+  # Settings and theme picked in the Vanta Control Centre window during the
+  # installed-system self-test must survive a full reboot.
+  PICKF="$HOST/control-centre-picked.txt"
+  pick() { sed -n "s/^$1=//p" "$PICKF" 2>/dev/null | head -n 1; }
+  want_acc=$(pick accent); [ -n "$want_acc" ] || want_acc=cyan
+  want_wp=$(pick wallpaper_preset); [ -n "$want_wp" ] || want_wp=vanta-cyber
+  want_scheme=VantaCyber
+  [ "$want_wp" = vanta-dark ] && want_scheme=VantaDark
+  [ "$want_wp" = vanta-amethyst ] && want_scheme=VantaAmethyst
+  want_anim=$(pick animation_speed); [ -n "$want_anim" ] || want_anim=fast
+  want_rad=$(pick corner_radius); [ -n "$want_rad" ] || want_rad=16
+  want_fsz=$(pick font_size); [ -n "$want_fsz" ] || want_fsz=large
+  want_fam=$(pick font_family); [ -n "$want_fam" ] || want_fam="DejaVu Sans"
+  want_pos=$(pick panel_position); [ -n "$want_pos" ] || want_pos=left
+  want_ph=$(pick panel_height); [ -n "$want_ph" ] || want_ph=72
+  want_ah=$(pick panel_autohide); [ -n "$want_ah" ] || want_ah=off
+  want_pv=$(pick panel_visible); [ -n "$want_pv" ] || want_pv=off
+  want_se=$(pick sound_enabled); [ -n "$want_se" ] || want_se=on
+  want_sv=$(pick sound_volume); [ -n "$want_sv" ] || want_sv=55
+  want_br=$(pick branding); [ -n "$want_br" ] || want_br=off
+  cfg_bad=""
+  for pair in accent=$want_acc wallpaper_preset=$want_wp animation_speed=$want_anim corner_radius=$want_rad font_size=$want_fsz font_family=$want_fam panel_position=$want_pos panel_height=$want_ph panel_autohide=$want_ah panel_visible=$want_pv sound_enabled=$want_se sound_volume=$want_sv branding=$want_br; do
+    k=${pair%%=*}; v=${pair#*=}
+    [ "$(look_get "$k")" = "$v" ] || cfg_bad="$cfg_bad $k=$(look_get "$k")"
+  done
+  if [ -z "$cfg_bad" ]; then
+    pass "reboot-control-centre-config" "after reboot look.conf still has the look picked in the Control Centre: $want_acc/$want_wp/$want_anim/${want_rad}px/$want_fsz/$want_fam/panel $want_pos $want_ph visible=$want_pv/sound $want_se $want_sv/branding $want_br"
+  else
+    fail "reboot-control-centre-config" "changed after reboot:$cfg_bad"
+  fi
+  live_bad=""
+  acc_rgb=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
+  sel_rgb=$(cfg "$LIVE_HOME/.config/kdeglobals" "Colors:Selection" BackgroundNormal)
+  scheme=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
+  factor=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
+  ksz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+  k_en=$(cfg "$LIVE_HOME/.config/kwinrc" Plugins kwin4_effect_shapecornersEnabled)
+  fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+  pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1)
+  pw=$(asrun /usr/local/bin/vanta-look panel-window 2>&1)
+  wp_live=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
+  wp_lock=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+  [ "$acc_rgb" = "34,211,238" ] && [ "$sel_rgb" = "34,211,238" ] || live_bad="$live_bad accent=$acc_rgb/$sel_rgb"
+  [ "$scheme" = "$want_scheme" ] || live_bad="$live_bad scheme=$scheme"
+  [ "$factor" = "0.5" ] || live_bad="$live_bad anim=$factor"
+  [ "$ksz" = "$want_rad" ] && [ "$k_en" = true ] || live_bad="$live_bad corners=$ksz/$k_en"
+  case "$fk" in "$want_fam,12,"*) : ;; *) live_bad="$live_bad font=$fk" ;; esac
+  case "$pst" in "VANTA_PANEL|$want_pos|$want_ph|false|none"*) : ;; *) live_bad="$live_bad panel=$pst" ;; esac
+  [ "$pw" = hidden ] || live_bad="$live_bad panel_window=$pw"
+  case "$wp_live" in *"$want_wp".png*) : ;; *) live_bad="$live_bad wallpaper=$wp_live" ;; esac
+  case "$wp_lock" in *"$want_wp".png*) : ;; *) live_bad="$live_bad lock=$wp_lock" ;; esac
+  sddm_th=$(cfg "$SDDMZ" Theme Current)
+  ply_th=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+  [ -n "$sddm_th" ] && [ "$sddm_th" != vanta ] || live_bad="$live_bad sddm=$sddm_th"
+  [ "$ply_th" = text ] || live_bad="$live_bad plymouth=$ply_th"
+  out=$(asrun /usr/local/bin/vanta-look play-sound open 2>&1)
+  [ -s "$LIVE_HOME/.cache/vanta/sounds/open-$want_sv.wav" ] || live_bad="$live_bad sound-file"
+  if [ -z "$live_bad" ]; then
+    pass "reboot-control-centre-live" "after reboot the desktop is live with all picked values: accent=$acc_rgb scheme=$scheme factor=$factor corners=$ksz font='$fk' panel=$pst panel_window=$pw wallpaper=$wp_live lock=$wp_lock login='$sddm_th' boot='$ply_th' audio open-$want_sv.wav"
+  else
+    fail "reboot-control-centre-live" "live mismatch:$live_bad"
+  fi
+  if req_shot reboot-control-centre-desktop; then
+    pass "reboot-control-centre-desktop-screenshot" "host saved req-reboot-control-centre-desktop.png of the desktop after reboot (Cyan look, hidden panel)"
+  else
+    fail "reboot-control-centre-desktop-screenshot" "host did not save the Control Centre desktop screenshot"
+  fi
+  greeter_shot "control-centre-branding"
+  if [ "$GREETER_OK" = 1 ] && [ -n "$THEME_LINE" ] && ! echo "$THEME_LINE" | grep -q '/themes/vanta/'; then
+    pass "reboot-control-centre-branding-login" "real login after reboot used the non-Vanta theme because branding was turned off in the Control Centre: $THEME_LINE"
+  else
+    fail "reboot-control-centre-branding-login" "greeter_ok=$GREETER_OK theme='$THEME_LINE'"
+  fi
+  # Reopen the Control Centre from its desktop entry, show the panel again and
+  # then Reset to defaults, all by clicking inside the real window.
+  ENTRY=/usr/share/applications/vanta-control-centre.desktop
+  cc_exec=$(sed -n 's/^Exec=//p' "$ENTRY" 2>/dev/null | head -n 1)
+  CCLAYOUT=/tmp/vanta-control-centre-layout.tsv
+  rm -f "$CCLAYOUT" /tmp/vanta-control-centre-layout.tmp
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+  sleep 0.5
+  tcc0=$(date +%s%3N)
+  ( asrun sh -c "${cc_exec:-/usr/local/bin/vanta-look control-centre}" >/tmp/vanta-reboot-cc.log 2>&1 & )
+  cwid=$(wait_window 'Vanta Control Centre' '' 25 160)
+  tcc1=$(date +%s%3N)
+  sleep 1.5
+  if [ -n "$cwid" ] && req_shot reboot-control-centre-window; then
+    pass "reboot-control-centre-window" "Vanta Control Centre reopened from the menu entry after reboot in $((tcc1 - tcc0)) ms (window id $cwid); host saved req-reboot-control-centre-window.png"
+  else
+    fail "reboot-control-centre-window" "window=${cwid:-missing} log=$(head -n 3 /tmp/vanta-reboot-cc.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  cc_page() { awk -F'\t' '$1=="page"{print $2; exit}' "$CCLAYOUT" 2>/dev/null; }
+  cc_layout_wait() {
+    p=$1; n=$2; ci=0
+    while [ "$ci" -lt 180 ]; do
+      if [ -f "$CCLAYOUT" ] && [ "$(cc_page)" = "$p" ] && grep -q "^$n[[:space:]]" "$CCLAYOUT"; then return 0; fi
+      sleep 0.1; ci=$((ci + 1))
+    done
+    return 1
+  }
+  cc_click() {
+    cc_layout_wait "$1" "$2" || return 1
+    cc=$(awk -F'\t' -v n="$2" '$1==n{print $2" "$3; exit}' "$CCLAYOUT")
+    cx=${cc% *}; cy=${cc#* }
+    asrun xdotool windowactivate "$cwid" >/dev/null 2>&1 || true
+    sleep 0.05
+    asrun xdotool mousemove --window "$cwid" "$cx" "$cy" click 1
+    return 0
+  }
+  if [ -n "$cwid" ] && cc_layout_wait themes theme_cyan; then
+    cur=$(cc_page); [ -n "$cur" ] || cur=themes
+    cc_click "$cur" nav_desktop
+    ci=0; while [ "$ci" -lt 100 ]; do [ "$(cc_page)" = desktop ] && break; sleep 0.1; ci=$((ci + 1)); done
+    sleep 0.3
+    cc_click desktop panel_visible
+    ci=0; shown=0
+    while [ "$ci" -lt 200 ]; do
+      [ "$(look_get panel_visible)" = on ] && [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = shown ] && { shown=1; break; }
+      sleep 0.1; ci=$((ci + 1))
+    done
+    sleep 0.5
+    if [ "$shown" = 1 ] && req_shot reboot-control-centre-panel-on; then
+      pass "reboot-control-centre-panel-on" "clicked the Show panel switch in the reopened window after reboot: panel_visible=on and panel window shown; host saved req-reboot-control-centre-panel-on.png"
+    else
+      fail "reboot-control-centre-panel-on" "shown=$shown conf=$(look_get panel_visible) window=$(asrun /usr/local/bin/vanta-look panel-window 2>&1)"
+    fi
+    cc_click desktop reset
+    ci=0
+    while [ "$ci" -lt 400 ]; do
+      [ "$(look_get sound_volume)" = 70 ] && [ "$(look_get accent)" = violet ] && [ "$(look_get panel_position)" = bottom ] && [ "$(look_get panel_height)" = 44 ] && [ "$(look_get branding)" = on ] && [ "$(cfg "$SDDMZ" Theme Current)" = vanta ] && [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] && [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = shown ] && break
+      sleep 0.1; ci=$((ci + 1))
+    done
+    sleep 1.5
+    req_shot reboot-control-centre-reset >/dev/null 2>&1 || true
+    rs_bad=""
+    for pair in accent=violet wallpaper_preset=vanta-dark animation_speed=normal corner_radius=12 panel_position=bottom panel_height=44 panel_autohide=off panel_visible=on font_size=normal sound_enabled=on sound_volume=70 branding=on branding_style=vanta; do
+      k=${pair%%=*}; v=${pair#*=}
+      [ "$(look_get "$k")" = "$v" ] || rs_bad="$rs_bad $k=$(look_get "$k")"
+    done
+    [ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "139,92,246" ] || rs_bad="$rs_bad accent_rgb"
+    [ "$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" = 12 ] || rs_bad="$rs_bad radius"
+    [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = shown ] || rs_bad="$rs_bad panel_window"
+    [ "$(cfg "$SDDMZ" Theme Current)" = vanta ] || rs_bad="$rs_bad sddm"
+    [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] || rs_bad="$rs_bad plymouth"
+    if [ -z "$rs_bad" ]; then
+      pass "reboot-control-centre-reset" "clicked Reset to defaults in the reopened window after reboot: every setting, live desktop and login/boot theme back to default Vanta (host saved req-reboot-control-centre-reset.png)"
+    else
+      fail "reboot-control-centre-reset" "reset after reboot incomplete:$rs_bad"
+    fi
+  else
+    fail "reboot-control-centre-panel-on" "Control Centre layout was not ready: log=$(head -n 4 /tmp/vanta-reboot-cc.log 2>/dev/null | tr '\n' ' ')"
+    fail "reboot-control-centre-reset" "skipped: Control Centre window not ready after reboot"
+  fi
+  asrun xdotool windowclose "$cwid" >/dev/null 2>&1 || true
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+  ;;
 sound)
   bid=$(cur_bootid)
   if grep -q "restore-ok boot=$bid" "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null; then

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Control Centre
+Comment=Change Vanta colours, panel, sound, fonts and branding
+Exec=/usr/local/bin/vanta-look control-centre
+Icon=/usr/share/pixmaps/vanta-control-centre.svg
+Terminal=false
+StartupNotify=false
+Categories=Settings;SystemSettings;DesktopSettings;
+Keywords=vanta;control;centre;settings;look;theme;accent;panel;sound;font;branding;

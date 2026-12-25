@@ -44,6 +44,7 @@ SOUND_DIR = HOME / ".local" / "share" / "vanta" / "sounds"
 SOUND_CACHE = HOME / ".cache" / "vanta" / "sounds"
 SOUND_LOG = CONFIG_DIR / "look-sound.log"
 RESTORE_LOG = CONFIG_DIR / "look-restore.log"
+PANEL_WID_FILE = CONFIG_DIR / "panel-window-id"
 WALLPAPER_DIR = HOME / ".local" / "share" / "vanta" / "wallpapers"
 BG = Path("/usr/share/backgrounds/vanta")
 SYSTEM_HELPER = "/usr/local/bin/vanta-look-system"
@@ -55,6 +56,38 @@ PRESETS = [
     ("vanta-light", "Vanta Light", "VantaLight", "vanta-light.png"),
 ]
 PRESET_IDS = [p[0] for p in PRESETS]
+
+# One-click Control Centre themes. Each sets several controls at once and
+# saves them through look.conf, the same source of truth as Vanta Look.
+CC_THEMES = [
+    {
+        "id": "violet", "name": "Violet",
+        "tagline": "Deep violet on Vanta Dark. The default Vanta look.",
+        "accent": "violet", "wallpaper": "vanta-dark",
+        "animation": "normal", "radius": 12,
+        "panel_position": "bottom", "panel_height": 44,
+        "panel_floating": "off", "panel_autohide": "off", "panel_visible": "on",
+        "font_size": "normal", "sound_volume": "70",
+    },
+    {
+        "id": "cyan", "name": "Cyan",
+        "tagline": "Bright cyan on Vanta Cyber with faster motion.",
+        "accent": "cyan", "wallpaper": "vanta-cyber",
+        "animation": "fast", "radius": 16,
+        "panel_position": "top", "panel_height": 44,
+        "panel_floating": "off", "panel_autohide": "off", "panel_visible": "on",
+        "font_size": "normal", "sound_volume": "70",
+    },
+    {
+        "id": "midnight", "name": "Midnight",
+        "tagline": "Soft violet on Vanta Amethyst with slower, rounder motion.",
+        "accent": "violet", "wallpaper": "vanta-amethyst",
+        "animation": "relaxed", "radius": 20,
+        "panel_position": "bottom", "panel_height": 52,
+        "panel_floating": "on", "panel_autohide": "off", "panel_visible": "on",
+        "font_size": "normal", "sound_volume": "60",
+    },
+]
 
 ANIMATION_FACTORS = {"off": "0", "fast": "0.5", "normal": "1", "relaxed": "2"}
 ACCENTS = {
@@ -91,6 +124,12 @@ DESCRIPTIONS = {
     "branding": "Turn the Vanta logo and wordmark on the login screen and boot splash on or off.",
     "branding_style": "Use the full Vanta branding or a plain dark login and boot screen.",
     "reset": "Put every Vanta setting back to the default look. This asks first.",
+    "panel_visible": "Show or hide the desktop panel. Changes apply immediately and stay after restart.",
+    "theme_violet": "Violet preset: violet accent, Vanta Dark wallpaper, normal motion and 12 px corners.",
+    "theme_cyan": "Cyan preset: cyan accent, Vanta Cyber wallpaper, fast motion, 16 px corners and a top panel.",
+    "theme_midnight": "Midnight preset: violet accent, Vanta Amethyst wallpaper, relaxed motion, 20 px corners and a floating panel.",
+    "font_family": "Pick an installed font for KDE windows.",
+    "wallpaper": "Pick one of the Vanta wallpapers for the desktop and lock screen.",
 }
 
 
@@ -129,6 +168,7 @@ def defaults():
         "panel_height": "44",
         "panel_floating": "off",
         "panel_autohide": "off",
+        "panel_visible": "on",
         "accent": "violet",
         "accent_custom": "#8B5CF6",
         "wallpaper_preset": "vanta-dark",
@@ -410,8 +450,118 @@ def apply_panel(cfg):
     rc, out, err = panel_script(js)
     if rc == 0:
         persist_panel(cfg)
-    time.sleep(1)
+        time.sleep(0.6)
+        visible = cfg.get("panel_visible", "on") != "off"
+        try:
+            set_panel_window_visible(visible)
+        except Exception as exc:
+            return 1, out, str(exc)
+        if not visible:
+            time.sleep(0.4)
+            if panel_window_visible():
+                try:
+                    set_panel_window_visible(False)
+                except Exception as exc:
+                    return 1, out, str(exc)
+    time.sleep(0.5)
     return rc, out, err
+
+
+def _xdotool(*args, timeout=5):
+    if not have("xdotool"):
+        return 1, "", "xdotool is not installed"
+    return run(["xdotool"] + list(args), timeout=timeout)
+
+
+def _display_size():
+    rc, out, _ = _xdotool("getdisplaygeometry")
+    if rc == 0:
+        parts = out.split()
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            return int(parts[0]), int(parts[1])
+    return 0, 0
+
+
+def _plasma_pids():
+    rc, out, _ = run(["pgrep", "-u", str(os.getuid()), "-x", "plasmashell"], timeout=5)
+    return [x for x in out.split() if x.isdigit()]
+
+
+def panel_window_candidates():
+    """Find the X11 window ids of the Plasma panel (and any stored hidden id)."""
+    wids = []
+    if have("xdotool"):
+        dw, dh = _display_size()
+        if dw > 0 and dh > 0:
+            for pid in _plasma_pids():
+                rc, out, _ = _xdotool("search", "--pid", pid)
+                for wid in out.split():
+                    if not wid.isdigit():
+                        continue
+                    rc, geo, _ = _xdotool("getwindowgeometry", "--shell", wid)
+                    vals = {}
+                    for line in geo.splitlines():
+                        if "=" in line:
+                            k, v = line.split("=", 1)
+                            vals[k] = v
+                    try:
+                        w = int(vals.get("WIDTH", "0"))
+                        h = int(vals.get("HEIGHT", "0"))
+                    except ValueError:
+                        continue
+                    if w <= 0 or h <= 0:
+                        continue
+                    if w >= dw * 0.95 and h >= dh * 0.95:
+                        continue
+                    horizontal = w >= max(200, int(dw * 0.5)) and 16 <= h <= 180
+                    vertical = h >= max(200, int(dh * 0.5)) and 16 <= w <= 180
+                    if horizontal or vertical:
+                        wids.append(wid)
+    try:
+        stored = PANEL_WID_FILE.read_text().strip()
+        if stored.isdigit() and stored not in wids:
+            wids.append(stored)
+    except Exception:
+        pass
+    return wids
+
+
+def panel_window_visible():
+    """Return True when the Plasma panel window is currently mapped and visible."""
+    if not have("xdotool"):
+        return True
+    wids = panel_window_candidates()
+    if not wids:
+        return True
+    visible = set()
+    for pid in _plasma_pids():
+        rc, out, _ = _xdotool("search", "--onlyvisible", "--pid", pid)
+        if rc == 0:
+            visible.update(out.split())
+    return any(w in visible for w in wids)
+
+
+def set_panel_window_visible(visible):
+    """Hide or show the Plasma panel window on X11. Returns True on success."""
+    if not have("xdotool"):
+        if visible:
+            return True
+        raise RuntimeError("Hiding the panel needs X11 xdotool.")
+    wids = panel_window_candidates()
+    if visible:
+        if not wids:
+            return True
+        for wid in wids:
+            _xdotool("windowmap", wid)
+            _xdotool("windowraise", wid)
+        return True
+    if not wids:
+        raise RuntimeError("Could not find the Plasma panel window.")
+    PANEL_WID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PANEL_WID_FILE.write_text(wids[0] + "\n")
+    for wid in wids:
+        _xdotool("windowunmap", wid)
+    return True
 
 
 def panel_state():
@@ -419,10 +569,14 @@ def panel_state():
           'print("VANTA_PANEL|" + p.location + "|" + p.height + "|" + p.floating + "|" + p.hiding); } '
           'else { print("VANTA_PANEL|none|0|false|none"); }')
     rc, out, err = panel_script(js)
+    base = ""
     for line in out.splitlines():
         if line.strip().startswith("VANTA_PANEL|"):
-            return line.strip()
-    return "VANTA_PANEL|unknown|0|false|none" + ((" err=" + err) if err else "")
+            base = line.strip()
+            break
+    if not base:
+        base = "VANTA_PANEL|unknown|0|false|none" + ((" err=" + err) if err else "")
+    return base + "|visible=%s" % ("true" if panel_window_visible() else "false")
 
 
 # ---------- fonts ----------
@@ -679,7 +833,7 @@ def set_key(cfg, key, value):
         if n < 28 or n > 96:
             raise ValueError("Panel height must be 28 to 96.")
         cfg[key] = str(n)
-    elif key in ("panel_floating", "panel_autohide", "branding"):
+    elif key in ("panel_floating", "panel_autohide", "panel_visible", "branding"):
         value = onoff.get(value.lower(), value)
         if value not in ("on", "off"):
             raise ValueError("%s must be on or off" % key)
@@ -1159,6 +1313,736 @@ def gui():
     Gtk.main()
 
 
+# ---------- Control Centre ----------
+def cc_font_choices():
+    fams = installed_fonts()
+    preferred = ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Noto Sans Display",
+                 "Cantarell", "Ubuntu", "FreeSans", "Carlito"]
+    chosen = [f for f in preferred if f in fams]
+    for f in fams:
+        low = f.lower()
+        if any(x in low for x in ("mono", "symbol", "emoji", "dingbat", "math", "awesome", "noto sans ")):
+            continue
+        if f not in chosen and len(chosen) < 10:
+            chosen.append(f)
+    if not chosen:
+        chosen = fams[:10] or ["DejaVu Sans"]
+    return chosen
+
+
+def cc_active_theme_id(cfg):
+    for t in CC_THEMES:
+        if (cfg.get("accent") == t["accent"]
+                and cfg.get("wallpaper_preset") == t["wallpaper"]
+                and cfg.get("animation_speed") == t["animation"]
+                and str(cfg.get("corner_radius")) == str(t["radius"])
+                and cfg.get("panel_position") == t["panel_position"]
+                and str(cfg.get("panel_height")) == str(t["panel_height"])
+                and cfg.get("panel_floating") == t["panel_floating"]
+                and cfg.get("panel_autohide") == t["panel_autohide"]
+                and cfg.get("panel_visible") == t["panel_visible"]
+                and cfg.get("font_size") == t["font_size"]
+                and str(cfg.get("sound_volume")) == str(t["sound_volume"])):
+            return t["id"]
+    return ""
+
+
+def apply_theme(cfg, theme_id):
+    theme = next((t for t in CC_THEMES if t["id"] == theme_id), None)
+    if not theme:
+        raise ValueError("Unknown Control Centre theme: %s" % theme_id)
+    new = dict(cfg)
+    new["accent"] = theme["accent"]
+    new["accent_custom"] = ACCENTS.get(theme["accent"], ACCENTS["violet"])
+    new["wallpaper_preset"] = theme["wallpaper"]
+    new["wallpaper_file"] = ""
+    new["animation_speed"] = theme["animation"]
+    new["corners_enabled"] = "on"
+    new["corner_radius"] = str(theme["radius"])
+    new["panel_position"] = theme["panel_position"]
+    new["panel_height"] = str(theme["panel_height"])
+    new["panel_floating"] = theme["panel_floating"]
+    new["panel_autohide"] = theme["panel_autohide"]
+    new["panel_visible"] = theme["panel_visible"]
+    new["font_size"] = theme["font_size"]
+    new["font_family"] = default_font()
+    new["sound_enabled"] = "on"
+    new["sound_volume"] = theme["sound_volume"]
+    new["branding"] = "on"
+    new["branding_style"] = "vanta"
+    save_config(new)
+    apply_preset(new, theme["wallpaper"], save=True)
+    apply_accent(new)
+    apply_animation(new)
+    apply_corners(new)
+    rc, out, err = apply_panel(new)
+    if rc != 0:
+        raise RuntimeError("Could not change the panel: %s" % (err or out or "Plasma shell did not answer"))
+    apply_fonts(new)
+    apply_branding(new)
+    save_config(new)
+    return "Theme %s applied and saved." % theme["name"]
+
+
+def cc_css(accent):
+    return ("""
+    window.vanta-cc { background-color: #0f0c16; }
+    .cc-sidebar { background-color: #14101f; border: 1px solid #2a2340; padding: 20px 14px 16px 14px; }
+    .cc-main { background-color: #0f0c16; }
+    .cc-logo { font-size: 26px; color: %(accent)s; background-color: #241b38; border-radius: 12px; padding: 6px 9px; }
+    .cc-brand { font-size: 18px; font-weight: bold; color: #f7f4ff; }
+    .cc-brand-sub { font-size: 10px; color: #9d94b8; }
+    .cc-nav, .cc-reset, .cc-choice, .cc-wallpaper, .cc-theme, button {
+      background-image: none;
+    }
+    .cc-nav { background-color: transparent; border: 1px solid transparent; border-radius: 10px; padding: 9px 10px; color: #c9bfe0; font-size: 13px; font-weight: 600; }
+    .cc-nav:hover { background-color: #201a30; color: #ffffff; border-color: #352a50; }
+    .cc-nav.active { background-color: #2a2042; color: #ffffff; border-color: %(accent)s; }
+    .cc-nav-icon { font-size: 14px; color: #22D3EE; min-width: 20px; }
+    .cc-side-note { font-size: 10px; color: #7f7598; }
+    .cc-title { font-size: 26px; font-weight: bold; color: #f7f4ff; }
+    .cc-subtitle { font-size: 12px; color: #9d94b8; }
+    .cc-card { background-color: #171322; border: 1px solid #272039; border-radius: 14px; padding: 14px 16px 14px 16px; }
+    .cc-card-title { font-size: 14px; font-weight: bold; color: #f2edff; }
+    .cc-desc { font-size: 11px; color: #9389ad; }
+    .cc-row-label { font-size: 12px; font-weight: 600; color: #d9d0ee; }
+    .cc-value { font-size: 13px; font-weight: 700; color: #22D3EE; min-width: 52px; }
+    .cc-choice { background-color: #1e1830; color: #cfc5e6; border: 1px solid #2f2747; border-radius: 9px; padding: 6px 11px; font-size: 12px; font-weight: 600; }
+    .cc-choice:hover { background-color: #2a2142; color: #ffffff; border-color: #22D3EE; }
+    .cc-choice.active { background-color: %(accent)s; color: #0b0b12; border-color: %(accent)s; }
+    .cc-step { background-color: #1e1830; color: #f2edff; border: 1px solid #2f2747; border-radius: 9px; padding: 4px 10px; font-size: 15px; font-weight: 700; }
+    .cc-step:hover { background-color: #2a2142; border-color: #22D3EE; }
+    .cc-primary { background-color: %(accent)s; color: #0b0b12; border: 1px solid %(accent)s; border-radius: 10px; padding: 8px 14px; font-size: 12px; font-weight: bold; }
+    .cc-primary:hover { background-color: #A78BFA; border-color: #A78BFA; }
+    .cc-reset { background-color: #241b34; color: #f0eaff; border: 1px solid #4a3a68; border-radius: 10px; padding: 9px 10px; font-size: 12px; font-weight: 700; }
+    .cc-reset:hover { background-color: #3a2858; border-color: #22D3EE; color: #ffffff; }
+    .cc-status { font-size: 12px; color: #22D3EE; }
+    .cc-theme { background-color: #171322; border: 1px solid #2a2340; border-radius: 14px; padding: 10px; }
+    .cc-theme:hover { border-color: #22D3EE; background-color: #1d1830; }
+    .cc-theme.active { border-color: %(accent)s; background-color: #211a33; }
+    .cc-theme-name { font-size: 16px; font-weight: bold; color: #ffffff; }
+    .cc-theme-preview { border-radius: 10px; border: 1px solid #2a2340; }
+    .cc-preview-violet { background-color: #2b1d4a; background-image: linear-gradient(135deg, #1a142b 0%%, #2b1d4a 55%%, #8B5CF6 100%%); }
+    .cc-preview-cyan { background-color: #123a48; background-image: linear-gradient(135deg, #0a1a24 0%%, #123a48 55%%, #22D3EE 100%%); }
+    .cc-preview-midnight { background-color: #2b1840; background-image: linear-gradient(135deg, #140f1f 0%%, #2b1840 55%%, #A78BFA 100%%); }
+    .cc-wallpaper { background-color: #1b1629; border: 1px solid #2a2340; border-radius: 11px; padding: 6px; }
+    .cc-wallpaper:hover { border-color: #22D3EE; background-color: #211a33; }
+    .cc-wallpaper.active { border-color: %(accent)s; background-color: #261d3d; }
+    .cc-wallpaper-name { font-size: 11px; font-weight: 700; color: #e9e1f8; }
+    .cc-font-preview { font-size: 17px; font-weight: 700; color: #f7f4ff; }
+    switch { background-color: #2a2340; border-radius: 999px; border: 1px solid #3a3057; }
+    switch:checked { background-color: %(accent)s; border-color: %(accent)s; }
+    switch slider { background-color: #ffffff; border-radius: 999px; min-width: 18px; min-height: 18px; }
+    """ % {"accent": accent}).encode()
+
+
+def control_centre():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+
+    LAYOUT_FILE = Path("/tmp/vanta-control-centre-layout.tsv")
+    PAGE_INFO = {
+        "themes": ("Themes", "One-click looks for the whole desktop."),
+        "appearance": ("Appearance", "Accent colour, wallpaper and fonts."),
+        "desktop": ("Desktop", "Motion, window corners and the panel."),
+        "system": ("Sound and System", "Sounds, login screen and boot branding."),
+    }
+
+    class ControlCentre(Gtk.Window):
+        def __init__(self):
+            super().__init__(title="Vanta Control Centre")
+            self.set_default_size(960, 680)
+            self.set_size_request(960, 680)
+            self.set_position(Gtk.WindowPosition.CENTER)
+            self.get_style_context().add_class("vanta-cc")
+            self.loading = True
+            self.page = "themes"
+            self.layout_widgets = {}
+            self.nav_buttons = {}
+            self.choice_buttons = {}
+            self.theme_buttons = {}
+            self.switches = {}
+            self.step_values = {}
+            self._layout_source = 0
+            self.cfg = load_config()
+            self.font_choices = cc_font_choices()
+            self.provider = Gtk.CssProvider()
+            self.load_cc_css(accent_hex(self.cfg))
+            Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.provider,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.build()
+            self.show_all()
+            self.stack.set_visible_child_name(self.page)
+            self.refresh_ui()
+            self.loading = False
+            self.connect("map-event", self.on_map)
+            self.connect("destroy", lambda *a: Gtk.main_quit())
+
+        def load_cc_css(self, accent):
+            try:
+                self.provider.load_from_data(cc_css(accent))
+            except Exception:
+                try:
+                    self.provider.load_from_data(("window.vanta-cc { background-color: #0f0c16; color: #f7f4ff; }\n"
+                                                  "button { background-color: #1e1830; color: #f7f4ff; }\n").encode())
+                except Exception:
+                    pass
+
+        def reg(self, name, widget):
+            self.layout_widgets[name] = widget
+            return widget
+
+        def card(self, title, desc):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.get_style_context().add_class("cc-card")
+            t = Gtk.Label(label=title, xalign=0)
+            t.get_style_context().add_class("cc-card-title")
+            box.pack_start(t, False, False, 0)
+            if desc:
+                d = Gtk.Label(label=desc, xalign=0)
+                d.get_style_context().add_class("cc-desc")
+                d.set_line_wrap(True)
+                d.set_max_width_chars(78)
+                box.pack_start(d, False, False, 0)
+            return box
+
+        def row(self, parent, label, widget, fill=False):
+            hb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            lab = Gtk.Label(label=label, xalign=0)
+            lab.get_style_context().add_class("cc-row-label")
+            lab.set_size_request(128, -1)
+            hb.pack_start(lab, False, False, 0)
+            if fill:
+                widget.set_hexpand(True)
+                hb.pack_start(widget, True, True, 0)
+            else:
+                hb.pack_start(widget, False, False, 0)
+            parent.pack_start(hb, False, False, 0)
+            return hb
+
+        def choice(self, key, value, label, name):
+            b = Gtk.Button(label=label)
+            b.get_style_context().add_class("cc-choice")
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            b.connect("clicked", self.on_choice, key, value)
+            self.choice_buttons[(key, value)] = b
+            self.reg(name, b)
+            return b
+
+        def choice_row(self, key, items):
+            hb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
+            for value, label, name in items:
+                hb.pack_start(self.choice(key, value, label, name), False, False, 0)
+            return hb
+
+        def switch(self, key, name):
+            sw = Gtk.Switch()
+            sw.set_halign(Gtk.Align.START)
+            sw.connect("notify::active", self.on_switch, key)
+            self.switches[key] = sw
+            self.reg(name, sw)
+            return sw
+
+        def stepper(self, key, name_prefix, step):
+            hb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            dec = Gtk.Button(label="−")
+            dec.get_style_context().add_class("cc-step")
+            dec.set_relief(Gtk.ReliefStyle.NONE)
+            dec.connect("clicked", self.on_step, key, -step)
+            self.reg(name_prefix + "_dec", dec)
+            val = Gtk.Label(label="")
+            val.get_style_context().add_class("cc-value")
+            val.set_width_chars(5)
+            self.reg(name_prefix + "_value", val)
+            self.step_values[key] = val
+            inc = Gtk.Button(label="+")
+            inc.get_style_context().add_class("cc-step")
+            inc.set_relief(Gtk.ReliefStyle.NONE)
+            inc.connect("clicked", self.on_step, key, step)
+            self.reg(name_prefix + "_inc", inc)
+            hb.pack_start(dec, False, False, 0)
+            hb.pack_start(val, False, False, 0)
+            hb.pack_start(inc, False, False, 0)
+            return hb
+
+        def build(self):
+            outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            self.add(outer)
+
+            side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            side.get_style_context().add_class("cc-sidebar")
+            side.set_size_request(206, -1)
+            outer.pack_start(side, False, False, 0)
+
+            brand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            logo = Gtk.Label(label="◆")
+            logo.get_style_context().add_class("cc-logo")
+            brand.pack_start(logo, False, False, 0)
+            btext = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            bt = Gtk.Label(label="VANTA", xalign=0)
+            bt.get_style_context().add_class("cc-brand")
+            bs = Gtk.Label(label="CONTROL CENTRE", xalign=0)
+            bs.get_style_context().add_class("cc-brand-sub")
+            btext.pack_start(bt, False, False, 0)
+            btext.pack_start(bs, False, False, 0)
+            brand.pack_start(btext, False, False, 0)
+            side.pack_start(brand, False, False, 4)
+
+            for key, label, glyph in [
+                ("themes", "Themes", "◈"),
+                ("appearance", "Appearance", "◐"),
+                ("desktop", "Desktop", "▦"),
+                ("system", "Sound & System", "♪"),
+            ]:
+                btn = Gtk.Button()
+                btn.get_style_context().add_class("cc-nav")
+                btn.set_relief(Gtk.ReliefStyle.NONE)
+                hb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                ic = Gtk.Label(label=glyph)
+                ic.get_style_context().add_class("cc-nav-icon")
+                lb = Gtk.Label(label=label, xalign=0)
+                lb.set_hexpand(True)
+                hb.pack_start(ic, False, False, 0)
+                hb.pack_start(lb, True, True, 0)
+                btn.add(hb)
+                btn.connect("clicked", self.on_nav, key)
+                self.nav_buttons[key] = btn
+                self.reg("nav_" + key, btn)
+                side.pack_start(btn, False, False, 0)
+
+            side.pack_start(Gtk.Box(vexpand=True), True, True, 0)
+            reset = Gtk.Button(label="↺  Reset to defaults")
+            reset.get_style_context().add_class("cc-reset")
+            reset.set_relief(Gtk.ReliefStyle.NONE)
+            reset.connect("clicked", self.on_reset)
+            self.reg("reset", reset)
+            side.pack_start(reset, False, False, 2)
+            note = Gtk.Label(label="Changes save to\n~/.config/vanta/look.conf")
+            note.get_style_context().add_class("cc-side-note")
+            note.set_justify(Gtk.Justification.CENTER)
+            side.pack_start(note, False, False, 0)
+
+            main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            main.get_style_context().add_class("cc-main")
+            main.set_border_width(20)
+            outer.pack_start(main, True, True, 0)
+
+            head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            self.page_title = Gtk.Label(label="", xalign=0)
+            self.page_title.get_style_context().add_class("cc-title")
+            self.page_sub = Gtk.Label(label="", xalign=0)
+            self.page_sub.get_style_context().add_class("cc-subtitle")
+            head.pack_start(self.page_title, False, False, 0)
+            head.pack_start(self.page_sub, False, False, 0)
+            main.pack_start(head, False, False, 2)
+
+            self.stack = Gtk.Stack()
+            self.stack.set_vexpand(True)
+            self.stack.add_named(self.build_themes_page(), "themes")
+            self.stack.add_named(self.build_appearance_page(), "appearance")
+            self.stack.add_named(self.build_desktop_page(), "desktop")
+            self.stack.add_named(self.build_system_page(), "system")
+            main.pack_start(self.stack, True, True, 0)
+
+            self.status = Gtk.Label(label="Ready. Every change applies now and stays after restart.", xalign=0)
+            self.status.get_style_context().add_class("cc-status")
+            self.status.set_line_wrap(True)
+            self.status.set_max_width_chars(86)
+            main.pack_start(self.status, False, False, 0)
+
+        def build_themes_page(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            intro = Gtk.Label(label="One click sets the accent, wallpaper, motion, window corners and panel together. Every value still has its own control on the other pages.", xalign=0)
+            intro.get_style_context().add_class("cc-desc")
+            intro.set_line_wrap(True)
+            intro.set_max_width_chars(80)
+            page.pack_start(intro, False, False, 0)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.set_homogeneous(True)
+            for theme in CC_THEMES:
+                btn = Gtk.Button()
+                btn.get_style_context().add_class("cc-theme")
+                btn.set_relief(Gtk.ReliefStyle.NONE)
+                inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+                prev = Gtk.Box()
+                prev.get_style_context().add_class("cc-theme-preview")
+                prev.get_style_context().add_class("cc-preview-" + theme["id"])
+                prev.set_size_request(-1, 92)
+                inner.pack_start(prev, False, False, 0)
+                name = Gtk.Label(label=theme["name"], xalign=0)
+                name.get_style_context().add_class("cc-theme-name")
+                inner.pack_start(name, False, False, 0)
+                tag = Gtk.Label(label=theme["tagline"], xalign=0)
+                tag.get_style_context().add_class("cc-desc")
+                tag.set_line_wrap(True)
+                tag.set_max_width_chars(28)
+                tag.set_size_request(-1, 44)
+                inner.pack_start(tag, False, False, 0)
+                meta = Gtk.Label(label="Accent · Wallpaper · Motion · Corners", xalign=0)
+                meta.get_style_context().add_class("cc-value")
+                inner.pack_start(meta, False, False, 0)
+                btn.add(inner)
+                btn.connect("clicked", self.on_theme_clicked, theme["id"])
+                self.theme_buttons[theme["id"]] = btn
+                self.reg("theme_" + theme["id"], btn)
+                row.pack_start(btn, True, True, 0)
+            page.pack_start(row, False, False, 0)
+            card = self.card("Current look", "The active theme is highlighted above. Use the sidebar to fine-tune any single setting.")
+            self.theme_summary = Gtk.Label(label="", xalign=0)
+            self.theme_summary.get_style_context().add_class("cc-value")
+            self.theme_summary.set_line_wrap(True)
+            self.theme_summary.set_max_width_chars(78)
+            card.pack_start(self.theme_summary, False, False, 0)
+            page.pack_start(card, False, False, 0)
+            return page
+
+        def build_appearance_page(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card = self.card("Accent colour", "Choose the highlight colour used for selections, focus and Vanta apps.")
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
+            for rid, label in [("violet", "Violet"), ("cyan", "Cyan"), ("emerald", "Emerald"),
+                               ("amber", "Amber"), ("rose", "Rose")]:
+                row.pack_start(self.choice("accent", rid, label, "accent_" + rid), False, False, 0)
+            self.color_btn = Gtk.ColorButton()
+            rgba = Gdk.RGBA()
+            rgba.parse(accent_hex(self.cfg))
+            self.color_btn.set_rgba(rgba)
+            self.color_btn.set_use_alpha(False)
+            self.color_btn.connect("color-set", self.on_color)
+            self.reg("accent_custom", self.color_btn)
+            row.pack_start(self.color_btn, False, False, 0)
+            card.pack_start(row, False, False, 0)
+            page.pack_start(card, False, False, 0)
+
+            card = self.card("Wallpaper preset", "Pick the Vanta picture for the desktop and lock screen. The custom image picker stays in Vanta Look.")
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row.set_homogeneous(True)
+            for pid, name, _scheme, wall_name in PRESETS:
+                btn = Gtk.Button()
+                btn.get_style_context().add_class("cc-wallpaper")
+                btn.set_relief(Gtk.ReliefStyle.NONE)
+                inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                img = Gtk.Image()
+                try:
+                    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(BG / wall_name), 122, 68, False)
+                    img.set_from_pixbuf(pb)
+                except Exception:
+                    pass
+                img.set_size_request(122, 68)
+                inner.pack_start(img, False, False, 0)
+                lab = Gtk.Label(label=name)
+                lab.get_style_context().add_class("cc-wallpaper-name")
+                inner.pack_start(lab, False, False, 0)
+                btn.add(inner)
+                btn.connect("clicked", self.on_choice, "wallpaper_preset", pid)
+                self.choice_buttons[("wallpaper_preset", pid)] = btn
+                self.reg("wallpaper_" + pid, btn)
+                row.pack_start(btn, True, True, 0)
+            card.pack_start(row, False, False, 0)
+            page.pack_start(card, False, False, 0)
+
+            card = self.card("Font", "Text size and font family for KDE windows. Font choices come from fonts installed on this computer.")
+            self.row(card, "Text size", self.choice_row("font_size", [
+                ("small", "Small", "font_small"), ("normal", "Normal", "font_normal"), ("large", "Large", "font_large")]))
+            fam = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
+            prev = Gtk.Button(label="‹")
+            prev.get_style_context().add_class("cc-step")
+            prev.set_relief(Gtk.ReliefStyle.NONE)
+            prev.connect("clicked", self.on_font_cycle, -1)
+            self.reg("font_prev", prev)
+            self.font_family_label = Gtk.Label(label="")
+            self.font_family_label.get_style_context().add_class("cc-value")
+            self.font_family_label.set_width_chars(24)
+            self.font_family_label.set_xalign(0)
+            self.reg("font_family_value", self.font_family_label)
+            nxt = Gtk.Button(label="›")
+            nxt.get_style_context().add_class("cc-step")
+            nxt.set_relief(Gtk.ReliefStyle.NONE)
+            nxt.connect("clicked", self.on_font_cycle, 1)
+            self.reg("font_next", nxt)
+            fam.pack_start(prev, False, False, 0)
+            fam.pack_start(self.font_family_label, False, False, 0)
+            fam.pack_start(nxt, False, False, 0)
+            self.row(card, "Font family", fam)
+            page.pack_start(card, False, False, 0)
+            return page
+
+        def build_desktop_page(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card = self.card("Motion and window corners", "Animation speed and rounded window corners apply to KDE windows immediately.")
+            self.row(card, "Animation", self.choice_row("animation_speed", [
+                ("off", "Off", "animation_off"), ("fast", "Fast", "animation_fast"),
+                ("normal", "Normal", "animation_normal"), ("relaxed", "Relaxed", "animation_relaxed")]))
+            self.row(card, "Corner radius", self.stepper("corner_radius", "corner_radius", 2))
+            sw = self.switch("corners_enabled", "corners_enabled")
+            self.row(card, "Rounded corners", sw)
+            page.pack_start(card, False, False, 0)
+
+            card = self.card("Desktop panel", "Move the panel, change its thickness, hide it until the mouse reaches the edge, or hide it completely. If the panel is hidden, press Alt+Space and search for Vanta Control Centre to open this app again.")
+            self.row(card, "Panel side", self.choice_row("panel_position", [
+                ("top", "Top", "panel_top"), ("bottom", "Bottom", "panel_bottom"),
+                ("left", "Left", "panel_left"), ("right", "Right", "panel_right")]))
+            self.row(card, "Panel thickness", self.stepper("panel_height", "panel_height", 4))
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
+            sw1 = self.switch("panel_autohide", "panel_autohide")
+            hb1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            l1 = Gtk.Label(label="Auto-hide panel")
+            l1.get_style_context().add_class("cc-row-label")
+            hb1.pack_start(l1, False, False, 0)
+            hb1.pack_start(sw1, False, False, 0)
+            sw2 = self.switch("panel_visible", "panel_visible")
+            hb2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            l2 = Gtk.Label(label="Show panel")
+            l2.get_style_context().add_class("cc-row-label")
+            hb2.pack_start(l2, False, False, 0)
+            hb2.pack_start(sw2, False, False, 0)
+            row.pack_start(hb1, False, False, 0)
+            row.pack_start(hb2, False, False, 0)
+            card.pack_start(row, False, False, 0)
+            page.pack_start(card, False, False, 0)
+            return page
+
+        def build_system_page(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card = self.card("Sound", "Vanta sounds play when windows open and close and at login. Volume applies to the next sound straight away.")
+            self.row(card, "Vanta sounds", self.switch("sound_enabled", "sound_enabled"))
+            self.row(card, "Sound volume", self.stepper("sound_volume", "sound_volume", 5))
+            play = Gtk.Button(label="Play test sound")
+            play.get_style_context().add_class("cc-primary")
+            play.set_relief(Gtk.ReliefStyle.NONE)
+            play.connect("clicked", self.on_play)
+            self.reg("play_sound", play)
+            self.row(card, "Hear it", play)
+            page.pack_start(card, False, False, 0)
+
+            card = self.card("Login screen and boot", "Show the Vanta logo and wordmark on the login screen and boot splash. Turning branding off uses the standard dark login screen and a text boot screen. This takes a few seconds to update.")
+            self.row(card, "Vanta branding", self.switch("branding", "branding"))
+            page.pack_start(card, False, False, 0)
+            return page
+
+        def set_status(self, text):
+            self.status.set_text(text or "")
+
+        def on_map(self, *a):
+            self.schedule_layout()
+            return False
+
+        def schedule_layout(self):
+            if self._layout_source:
+                try:
+                    GLib.source_remove(self._layout_source)
+                except Exception:
+                    pass
+            self._layout_source = GLib.timeout_add(160, self.write_layout)
+
+        def write_layout(self):
+            self._layout_source = 0
+            try:
+                lines = ["page\t%s" % self.page]
+                for name, w in self.layout_widgets.items():
+                    try:
+                        if not w.get_mapped():
+                            continue
+                        res = w.translate_coordinates(self, 0, 0)
+                        if isinstance(res, tuple) and len(res) == 3:
+                            ok, x, y = res
+                            if not ok:
+                                continue
+                        elif isinstance(res, tuple) and len(res) == 2:
+                            x, y = res
+                        else:
+                            continue
+                        alloc = w.get_allocation()
+                        if alloc.width <= 0 or alloc.height <= 0:
+                            continue
+                        lines.append("%s\t%d\t%d\t%d\t%d" % (
+                            name, int(x + alloc.width / 2), int(y + alloc.height / 2),
+                            alloc.width, alloc.height))
+                    except Exception:
+                        pass
+                tmp = LAYOUT_FILE.with_suffix(".tmp")
+                tmp.write_text("\n".join(lines) + "\n")
+                os.replace(tmp, LAYOUT_FILE)
+            except Exception:
+                pass
+            return False
+
+        def on_nav(self, btn, key):
+            if key not in PAGE_INFO:
+                return
+            self.page = key
+            self.stack.set_visible_child_name(key)
+            for k, b in self.nav_buttons.items():
+                ctx = b.get_style_context()
+                if k == key:
+                    ctx.add_class("active")
+                else:
+                    ctx.remove_class("active")
+            title, sub = PAGE_INFO[key]
+            self.page_title.set_text(title)
+            self.page_sub.set_text(sub)
+            self.schedule_layout()
+
+        def _busy(self, text):
+            self.set_status(text)
+            while Gtk.events_pending():
+                Gtk.main_iteration()
+
+        def apply_key(self, key, value, label="setting"):
+            if self.loading:
+                return
+            self._busy("Applying %s..." % label)
+            try:
+                set_key(load_config(), key, value)
+                self.refresh_ui()
+                self.set_status("Applied and saved: %s is now %s." % (label, value.replace("_", " ")))
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not apply %s: %s" % (label, exc))
+
+        def on_choice(self, btn, key, value):
+            if self.loading:
+                return
+            self.apply_key(key, value, key.replace("_", " "))
+
+        def on_theme_clicked(self, btn, tid):
+            if self.loading:
+                return
+            theme = next((t for t in CC_THEMES if t["id"] == tid), None)
+            self._busy("Applying the %s theme..." % (theme["name"] if theme else tid))
+            try:
+                msg = apply_theme(load_config(), tid)
+                self.refresh_ui()
+                self.set_status(msg)
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not apply the theme: %s" % exc)
+
+        def on_switch(self, sw, pspec, key):
+            if self.loading:
+                return
+            self.apply_key(key, "on" if sw.get_active() else "off", key.replace("_", " "))
+
+        def on_step(self, btn, key, delta):
+            if self.loading:
+                return
+            cfg = load_config()
+            try:
+                cur = int(cfg.get(key, "0"))
+            except ValueError:
+                cur = 0
+            lo, hi = (0, 32) if key == "corner_radius" else ((28, 96) if key == "panel_height" else (0, 100))
+            new = max(lo, min(hi, cur + delta))
+            if new != cur:
+                self.apply_key(key, str(new), key.replace("_", " "))
+
+        def on_font_cycle(self, btn, direction):
+            if self.loading:
+                return
+            cfg = load_config()
+            choices = list(self.font_choices)
+            cur = cfg.get("font_family", "")
+            if cur and cur not in choices:
+                choices.insert(0, cur)
+            try:
+                idx = choices.index(cur)
+            except ValueError:
+                idx = 0
+            new = choices[(idx + direction) % len(choices)]
+            if new != cur:
+                self.apply_key("font_family", new, "font family")
+
+        def on_color(self, btn):
+            if self.loading:
+                return
+            rgba = btn.get_rgba()
+            hexv = "#%02X%02X%02X" % (int(round(rgba.red * 255)), int(round(rgba.green * 255)), int(round(rgba.blue * 255)))
+            self.apply_key("accent_custom", hexv, "custom accent")
+
+        def on_play(self, btn):
+            if self.loading:
+                return
+            self._busy("Playing the open sound...")
+            try:
+                msg = play_sound("open", quiet=True)
+                if msg == "ok":
+                    self.set_status("Played the open sound at %s%%." % load_config().get("sound_volume", "70"))
+                elif "turned off" in msg:
+                    self.set_status("Vanta sounds are turned off.")
+                else:
+                    self.set_status("The sound file is ready, but this computer gave no audio output.")
+            except Exception as exc:
+                self.set_status("Could not play the sound: %s" % exc)
+
+        def on_reset(self, btn):
+            if self.loading:
+                return
+            self._busy("Resetting to default Vanta...")
+            try:
+                reset_all()
+                self.refresh_ui()
+                self.set_status("Reset complete. Everything is back to the default Vanta look.")
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not reset: %s" % exc)
+
+        def refresh_ui(self):
+            cfg = load_config()
+            self.cfg = cfg
+            self.loading = True
+            try:
+                accent = cfg.get("accent", "violet")
+                for (key, value), b in self.choice_buttons.items():
+                    current = {"accent": accent, "font_size": cfg.get("font_size"),
+                               "animation_speed": cfg.get("animation_speed"),
+                               "panel_position": cfg.get("panel_position"),
+                               "wallpaper_preset": cfg.get("wallpaper_preset")}.get(key)
+                    ctx = b.get_style_context()
+                    if value == current:
+                        ctx.add_class("active")
+                    else:
+                        ctx.remove_class("active")
+                active_theme = cc_active_theme_id(cfg)
+                for tid, b in self.theme_buttons.items():
+                    ctx = b.get_style_context()
+                    if tid == active_theme:
+                        ctx.add_class("active")
+                    else:
+                        ctx.remove_class("active")
+                for key, sw in self.switches.items():
+                    default = "on" if key in ("sound_enabled", "corners_enabled", "panel_visible", "branding") else "off"
+                    sw.set_active(cfg.get(key, default) == "on")
+                self.step_values["corner_radius"].set_text("%s px" % cfg.get("corner_radius", "12"))
+                self.step_values["panel_height"].set_text("%s px" % cfg.get("panel_height", "44"))
+                self.step_values["sound_volume"].set_text("%s%%" % cfg.get("sound_volume", "70"))
+                family = cfg.get("font_family", default_font())
+                if family not in self.font_choices:
+                    self.font_choices.insert(0, family)
+                self.font_family_label.set_text(family)
+                rgba = Gdk.RGBA()
+                rgba.parse(accent_hex(cfg))
+                self.color_btn.set_rgba(rgba)
+                self.load_cc_css(accent_hex(cfg))
+                theme = next((t for t in CC_THEMES if t["id"] == active_theme), None)
+                name = theme["name"] if theme else "Custom"
+                self.theme_summary.set_text(
+                    "%s · accent %s · wallpaper %s · motion %s · corners %s px · panel %s %s px · font %s · sound %s%% · branding %s"
+                    % (name, accent, cfg.get("wallpaper_preset") or "custom",
+                       cfg.get("animation_speed"), cfg.get("corner_radius"),
+                       cfg.get("panel_position"), cfg.get("panel_height"),
+                       cfg.get("font_size"), cfg.get("sound_volume"),
+                       "on" if cfg.get("branding") == "on" else "off"))
+            finally:
+                self.loading = False
+            self.schedule_layout()
+
+    win = ControlCentre()
+    Gtk.main()
+
+
 def animation_preview():
     import gi
     gi.require_version("Gtk", "3.0")
@@ -1318,8 +2202,13 @@ def restore_saved():
             continue
         panel_state_now = panel_state()
         if panel_state_now.startswith(want):
-            panel_ok = True
-            break
+            if cfg.get("panel_autohide", "off") == "on":
+                panel_ok = True
+                break
+            want_vis = cfg.get("panel_visible", "on") != "off"
+            if panel_window_visible() == want_vis:
+                panel_ok = True
+                break
         time.sleep(1)
     if panel_ok:
         restore_log("restore-panel ok state=%s tries=%d" % (panel_state_now, tries))
@@ -1343,6 +2232,12 @@ def main(argv):
 
     if cmd == "gui":
         gui()
+        return 0
+    if cmd == "control-centre":
+        control_centre()
+        return 0
+    if cmd == "panel-window":
+        print("shown" if panel_window_visible() else "hidden")
         return 0
     if cmd == "list":
         current = PRESET_MARKER.read_text().strip() if PRESET_MARKER.exists() else "none"

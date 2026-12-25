@@ -1,0 +1,711 @@
+#!/bin/sh
+# Vanta Control Centre test (installed system only).
+#
+# Drives the real Vanta Control Centre window from the menu entry with xdotool
+# clicks (using coordinates the window writes for its visible controls).
+# It takes before/after screenshots for every control and theme preset,
+# measures opening and applying times, checks the live KDE/system state, and
+# leaves a picked theme and settings saved for the reboot phase.
+#
+# It writes PASS|/FAIL|/INFO lines to /tmp/vanta-control-centre-lines.txt;
+# the vanta-test-run wrapper appends them to report.txt.
+#
+# On a normal boot there is no host report, so this script does nothing.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+LINES=/tmp/vanta-control-centre-lines.txt
+: > "$LINES"
+
+[ -s "$HOST/report.txt" ] || exit 0
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
+  exit 0
+fi
+
+say() {
+  printf '%s\n' "$*" >> "$LINES"
+  printf 'VANTA-CC-TEST|%s\n' "$*" >> /dev/ttyS0 2>/dev/null || true
+}
+pass() { say "PASS|$1|$2"; }
+fail() { say "FAIL|$1|$2"; }
+info() { say "INFO|$1|$2"; }
+
+now_ms() { date +%s%3N; }
+say "START|vanta-control-centre-test $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+LOOK="$LIVE_HOME/.config/vanta/look.conf"
+APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+LAYOUT=/tmp/vanta-control-centre-layout.tsv
+
+# Copy the desktop session environment from plasmashell.
+PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+  val=""
+  if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+    val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+  fi
+  export "$v=$val"
+done
+SESSION_TYPE=x11
+[ -n "$WAYLAND_DISPLAY" ] && SESSION_TYPE=wayland
+
+asrun() {
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE="$SESSION_TYPE" \
+    "$@"
+}
+
+i=0
+while [ "$i" -lt 30 ]; do
+  asrun xdotool getdisplaygeometry >/dev/null 2>&1 && break
+  sleep 1
+  i=$((i + 1))
+done
+
+req_shot() {
+  rm -f "$HOST/shot-ack"
+  printf '%s\n' "$1" > "$HOST/shot-request"
+  i=0
+  while [ "$i" -lt 45 ]; do
+    if [ -e "$HOST/shot-ack" ]; then
+      rm -f "$HOST/shot-ack" "$HOST/shot-request"
+      return 0
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  rm -f "$HOST/shot-request"
+  return 1
+}
+
+cfg() {
+  python3 - "$@" <<'PY'
+import configparser
+import sys
+path, section, key = sys.argv[1], sys.argv[2], sys.argv[3]
+c = configparser.RawConfigParser(strict=False, interpolation=None)
+c.optionxform = str
+try:
+    c.read(path)
+    print(c.get(section, key, fallback=""))
+except Exception:
+    print("")
+PY
+}
+
+wait_window() {
+  name=$1
+  cls=${2:-}
+  max=${3:-30}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+    if [ -z "$wids" ] && [ -n "$cls" ]; then
+      wids=$(asrun xdotool search --onlyvisible --class "$cls" 2>/dev/null)
+    fi
+    for wid in $wids; do
+      geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+      w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+        echo "$wid"
+        return 0
+      fi
+    done
+    sleep 0.2
+    i=$((i + 1))
+  done
+  return 1
+}
+
+look_get() { asrun /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
+wait_val() {
+  k=$1
+  want=$2
+  max=${3:-200}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    [ "$(look_get "$k")" = "$want" ] && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+layout_page() { awk -F'\t' '$1=="page"{print $2; exit}' "$LAYOUT" 2>/dev/null; }
+layout_wait() {
+  p=$1
+  n=$2
+  i=0
+  while [ "$i" -lt 180 ]; do
+    if [ -f "$LAYOUT" ] && [ "$(layout_page)" = "$p" ] && grep -q "^$n[[:space:]]" "$LAYOUT"; then
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+layout_coords() { awk -F'	' -v n="$1" '$1==n{print $2" "$3; exit}' "$LAYOUT"; }
+click_ctl() {
+  p=$1
+  n=$2
+  layout_wait "$p" "$n" || { info "control-centre-layout-missing" "$p/$n layout=$(tr '\n' ' ' < "$LAYOUT" 2>/dev/null | cut -c1-300)"; return 1; }
+  c=$(layout_coords "$n")
+  x=${c% *}
+  y=${c#* }
+  asrun xdotool windowactivate "$CC_WID" >/dev/null 2>&1 || true
+  sleep 0.05
+  asrun xdotool mousemove --window "$CC_WID" "$x" "$y" click 1
+  return 0
+}
+click_wait() {
+  rm -f /tmp/vanta-cc-click-mark
+  touch /tmp/vanta-cc-click-mark
+  click_ctl "$1" "$2" || return 1
+  i=0
+  while [ "$i" -lt 180 ]; do
+    if [ -f "$LAYOUT" ] && [ "$LAYOUT" -nt /tmp/vanta-cc-click-mark ]; then
+      sleep 0.15
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 0
+}
+goto_page() {
+  key=$1
+  cur=$(layout_page)
+  [ -n "$cur" ] || cur=themes
+  click_ctl "$cur" "nav_$key" || return 1
+  i=0
+  while [ "$i" -lt 100 ]; do
+    [ "$(layout_page)" = "$key" ] && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+shot_before() {
+  req_shot "cc-$1-before" || fail "control-centre-shot-$1-before" "host did not save req-cc-$1-before.png"
+}
+shot_after() {
+  req_shot "cc-$1-after" || true
+}
+
+if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  fail "control-centre-desktop" "plasmashell is not running"
+  exit 0
+fi
+
+# Menu entry check: System Settings / Settings category, no terminal.
+ENTRY=/usr/share/applications/vanta-control-centre.desktop
+cc_exec=$(sed -n 's/^Exec=//p' "$ENTRY" 2>/dev/null | head -n 1)
+cc_cat=$(sed -n 's/^Categories=//p' "$ENTRY" 2>/dev/null | head -n 1)
+cc_icon=$(sed -n 's/^Icon=//p' "$ENTRY" 2>/dev/null | head -n 1)
+cc_exe=$(echo "$cc_exec" | awk '{print $1}')
+if [ -f "$ENTRY" ] && [ -x "$cc_exe" ] && [ -e "$cc_icon" ] && echo "$cc_cat" | grep -Eq 'Settings|SystemSettings' && grep -q '^Terminal=false' "$ENTRY"; then
+  pass "control-centre-menu" "menu entry in Settings/System Settings category, Terminal=false, Exec=$cc_exec, Icon=$cc_icon"
+else
+  fail "control-centre-menu" "file=$ENTRY Exec='$cc_exec' exe=$cc_exe cat='$cc_cat' icon='$cc_icon'"
+fi
+
+# Start from the clean default Vanta look.
+asrun /usr/local/bin/vanta-look reset >/tmp/vanta-cc-reset.log 2>&1 || true
+sleep 2
+asrun xdotool mousemove 960 540 >/dev/null 2>&1 || true
+rm -f "$LAYOUT" /tmp/vanta-control-centre-layout.tmp
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+sleep 0.5
+
+t0=$(date +%s%3N)
+( asrun sh -c "$cc_exec" >/tmp/vanta-cc.log 2>&1 & )
+CC_WID=""
+i=0
+while [ "$i" -lt 150 ]; do
+  w=$(wait_window 'Vanta Control Centre' '' 1)
+  if [ -n "$w" ]; then
+    CC_WID=$w
+    break
+  fi
+  sleep 0.1
+  i=$((i + 1))
+done
+t1=$(date +%s%3N)
+open_ms=$((t1 - t0))
+if [ -n "$CC_WID" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1; then
+  info "control-centre-timing-open" "Vanta Control Centre window $CC_WID appeared ${open_ms} ms after the menu entry started"
+  if [ "$open_ms" -lt 3000 ]; then
+    pass "control-centre-open" "opened from the menu entry in ${open_ms} ms (window id $CC_WID, under 3000 ms, no terminal)"
+  else
+    fail "control-centre-open" "opened in ${open_ms} ms, target is under 3000 ms (window id $CC_WID)"
+  fi
+else
+  fail "control-centre-open" "window did not open in 15 s: $(head -n 4 /tmp/vanta-cc.log 2>/dev/null | tr '\n' ' ')"
+  exit 0
+fi
+sleep 0.8
+if ! layout_wait themes theme_cyan; then
+  fail "control-centre-layout" "window layout file was not written: $(head -n 4 /tmp/vanta-cc.log 2>/dev/null | tr '\n' ' ')"
+  exit 0
+fi
+req_shot cc-themes-before >/dev/null 2>&1 || true
+
+# ---------- Themes page: three one-click theme presets ----------
+theme_click_wait() {
+  tag=$1
+  rm -f /tmp/vanta-cc-theme-mark
+  touch /tmp/vanta-cc-theme-mark
+  click_ctl themes "theme_$tag" || true
+  i=0
+  while [ "$i" -lt 400 ]; do
+    if [ -f "$LAYOUT" ] && [ "$LAYOUT" -nt /tmp/vanta-cc-theme-mark ]; then break; fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  sleep 0.4
+}
+
+theme_check() {
+  tag=$1
+  want_acc=$2
+  want_wp=$3
+  want_scheme=$4
+  want_anim=$5
+  want_factor=$6
+  want_rad=$7
+  want_font=$8
+  want_panel=$9
+  want_vol=${10}
+  cell_name="control-centre-theme-$tag"
+  pst=""
+  i=0; while [ "$i" -lt 150 ]; do pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1); case "$pst" in "$want_panel"*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+  wait_val sound_volume "$want_vol" 200 || true
+  wait_val accent "$want_acc" 300 || true
+  wait_val wallpaper_preset "$want_wp" 300 || true
+  wait_val animation_speed "$want_anim" 300 || true
+  wait_val corner_radius "$want_rad" 300 || true
+  wait_val font_size "$want_font" 300 || true
+  acc_cfg=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
+  sel_cfg=$(cfg "$LIVE_HOME/.config/kdeglobals" "Colors:Selection" BackgroundNormal)
+  scheme=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
+  factor=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
+  ksz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+  live_wp=""; i=0; while [ "$i" -lt 100 ]; do live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//'); case "$live_wp" in *"$want_wp".png*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+  lock_wp=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+  bad=""
+  [ "$(look_get accent)" = "$want_acc" ] || bad="$bad accent=$(look_get accent)"
+  [ "$(look_get wallpaper_preset)" = "$want_wp" ] || bad="$bad wp=$(look_get wallpaper_preset)"
+  [ "$(look_get animation_speed)" = "$want_anim" ] || bad="$bad anim=$(look_get animation_speed)"
+  [ "$(look_get corner_radius)" = "$want_rad" ] || bad="$bad rad=$(look_get corner_radius)"
+  [ "$(look_get font_size)" = "$want_font" ] || bad="$bad font=$(look_get font_size)"
+  [ "$scheme" = "$want_scheme" ] || bad="$bad scheme=$scheme"
+  [ "$factor" = "$want_factor" ] || bad="$bad factor=$factor"
+  [ "$ksz" = "$want_rad" ] || bad="$bad kwinrc=$ksz"
+  case "$pst" in "$want_panel"*) : ;; *) bad="$bad panel=$pst" ;; esac
+  [ "$(look_get sound_volume)" = "$want_vol" ] || bad="$bad vol=$(look_get sound_volume)"
+  case "$live_wp" in *"$want_wp".png*) : ;; *) bad="$bad live_wp=$live_wp" ;; esac
+  case "$lock_wp" in *"$want_wp".png*) : ;; *) bad="$bad lock_wp=$lock_wp" ;; esac
+  if [ "$want_acc" = cyan ]; then
+    [ "$acc_cfg" = "34,211,238" ] && [ "$sel_cfg" = "34,211,238" ] || bad="$bad accent_rgb=$acc_cfg/$sel_cfg"
+  else
+    [ "$acc_cfg" = "139,92,246" ] && [ "$sel_cfg" = "139,92,246" ] || bad="$bad accent_rgb=$acc_cfg/$sel_cfg"
+  fi
+  if [ -z "$bad" ]; then
+    pass "$cell_name" "theme $tag applied through the window: accent=$want_acc scheme=$want_scheme wallpaper=$want_wp anim=$want_anim/$want_factor corners=${want_rad}px, live desktop and lock wallpaper match (screenshots cc-theme-$tag-before/after)"
+  else
+    fail "$cell_name" "theme $tag mismatch:$bad live_wp='$live_wp' lock_wp='$lock_wp'"
+  fi
+}
+
+# Cyan from default Violet.
+req_shot cc-theme-cyan-before >/dev/null 2>&1 || true
+t_theme0=$(now_ms)
+theme_click_wait cyan
+t_theme1=$(now_ms)
+theme_ms=$((t_theme1 - t_theme0))
+req_shot cc-theme-cyan-after >/dev/null 2>&1 || true
+info "control-centre-timing-theme" "Cyan theme click to saved and applied: ${theme_ms} ms"
+theme_check cyan cyan vanta-cyber VantaCyber fast 0.5 16 normal 'VANTA_PANEL|top|44|false|none' 70
+# Midnight from Cyan.
+req_shot cc-theme-midnight-before >/dev/null 2>&1 || true
+t_theme0=$(now_ms)
+theme_click_wait midnight
+t_theme1=$(now_ms)
+info "control-centre-timing-theme-midnight" "Midnight theme click to saved and applied: $((t_theme1 - t_theme0)) ms"
+req_shot cc-theme-midnight-after >/dev/null 2>&1 || true
+theme_check midnight violet vanta-amethyst VantaAmethyst relaxed 2 20 normal 'VANTA_PANEL|bottom|52|true|none' 60
+# Violet from Midnight (back to defaults).
+req_shot cc-theme-violet-before >/dev/null 2>&1 || true
+t_theme0=$(now_ms)
+theme_click_wait violet
+t_theme1=$(now_ms)
+info "control-centre-timing-theme-violet" "Violet theme click to saved and applied: $((t_theme1 - t_theme0)) ms"
+req_shot cc-theme-violet-after >/dev/null 2>&1 || true
+theme_check violet violet vanta-dark VantaDark normal 1 12 normal 'VANTA_PANEL|bottom|44|false|none' 70
+
+# ---------- Appearance page ----------
+goto_page appearance || fail "control-centre-nav-appearance" "could not switch to Appearance page"
+sleep 0.4
+req_shot cc-appearance-before >/dev/null 2>&1 || true
+
+# Accent colour.
+(req_shot cc-accent-before >/dev/null 2>&1 || true)
+t_c0=$(now_ms)
+click_ctl appearance accent_cyan || true
+wait_val accent cyan 200 || true
+i=0; while [ "$i" -lt 100 ]; do [ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "34,211,238" ] && break; sleep 0.1; i=$((i + 1)); done
+t_c1=$(now_ms)
+req_shot cc-accent-after >/dev/null 2>&1 || true
+acc_cfg=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
+sel_cfg=$(cfg "$LIVE_HOME/.config/kdeglobals" "Colors:Selection" BackgroundNormal)
+if [ "$(look_get accent)" = cyan ] && [ "$acc_cfg" = "34,211,238" ] && [ "$sel_cfg" = "34,211,238" ]; then
+  pass "control-centre-accent" "clicked Cyan accent: look.conf accent=cyan, kdeglobals AccentColor=$acc_cfg Selection=$sel_cfg, applied in $((t_c1 - t_c0)) ms (screenshots cc-accent-before/after)"
+else
+  fail "control-centre-accent" "accent=$(look_get accent) AccentColor='$acc_cfg' Selection='$sel_cfg'"
+fi
+info "control-centre-timing-accent" "accent swatch click to live KDE accent: $((t_c1 - t_c0)) ms"
+
+# Wallpaper preset.
+req_shot cc-wallpaper-before >/dev/null 2>&1 || true
+click_ctl appearance wallpaper_vanta-cyber || true
+wait_val wallpaper_preset vanta-cyber 200 || true
+live_wp=""
+i=0; while [ "$i" -lt 120 ]; do live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//'); case "$live_wp" in *vanta-cyber.png*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+lock_wp=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+req_shot cc-wallpaper-after >/dev/null 2>&1 || true
+case "$live_wp:$lock_wp" in *vanta-cyber.png*:*) echo ok >/dev/null ;; esac
+if [ "$(look_get wallpaper_preset)" = vanta-cyber ] && case "$live_wp" in *vanta-cyber.png*) true ;; *) false ;; esac && case "$lock_wp" in *vanta-cyber.png*) true ;; *) false ;; esac; then
+  pass "control-centre-wallpaper" "clicked Vanta Cyber wallpaper: preset saved, desktop Image=$live_wp, lock screen wallpaper updated (screenshots cc-wallpaper-before/after)"
+else
+  fail "control-centre-wallpaper" "preset=$(look_get wallpaper_preset) live='$live_wp' lock='$lock_wp'"
+fi
+
+# Font size.
+req_shot cc-font-size-before >/dev/null 2>&1 || true
+click_ctl appearance font_large || true
+wait_val font_size large 200 || true
+fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+req_shot cc-font-size-after >/dev/null 2>&1 || true
+case "$fk" in
+  *,12,*) if [ "$(look_get font_size)" = large ]; then
+      pass "control-centre-font-size" "clicked Large text size: kdeglobals font='$fk', look.conf font_size=large (screenshots cc-font-size-before/after)"
+    else fail "control-centre-font-size" "conf=$(look_get font_size) font='$fk'"; fi ;;
+  *) fail "control-centre-font-size" "kdeglobals font='$fk' conf=$(look_get font_size)" ;;
+esac
+
+# Font family.
+oldfam=$(look_get font_family)
+req_shot cc-font-family-before >/dev/null 2>&1 || true
+click_ctl appearance font_next || true
+newfam=$oldfam
+i=0; while [ "$i" -lt 150 ]; do newfam=$(look_get font_family); [ "$newfam" != "$oldfam" ] && break; sleep 0.1; i=$((i + 1)); done
+fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+req_shot cc-font-family-after >/dev/null 2>&1 || true
+case "$fk" in
+  "$newfam",*) if [ -n "$newfam" ] && [ "$newfam" != "$oldfam" ]; then
+      pass "control-centre-font-family" "clicked next font: '$oldfam' -> '$newfam', kdeglobals font='$fk' (screenshots cc-font-family-before/after)"
+    else fail "control-centre-font-family" "font did not change from '$oldfam' font='$fk'"; fi ;;
+  *) fail "control-centre-font-family" "font='$fk' wanted family '$newfam'" ;;
+esac
+
+# ---------- Desktop page ----------
+goto_page desktop || fail "control-centre-nav-desktop" "could not switch to Desktop page"
+sleep 0.4
+req_shot cc-desktop-before >/dev/null 2>&1 || true
+
+# Animation speed.
+req_shot cc-animation-before >/dev/null 2>&1 || true
+click_ctl desktop animation_relaxed || true
+wait_val animation_speed relaxed 200 || true
+factor=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
+req_shot cc-animation-after >/dev/null 2>&1 || true
+if [ "$(look_get animation_speed)" = relaxed ] && [ "$factor" = "2" ]; then
+  pass "control-centre-animation" "clicked Relaxed animation: AnimationDurationFactor=$factor, look.conf animation_speed=relaxed (screenshots cc-animation-before/after)"
+else
+  fail "control-centre-animation" "conf=$(look_get animation_speed) factor='$factor'"
+fi
+
+# Corner radius.
+oldrad=$(look_get corner_radius)
+req_shot cc-corner-radius-before >/dev/null 2>&1 || true
+click_ctl desktop corner_radius_inc || true
+newrad=$((oldrad + 2))
+wait_val corner_radius "$newrad" 200 || true
+ksz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
+req_shot cc-corner-radius-after >/dev/null 2>&1 || true
+if [ "$(look_get corner_radius)" = "$newrad" ] && [ "$ksz" = "$newrad" ]; then
+  pass "control-centre-corner-radius" "clicked + on corner radius: $oldrad -> $newrad, kwinrc Size=$ksz, look.conf saved (screenshots cc-corner-radius-before/after)"
+else
+  fail "control-centre-corner-radius" "rad=$(look_get corner_radius) want=$newrad kwinrc='$ksz'"
+fi
+
+# Panel side.
+req_shot cc-panel-side-before >/dev/null 2>&1 || true
+t_p0=$(now_ms)
+click_ctl desktop panel_left || true
+wait_val panel_position left 200 || true
+pst=""
+i=0; while [ "$i" -lt 150 ]; do pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1); case "$pst" in VANTA_PANEL\|left\|*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+t_p1=$(now_ms)
+req_shot cc-panel-side-after >/dev/null 2>&1 || true
+if [ "$(look_get panel_position)" = left ] && case "$pst" in VANTA_PANEL\|left\|*) true ;; *) false ;; esac; then
+  pass "control-centre-panel-side" "clicked Left panel: live state=$pst, look.conf panel_position=left, applied in $((t_p1 - t_p0)) ms (screenshots cc-panel-side-before/after)"
+else
+  fail "control-centre-panel-side" "conf=$(look_get panel_position) state='$pst'"
+fi
+info "control-centre-timing-panel" "panel side click to live Plasma state: $((t_p1 - t_p0)) ms"
+
+# Panel size.
+oldh=$(look_get panel_height)
+req_shot cc-panel-size-before >/dev/null 2>&1 || true
+click_ctl desktop panel_height_inc || true
+newh=$((oldh + 4))
+wait_val panel_height "$newh" 200 || true
+pst=""
+i=0; while [ "$i" -lt 150 ]; do pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1); case "$pst" in VANTA_PANEL\|left\|"$newh"\|*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+req_shot cc-panel-size-after >/dev/null 2>&1 || true
+if [ "$(look_get panel_height)" = "$newh" ] && case "$pst" in VANTA_PANEL\|left\|"$newh"\|*) true ;; *) false ;; esac; then
+  pass "control-centre-panel-size" "clicked + on panel thickness: $oldh -> $newh, live state=$pst (screenshots cc-panel-size-before/after)"
+else
+  fail "control-centre-panel-size" "conf=$(look_get panel_height) want=$newh state='$pst'"
+fi
+
+# Panel auto-hide.
+req_shot cc-panel-autohide-before >/dev/null 2>&1 || true
+click_ctl desktop panel_autohide || true
+wait_val panel_autohide on 200 || true
+pst=""
+i=0; while [ "$i" -lt 150 ]; do pst=$(asrun /usr/local/bin/vanta-look panel-state 2>&1); case "$pst" in *\|autohide\|*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+req_shot cc-panel-autohide-after >/dev/null 2>&1 || true
+ok_ah=0
+case "$pst" in *\|autohide\|*) ok_ah=1 ;; esac
+# Turn auto-hide back off so the visibility test is separate.
+click_ctl desktop panel_autohide || true
+wait_val panel_autohide off 200 || true
+sleep 0.5
+if [ "$ok_ah" = 1 ] && [ "$(look_get panel_autohide)" = off ]; then
+  pass "control-centre-panel-autohide" "clicked auto-hide on: live state=$pst; then clicked off: saved panel_autohide=off (screenshots cc-panel-autohide-before/after)"
+else
+  fail "control-centre-panel-autohide" "live='$pst' conf=$(look_get panel_autohide)"
+fi
+
+# Panel visibility: hide panel completely, then show it again.
+req_shot cc-panel-visible-before >/dev/null 2>&1 || true
+click_ctl desktop panel_visible || true
+wait_val panel_visible off 200 || true
+hidden_ok=0
+i=0; while [ "$i" -lt 150 ]; do
+  if [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = hidden ]; then hidden_ok=1; break; fi
+  sleep 0.1
+  i=$((i + 1))
+done
+sleep 0.5
+req_shot cc-panel-visible-after >/dev/null 2>&1 || true
+# Show it again through the same switch.
+click_ctl desktop panel_visible || true
+wait_val panel_visible on 200 || true
+shown_ok=0
+i=0; while [ "$i" -lt 150 ]; do
+  if [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = shown ]; then shown_ok=1; break; fi
+  sleep 0.1
+  i=$((i + 1))
+done
+sleep 0.5
+req_shot cc-panel-visible-on-after >/dev/null 2>&1 || true
+if [ "$hidden_ok" = 1 ] && [ "$shown_ok" = 1 ] && [ "$(look_get panel_visible)" = on ]; then
+  pass "control-centre-panel-visible" "clicked Show panel off: panel window hidden (panel_visible=off); clicked on: panel window shown again (screenshots cc-panel-visible-before/after/on-after)"
+else
+  fail "control-centre-panel-visible" "hidden_ok=$hidden_ok shown_ok=$shown_ok conf=$(look_get panel_visible) window=$(asrun /usr/local/bin/vanta-look panel-window 2>&1)"
+fi
+
+# ---------- Sound and System page ----------
+goto_page system || fail "control-centre-nav-system" "could not switch to Sound and System page"
+sleep 0.4
+req_shot cc-system-before >/dev/null 2>&1 || true
+
+# Sound on/off.
+req_shot cc-sound-enabled-before >/dev/null 2>&1 || true
+click_ctl system sound_enabled || true
+wait_val sound_enabled off 200 || true
+out_off=$(asrun /usr/local/bin/vanta-look play-sound open 2>&1)
+log_off=$(tail -n 5 "$LIVE_HOME/.config/vanta/look-sound.log" 2>/dev/null | grep ' open enabled=off ' | tail -n 1)
+req_shot cc-sound-enabled-after >/dev/null 2>&1 || true
+click_ctl system sound_enabled || true
+wait_val sound_enabled on 200 || true
+sleep 0.3
+if [ "$(look_get sound_enabled)" = on ] && [ -n "$log_off" ]; then
+  pass "control-centre-sound-enabled" "clicked sounds off: play-sound logged '$log_off'; clicked on again: sound_enabled=on (screenshots cc-sound-enabled-before/after)"
+else
+  fail "control-centre-sound-enabled" "conf=$(look_get sound_enabled) log='${log_off:-missing}' out='$out_off'"
+fi
+
+# Sound volume.
+req_shot cc-sound-volume-before >/dev/null 2>&1 || true
+i=0
+while [ "$i" -lt 3 ]; do
+  click_ctl system sound_volume_dec || true
+  sleep 0.25
+  i=$((i + 1))
+done
+wait_val sound_volume 55 200 || true
+out_vol=$(asrun /usr/local/bin/vanta-look play-sound open 2>&1)
+log_vol=$(tail -n 5 "$LIVE_HOME/.config/vanta/look-sound.log" 2>/dev/null | grep ' open enabled=on volume=55 ' | tail -n 1)
+scaled="$LIVE_HOME/.cache/vanta/sounds/open-55.wav"
+req_shot cc-sound-volume-after >/dev/null 2>&1 || true
+if [ "$(look_get sound_volume)" = 55 ] && [ -n "$log_vol" ] && [ -s "$scaled" ]; then
+  pass "control-centre-sound-volume" "clicked volume down to 55: look.conf saved 55, play-sound logged '$log_vol', scaled WAV open-55.wav exists (screenshots cc-sound-volume-before/after)"
+else
+  fail "control-centre-sound-volume" "vol=$(look_get sound_volume) scaled=$([ -s "$scaled" ] && echo yes || echo no) log='${log_vol:-missing}' out='$out_vol'"
+fi
+
+# Branding toggle (off, then leave on for this test).
+req_shot cc-branding-before >/dev/null 2>&1 || true
+click_ctl system branding || true
+wait_val branding off 200 || true
+i=0
+while [ "$i" -lt 300 ]; do
+  sddm_off=$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)
+  ply_off=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+  [ "$sddm_off" != vanta ] && [ "$ply_off" = text ] && break
+  sleep 0.1
+  i=$((i + 1))
+done
+sleep 0.5
+req_shot cc-branding-after >/dev/null 2>&1 || true
+click_ctl system branding || true
+wait_val branding on 300 || true
+i=0; while [ "$i" -lt 200 ]; do [ "$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)" = vanta ] && [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] && break; sleep 0.1; i=$((i + 1)); done
+sddm_on=$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)
+ply_on=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
+if [ -n "$sddm_off" ] && [ "$sddm_off" != vanta ] && [ "$ply_off" = text ] && [ "$sddm_on" = vanta ] && [ "$ply_on" = vanta ] && [ "$(look_get branding)" = on ]; then
+  pass "control-centre-branding" "clicked branding off: login theme='$sddm_off', boot='$ply_off'; clicked on: login=vanta boot=vanta (screenshots cc-branding-before/after)"
+else
+  fail "control-centre-branding" "off login='$sddm_off' boot='$ply_off'; on login='$sddm_on' boot='$ply_on' conf=$(look_get branding)"
+fi
+
+# ---------- Reset ----------
+req_shot cc-reset-before >/dev/null 2>&1 || true
+click_wait system reset || true
+wait_val sound_volume 70 300 || true
+wait_val panel_position bottom 300 || true
+wait_val panel_visible on 300 || true
+sleep 1
+req_shot cc-reset-after >/dev/null 2>&1 || true
+reset_bad=""
+for pair in accent=violet accent_custom=#8B5CF6 wallpaper_preset=vanta-dark animation_speed=normal corner_radius=12 panel_position=bottom panel_height=44 panel_autohide=off panel_visible=on font_size=normal sound_enabled=on sound_volume=70 branding=on branding_style=vanta; do
+  k=${pair%%=*}
+  v=${pair#*=}
+  [ "$(look_get "$k")" = "$v" ] || reset_bad="$reset_bad $k=$(look_get "$k")"
+done
+[ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "139,92,246" ] || reset_bad="$reset_bad rgb=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)"
+[ "$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" = "12" ] || reset_bad="$reset_bad radius=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)"
+[ "$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)" = vanta ] || reset_bad="$reset_bad sddm=$(cfg /etc/sddm.conf.d/zzz-vanta-user.conf Theme Current)"
+[ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = shown ] || reset_bad="$reset_bad panel=$(asrun /usr/local/bin/vanta-look panel-window 2>&1)"
+if [ -z "$reset_bad" ]; then
+  pass "control-centre-reset" "clicked Reset to defaults: every look.conf key, accent RGB, corner radius, panel visibility and login theme back to default Vanta (screenshots cc-reset-before/after)"
+else
+  fail "control-centre-reset" "not reset:$reset_bad"
+fi
+
+# ---------- Picked look for the reboot check ----------
+# Pick through the window: Cyan theme, large text, next font family,
+# left panel 72 px, show panel off, sound on at 55, branding off.
+goto_page themes || true
+sleep 0.3
+theme_click_wait cyan
+goto_page appearance || true
+sleep 0.3
+click_wait appearance font_large || true
+wait_val font_size large 200 || true
+click_wait appearance font_next || true
+picked_font=$(look_get font_family)
+goto_page desktop || true
+sleep 0.3
+click_wait desktop panel_left || true
+wait_val panel_position left 300 || true
+sleep 0.5
+i=0
+while [ "$i" -lt 7 ]; do
+  click_wait desktop panel_height_inc || true
+  sleep 0.2
+  i=$((i + 1))
+done
+wait_val panel_height 72 300 || true
+sleep 0.5
+click_wait desktop panel_visible || true
+wait_val panel_visible off 300 || true
+i=0; while [ "$i" -lt 150 ]; do [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = hidden ] && break; sleep 0.1; i=$((i + 1)); done
+goto_page system || true
+sleep 0.3
+i=0
+while [ "$i" -lt 3 ]; do
+  click_wait system sound_volume_dec || true
+  sleep 0.15
+  i=$((i + 1))
+done
+wait_val sound_volume 55 200 || true
+click_wait system branding || true
+wait_val branding off 300 || true
+sleep 0.5
+req_shot cc-picked >/dev/null 2>&1 || true
+# Record the picked values for the reboot phase.
+{
+  echo "accent=$(look_get accent)"
+  echo "accent_custom=$(look_get accent_custom)"
+  echo "wallpaper_preset=$(look_get wallpaper_preset)"
+  echo "animation_speed=$(look_get animation_speed)"
+  echo "corner_radius=$(look_get corner_radius)"
+  echo "font_size=$(look_get font_size)"
+  echo "font_family=$(look_get font_family)"
+  echo "panel_position=$(look_get panel_position)"
+  echo "panel_height=$(look_get panel_height)"
+  echo "panel_autohide=$(look_get panel_autohide)"
+  echo "panel_visible=$(look_get panel_visible)"
+  echo "sound_enabled=$(look_get sound_enabled)"
+  echo "sound_volume=$(look_get sound_volume)"
+  echo "branding=$(look_get branding)"
+} > "$HOST/control-centre-picked.txt"
+# Close the window and take a desktop screenshot of the picked look.
+asrun xdotool windowclose "$CC_WID" >/dev/null 2>&1 || true
+sleep 0.8
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+sleep 1.5
+req_shot cc-picked-desktop >/dev/null 2>&1 || true
+picked_bad=""
+[ "$(look_get accent)" = cyan ] || picked_bad="$picked_bad accent"
+[ "$(look_get wallpaper_preset)" = vanta-cyber ] || picked_bad="$picked_bad wallpaper"
+[ "$(look_get animation_speed)" = fast ] || picked_bad="$picked_bad animation"
+[ "$(look_get corner_radius)" = 16 ] || picked_bad="$picked_bad radius"
+[ "$(look_get font_size)" = large ] || picked_bad="$picked_bad fontsize"
+[ "$(look_get panel_position)" = left ] || picked_bad="$picked_bad panelside"
+[ "$(look_get panel_height)" = 72 ] || picked_bad="$picked_bad panelheight"
+[ "$(look_get panel_visible)" = off ] || picked_bad="$picked_bad panelvisible"
+[ "$(look_get sound_volume)" = 55 ] || picked_bad="$picked_bad volume"
+[ "$(look_get branding)" = off ] || picked_bad="$picked_bad branding"
+[ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = hidden ] || picked_bad="$picked_bad panelwindow"
+if [ -z "$picked_bad" ]; then
+  pass "control-centre-picked" "picked through the window for reboot: Cyan theme, large font '$picked_font', left panel 72 px hidden, sound 55, branding off (screenshots cc-picked.png and cc-picked-desktop.png)"
+else
+  fail "control-centre-picked" "picked values wrong:$picked_bad font='$picked_font'"
+fi
+
+sync
+say "DONE|vanta-control-centre-test"
+exit 0

@@ -555,7 +555,7 @@ else
 fi
 
 # ---------- menu entries ----------
-for name in vanta-look vanta-windows-apps vanta-apps; do
+for name in vanta-look vanta-windows-apps vanta-apps vanta-control-centre; do
   f="/usr/share/applications/$name.desktop"
   ex=$(sed -n 's/^Exec=//p' "$f" 2>/dev/null | awk '{print $1}')
   ic=$(sed -n 's/^Icon=//p' "$f" 2>/dev/null)

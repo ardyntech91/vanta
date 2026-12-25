@@ -390,7 +390,24 @@ for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.
   req-vanta-apps-steam-progress.png req-vanta-apps-steam-done.png req-vanta-apps-steam-app.png \
   req-vanta-apps-custom-choose.png req-vanta-apps-custom-progress.png req-vanta-apps-custom-done.png \
   req-vanta-apps-custom-app.png req-vanta-apps-offline.png req-vanta-apps-office-dialog.png \
-  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
+  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png \
+  req-cc-theme-cyan-before.png req-cc-theme-cyan-after.png \
+  req-cc-theme-midnight-before.png req-cc-theme-midnight-after.png \
+  req-cc-theme-violet-before.png req-cc-theme-violet-after.png \
+  req-cc-accent-before.png req-cc-accent-after.png \
+  req-cc-wallpaper-before.png req-cc-wallpaper-after.png \
+  req-cc-font-size-before.png req-cc-font-size-after.png \
+  req-cc-font-family-before.png req-cc-font-family-after.png \
+  req-cc-animation-before.png req-cc-animation-after.png \
+  req-cc-corner-radius-before.png req-cc-corner-radius-after.png \
+  req-cc-panel-side-before.png req-cc-panel-side-after.png \
+  req-cc-panel-size-before.png req-cc-panel-size-after.png \
+  req-cc-panel-autohide-before.png req-cc-panel-autohide-after.png \
+  req-cc-panel-visible-before.png req-cc-panel-visible-after.png req-cc-panel-visible-on-after.png \
+  req-cc-sound-enabled-before.png req-cc-sound-enabled-after.png \
+  req-cc-sound-volume-before.png req-cc-sound-volume-after.png \
+  req-cc-branding-before.png req-cc-branding-after.png \
+  req-cc-reset-before.png req-cc-reset-after.png req-cc-picked.png req-cc-picked-desktop.png; do
   if [ ! -s "$OUT/second/$f" ]; then
     echo "Missing required installed-system screenshot: $f"
     exit 1
@@ -415,9 +432,21 @@ for c in look-descriptions look-sound-off look-sound-play look-animation look-co
   look-restore-autostart look-restore-at-login; do
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Look setting check: $c"; exit 1; }
 done
+for c in control-centre-menu control-centre-open control-centre-theme-cyan control-centre-theme-midnight \
+  control-centre-theme-violet control-centre-accent control-centre-wallpaper control-centre-font-size \
+  control-centre-font-family control-centre-animation control-centre-corner-radius control-centre-panel-side \
+  control-centre-panel-size control-centre-panel-autohide control-centre-panel-visible \
+  control-centre-sound-enabled control-centre-sound-volume control-centre-branding control-centre-reset \
+  control-centre-picked; do
+  grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Control Centre check: $c"; exit 1; }
+done
+grep -q '^INFO|control-centre-timing-open|' "$OUT/second/share/report.txt" || { echo "Missing Control Centre open timing"; exit 1; }
 # ---------- phase 3: reboot persistence and real boot/login branding ----------
 echo "== Reboot persistence and branding phases:"
+mkdir -p "$OUT/reboot/share"
+cp "$OUT/second/share/control-centre-picked.txt" "$OUT/reboot/share/" 2>/dev/null || true
 REBOOT_OK=1
+run_reboot_phase control-centre control-centre 600 || REBOOT_OK=0
 run_reboot_phase setup setup 600 || REBOOT_OK=0
 for pair in sound:sound animation-corners:animation-corners animation-corners-off:animation-corners-off panel:panel panel-side:panel-side look:look branding-off:branding-off branding-plain:branding-plain branding-vanta:branding-vanta; do
   [ "$REBOOT_OK" = 1 ] || break
@@ -457,6 +486,9 @@ for c in reboot-setup reboot-sound-config reboot-sound-autostart reboot-sound-sc
   reboot-branding-off-config reboot-branding-off-theme reboot-branding-off-login reboot-branding-off-splash \
   reboot-branding-plain-config reboot-branding-plain-theme reboot-branding-plain-login reboot-branding-plain-splash \
   reboot-branding-vanta-config reboot-branding-vanta-theme reboot-branding-vanta-login reboot-branding-vanta-splash \
+  reboot-control-centre-config reboot-control-centre-live reboot-control-centre-desktop-screenshot \
+  reboot-control-centre-branding-login reboot-control-centre-window reboot-control-centre-panel-on \
+  reboot-control-centre-reset \
   reboot-reset-default; do
   grep -q "^PASS|$c|" "$RREPORT" || { fail_reboot_gate "Missing reboot check: $c"; exit 1; }
 done
@@ -467,7 +499,10 @@ for f in req-reboot-sound.png req-reboot-animation.png req-reboot-corners.png re
   req-reboot-branding-before-login.png \
   req-reboot-branding-off-login.png req-reboot-branding-off-splash.png \
   req-reboot-branding-plain-login.png req-reboot-branding-plain-splash.png \
-  req-reboot-branding-vanta-login.png req-reboot-branding-vanta-splash.png; do
+  req-reboot-branding-vanta-login.png req-reboot-branding-vanta-splash.png \
+  req-reboot-control-centre-desktop.png req-reboot-control-centre-branding-login.png \
+  req-reboot-control-centre-window.png req-reboot-control-centre-panel-on.png \
+  req-reboot-control-centre-reset.png; do
   test -s "$OUT/reboot/$f" || { fail_reboot_gate "Missing reboot screenshot: $f"; exit 1; }
 done
 if [ "$REBOOT_OK" != 1 ]; then
