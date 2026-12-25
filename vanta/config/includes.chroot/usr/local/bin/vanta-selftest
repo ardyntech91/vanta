@@ -1401,18 +1401,28 @@ dump_debug "greeter"
 # Restore automatic login for the live ISO.
 rm -f /etc/sddm.conf.d/zzz-vanta-test-greeter.conf
 [ -f /tmp/vanta-sddm.conf.bak ] && cp /tmp/vanta-sddm.conf.bak /etc/sddm.conf
+old_plasma=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
 systemctl restart sddm >/dev/null 2>&1 || true
 i=0
 BACK=0
+new_plasma=""
 while [ "$i" -lt 90 ]; do
-  pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && { BACK=1; break; }
+  # Wait for a NEW plasmashell process: the old one can still be alive for a
+  # moment while SDDM stops the old session, and the X server is not ready yet.
+  new_plasma=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+  if [ -n "$new_plasma" ] && [ "$new_plasma" != "$old_plasma" ]; then
+    BACK=1
+    break
+  fi
   sleep 2
   i=$((i + 1))
 done
 if [ "$BACK" = 1 ]; then
-  pass "login-autologin" "automatic login works again after the greeter test"
+  # Let the new X session and autostart helpers settle before the next script.
+  sleep 5
+  pass "login-autologin" "automatic login works again after the greeter test (plasmashell $old_plasma -> $new_plasma)"
 else
-  fail "login-autologin" "desktop did not come back after restoring automatic login"
+  fail "login-autologin" "desktop did not come back after restoring automatic login (old=$old_plasma new=$new_plasma)"
 fi
 dump_debug "end"
 journalctl -b --no-pager 2>/dev/null | grep -iE 'plasmashell|sddm|kwin|segfault|signal|crash|coredump|logged out|session|plasma_session|startplasma' | tail -150 > "$HOST/session.log" 2>/dev/null || true
