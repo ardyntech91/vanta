@@ -289,20 +289,53 @@ In the before-fix VM run (released ISO, QEMU 4 GB RAM, 2 CPUs):
 
 ### After the fix (installed Vanta, UEFI 1920×1080, QEMU 4 GB RAM, 2 CPUs)
 
-Run 51682857901 passed the relaunch test on 2026-12-24:
+Final run **51728379118** passed the relaunch job on 2026-12-25, together
+with both boot tests and both install tests. The relaunch test installs all
+five catalog Windows apps through the Vanta Apps window, launches each from its
+menu entry, logs out and back in, reboots the same virtual disk, and launches
+all five again. It never runs `wineserver -k` or `pkill` between launches.
 
-| Step | 7-Zip | Notepad++ |
-|---|---|---|
-| Install through Vanta Apps | 37.1 s (first app, includes Wine prefix creation) | 6.0 s |
-| Retry after a timed-out install (forced 9.4 s timeout) | 5.0 s | — |
-| First launch from menu | 2.1 s | 3.1 s |
-| Close, then second launch from menu | 2.1 s | 3.1 s |
-| After logout and login | 2.1 s | 3.1 s |
-| After reboot | 3.2 s | 3.1 s |
+| Step | 7-Zip | Notepad++ | Firefox | VLC | Steam |
+|---|---|---|---|---|---|
+| Install through Vanta Apps | 31.2 s (first app, includes Wine prefix creation) | 6.0 s | 21.0 s | 18.0 s | 6.0 s |
+| Retry after a timed-out install (forced 9.3 s timeout) | 5.0 s | — | — | — | — |
+| First launch from menu | 2.1 s | 3.1 s | 6.5 s | 2.1 s | 81.0 s (first Steam start) |
+| Close, then second launch from menu | 2.1 s | 3.1 s | — | — | — |
+| After logout and login | 2.2 s | 3.1 s | — | — | — |
+| After reboot | 3.2 s | 3.1 s | 5.4 s | 3.2 s | 4.3 s |
 
-Each app process exited within 0–1 s after the window closed. No stuck Wine
-processes remained after either install. Both apps opened real windows in
-every launch step.
+Menu entries used: `/home/vanta/.local/share/applications/vanta-wine-{7zip,notepadpp,firefox,vlc,steam}.desktop`.
+Every entry runs `vanta-windows-apps run "<full exe path>"`. No stuck Wine
+processes remained after any install or before any reboot (`wine-relaunch-processes-after-install`
+and `wine-relaunch-processes-after-reboot` were empty).
+
+Closing behavior:
+
+- 7-Zip and Notepad++ exited within 0 s after the window closed.
+- Firefox exited 2 s after the window closed on first launch, and 0 s after
+  the window closed after reboot.
+- VLC and Steam close their window but keep a Wine process in the background
+  after 25 s. The test records this as normal close-to-tray/background
+  behavior, not a launch failure. The next clean launch in the test is after
+  reboot.
+- The real logout step still waits 50 s for automatic login, then restarts
+  SDDM and logs in. It passed every time.
+
+### What changed for the new apps
+
+- `vanta-apps` waits up to 20 s after an installer returns for the app's
+  executable to appear, and matches Windows executable names without regard
+  to case (Steam writes `Steam.exe` while the catalog path says
+  `steam.exe`). This makes it create `vanta-wine-firefox.desktop`,
+  `vanta-wine-vlc.desktop` and `vanta-wine-steam.desktop`.
+- Wine-generated shortcuts in `~/.local/share/applications` and
+  `~/Desktop` that point at unquoted `.lnk` paths (for example
+  `VLC media player.desktop` or `Steam.desktop`) are rewritten to use
+  `vanta-windows-apps run "<exe>"`.
+- The relaunch test prefers the Vanta-created menu entry, closes windows
+  with Alt+F4 instead of destroying the X window, and checks first launch
+  and after-reboot launch for Firefox, VLC and Steam as well as 7-Zip and
+  Notepad++.
 
 ### Screenshots from the relaunch test
 
@@ -330,26 +363,54 @@ Notepad++ installed, first launch, second launch, after logout, after reboot:
 
 ![Notepad++ opens after reboot](winapp-relaunch-notepadpp-after-reboot.png)
 
+Firefox installed, first launch, after reboot:
+
+![Vanta Apps shows Done: Firefox is installed](winapp-relaunch-firefox-install.png)
+
+![Firefox opens from the menu after install](winapp-relaunch-firefox-first.png)
+
+![Firefox opens from the menu after reboot](winapp-relaunch-firefox-after-reboot.png)
+
+VLC media player installed, first launch, after reboot:
+
+![Vanta Apps shows Done: VLC media player is installed](winapp-relaunch-vlc-install.png)
+
+![VLC opens from the menu after install](winapp-relaunch-vlc-first.png)
+
+![VLC opens from the menu after reboot](winapp-relaunch-vlc-after-reboot.png)
+
+Steam installed, first launch, after reboot:
+
+![Vanta Apps shows Done: Steam is installed](winapp-relaunch-steam-install.png)
+
+![Steam opens from the menu after install](winapp-relaunch-steam-first.png)
+
+![Steam opens from the menu after reboot](winapp-relaunch-steam-after-reboot.png)
+
 ### What is still rough or not tested
 
 - The after-fix timings come from the installed system; the before-fix timings
   come from the live ISO. Both used QEMU with 4 GB RAM and 2 CPUs, but they are
   not the same boot type.
-- The menu relaunch test covers 7-Zip and Notepad++ only. Menu entries are also
-  created for Firefox, VLC and Steam, but their relaunch after close, logout and
-  reboot is not tested.
-- The first Windows app install still needs about 37 s while Wine creates its
-  prefix. Later installs take about 5–6 s in this VM.
+- Firefox, VLC and Steam were tested for first launch and after reboot only.
+  Second launch after close and after logout was tested for 7-Zip and
+  Notepad++ only.
+- VLC and Steam leave a background Wine process after their window closes.
+  The test treats that as normal close-to-tray/background behavior; it does
+  not prove that clicking the menu again while they are still in the
+  background opens a second window.
+- Steam's first launch after install took 81 s on this VM; after reboot it
+  opened in 4.3 s. The first start initializes Steam's own files.
+- The first Windows app install still needs about 31 s while Wine creates its
+  prefix. Later installs take about 5–21 s in this VM.
 - The logout step in the test sometimes waits 50 s for autologin and then
-  restarts the login screen (SDDM). It logged back in and both apps launched
+  restarts the login screen (SDDM). It logged back in and all apps launched
   afterwards.
 - Only Wine apps installed by Vanta Apps were tested. Apps installed inside
   Bottles have their own bottle settings and were not part of this test.
-- In the same run (51682857901), the BIOS install test passed, and the
-  installed-system self-test passed 130 checks with 0 failures on UEFI. The
-  UEFI install test failed one older reboot check (`reboot-panel-side`): after
-  reboot the side panel state was `left|72|true|none` while the saved settings
-  were `left/72/off/on`. The Windows app relaunch test is separate and passed.
+- In the same final run (51728379118), the BIOS and UEFI boot tests passed,
+  both installed-system self-tests passed 132 checks with 0 failures, and
+  both reboot persistence reports passed 44 checks with 0 failures.
 
 ## Limits of the test
 
