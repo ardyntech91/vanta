@@ -123,7 +123,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vanta-iso-part2
-          path: vanta/vanta-iso.part2
+          path: vanta/vanta-iso.part1
           retention-days: 14
           if-no-files-found: error
 
@@ -324,12 +324,7 @@ jobs:
           sudo apt-get install -y -qq qemu-system-x86 qemu-utils netpbm tesseract-ocr ovmf >/dev/null
           qemu-system-x86_64 --version | head -n 1
           ls -l /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd
-          if [ -e /dev/kvm ]; then
-            sudo chmod 666 /dev/kvm
-            echo "KVM is ready."
-          else
-            echo "No /dev/kvm: QEMU will use slow software emulation."
-          fi
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; echo "KVM is ready."; else echo "No /dev/kvm: QEMU will use slow software emulation."; fi
 
       - name: Install Vanta to a virtual disk and boot the installed system (${{ matrix.name }})
         continue-on-error: true
@@ -419,8 +414,10 @@ jobs:
           echo "The install test passed."
 
   # Windows app relaunch test on an installed disk:
-  # install 7-Zip and Notepad++ through Vanta Apps, launch from the menu,
-  # log out and back in, reboot and launch again.
+  # install 7-Zip, Notepad++, Firefox, VLC and Steam through Vanta Apps,
+  # launch from the menu, click again while minimized, test second launch and
+  # the old vs fixed VLC/Steam background second click, log out and back in,
+  # reboot and launch again.
   wine-relaunch-test:
     needs: build
     runs-on: ubuntu-24.04
@@ -471,7 +468,7 @@ jobs:
           qemu-system-x86_64 --version | head -n 1
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; echo "KVM is ready."; else echo "No /dev/kvm: QEMU will use slow software emulation."; fi
 
-      - name: Install Vanta and test 7-Zip / Notepad++ relaunch
+      - name: Install Vanta and test all five Windows apps relaunch
         continue-on-error: true
         env:
           VANTA_FIRMWARE: uefi
@@ -508,12 +505,42 @@ jobs:
             grep -q '^DONE|' "$rep" || { echo "$phase report did not finish"; exit 1; }
             if grep -q '^FAIL|' "$rep"; then echo "$phase has failures."; exit 1; fi
           done
-          for app in 7zip notepadpp; do
-            for step in install first second after-logout after-reboot; do
-              f="wine-relaunch-test/$([ "$step" = after-reboot ] && echo reboot || echo first)/req-wine-relaunch-$app-$step.png"
+          for app in 7zip notepadpp firefox vlc steam; do
+            for step in install first second after-logout; do
+              f="wine-relaunch-test/first/req-wine-relaunch-$app-$step.png"
               test -s "$f" || { echo "Missing screenshot $f"; exit 1; }
             done
+            f="wine-relaunch-test/reboot/req-wine-relaunch-$app-after-reboot.png"
+            test -s "$f" || { echo "Missing screenshot $f"; exit 1; }
+            grep -q "^PASS|wine-relaunch-$app-after-reboot|" wine-relaunch-test/reboot/share/wine-relaunch-report.txt \
+              || { echo "Missing PASS for $app after-reboot"; exit 1; }
           done
+          for app in 7zip notepadpp firefox vlc steam; do
+            f="wine-relaunch-test/first/req-wine-relaunch-$app-open-click.png"
+            test -s "$f" || { echo "Missing screenshot $f"; exit 1; }
+            grep -q "^PASS|wine-relaunch-$app-open-click|" wine-relaunch-test/first/share/wine-relaunch-report.txt \
+              || { echo "Missing PASS for $app open-click"; exit 1; }
+          done
+          for app in vlc steam; do
+            f="wine-relaunch-test/first/req-wine-relaunch-$app-legacy-second.png"
+            test -s "$f" || { echo "Missing screenshot $f"; exit 1; }
+            grep -q "^PASS|wine-relaunch-$app-legacy-second|" wine-relaunch-test/first/share/wine-relaunch-report.txt \
+              || { echo "Missing old second-click proof for $app"; exit 1; }
+            grep -q "^PASS|wine-relaunch-$app-second-single|" wine-relaunch-test/first/share/wine-relaunch-report.txt \
+              || { echo "Missing single-window/process check for $app second click"; exit 1; }
+          done
+          for app in firefox vlc steam; do
+            for check in "wine-relaunch-$app-second" "wine-relaunch-$app-after-logout"; do
+              grep -q "^PASS|$check|" wine-relaunch-test/first/share/wine-relaunch-report.txt \
+                || { echo "Missing PASS for $check"; exit 1; }
+            done
+          done
+          grep -q '^INFO|wine-relaunch-steam-first-firstproc|' wine-relaunch-test/first/share/wine-relaunch-report.txt \
+            || { echo "Missing Steam first-launch process timing"; exit 1; }
+          grep -q '^INFO|wine-relaunch-steam-first-download|' wine-relaunch-test/first/share/wine-relaunch-report.txt \
+            || { echo "Missing Steam first-launch download timing"; exit 1; }
+          test -s wine-relaunch-test/first/share/steam-first-logs.txt \
+            || { echo "Missing Steam first-launch logs"; exit 1; }
           echo "The Windows app relaunch test passed."
 
   # Attach the tested ISO parts, checksums and Windows join helper to the
