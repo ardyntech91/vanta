@@ -1274,7 +1274,20 @@ def restore_saved():
                 set_wallpaper(wpfile)
                 restore_log("restore-wallpaper ok custom=%s" % Path(wpfile).name)
             elif preset in PRESET_IDS:
-                apply_preset(cfg, preset, save=False)
+                # Only re-apply the wallpaper image at login. The preset colour
+                # scheme is already saved in kdeglobals; calling
+                # plasma-apply-colorscheme while Plasma is still starting can
+                # fail and is not needed here.
+                wall = ""
+                for _preset_id, _name, _scheme, wall_name in PRESETS:
+                    if _preset_id == preset:
+                        wall = str(BG / wall_name)
+                        break
+                if not wall:
+                    raise ValueError("preset image is missing: %s" % preset)
+                set_wallpaper(wall)
+                PRESET_MARKER.parent.mkdir(parents=True, exist_ok=True)
+                PRESET_MARKER.write_text(preset + "\n")
                 restore_log("restore-wallpaper ok preset=%s" % preset)
             else:
                 raise ValueError("no valid saved wallpaper")
