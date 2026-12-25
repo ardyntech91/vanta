@@ -761,7 +761,7 @@ def play_sound(event, quiet=False):
     rc = 1
     player = ""
     for name, args in players:
-        rc, out, err = run(["timeout", "8"] + args, timeout=12)
+        rc, out, err = run(["timeout", "-k", "2", "8"] + args, timeout=15)
         player = name
         log_sound("%s enabled=on volume=%d file=%s player=%s rc=%d" % (event, volume, wav, player, rc))
         if rc == 0:

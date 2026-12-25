@@ -381,7 +381,7 @@ control-centre)
   ply_th=$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)
   [ -n "$sddm_th" ] && [ "$sddm_th" != vanta ] || live_bad="$live_bad sddm=$sddm_th"
   [ "$ply_th" = text ] || live_bad="$live_bad plymouth=$ply_th"
-  out=$(asrun /usr/local/bin/vanta-look play-sound open 2>&1)
+  out=$(asrun /usr/bin/timeout 30 /usr/local/bin/vanta-look play-sound open 2>&1)
   [ -s "$LIVE_HOME/.cache/vanta/sounds/open-$want_sv.wav" ] || live_bad="$live_bad sound-file"
   if [ -z "$live_bad" ]; then
     pass "reboot-control-centre-live" "after reboot the desktop is live with all picked values: accent=$acc_rgb scheme=$scheme factor=$factor corners=$ksz font='$fk' panel=$pst panel_window=$pw wallpaper=$wp_live lock=$wp_lock login='$sddm_th' boot='$ply_th' audio open-$want_sv.wav"

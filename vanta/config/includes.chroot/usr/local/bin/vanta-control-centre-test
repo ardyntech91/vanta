@@ -241,15 +241,15 @@ sleep 0.5
 t0=$(date +%s%3N)
 ( asrun sh -c "$cc_exec" >/tmp/vanta-cc.log 2>&1 & )
 CC_WID=""
-i=0
-while [ "$i" -lt 150 ]; do
+oi=0
+while [ "$oi" -lt 150 ]; do
   w=$(wait_window 'Vanta Control Centre' '' 1)
   if [ -n "$w" ]; then
     CC_WID=$w
     break
   fi
   sleep 0.1
-  i=$((i + 1))
+  oi=$((oi + 1))
 done
 t1=$(date +%s%3N)
 open_ms=$((t1 - t0))
@@ -565,14 +565,14 @@ fi
 
 # Sound volume.
 req_shot cc-sound-volume-before >/dev/null 2>&1 || true
-i=0
+vi=0
 dbg "volume-click-start val=$(look_get sound_volume)"
-while [ "$i" -lt 3 ]; do
-  dbg "volume-click-$i-before"
+while [ "$vi" -lt 3 ]; do
+  dbg "volume-click-$vi-before"
   click_ctl system sound_volume_dec || true
-  dbg "volume-click-$i-after val=$(look_get sound_volume)"
+  dbg "volume-click-$vi-after val=$(look_get sound_volume)"
   sleep 0.25
-  i=$((i + 1))
+  vi=$((vi + 1))
 done
 wait_val sound_volume 55 200 || true
 dbg "volume-wait-done val=$(look_get sound_volume)"
@@ -653,11 +653,11 @@ sleep 0.3
 click_wait desktop panel_left || true
 wait_val panel_position left 300 || true
 sleep 0.5
-i=0
-while [ "$i" -lt 7 ]; do
+phi=0
+while [ "$phi" -lt 7 ]; do
   click_wait desktop panel_height_inc || true
   sleep 0.2
-  i=$((i + 1))
+  phi=$((phi + 1))
 done
 wait_val panel_height 72 300 || true
 sleep 0.5
@@ -666,11 +666,11 @@ wait_val panel_visible off 300 || true
 i=0; while [ "$i" -lt 150 ]; do [ "$(asrun /usr/local/bin/vanta-look panel-window 2>&1)" = hidden ] && break; sleep 0.1; i=$((i + 1)); done
 goto_page system || true
 sleep 0.3
-i=0
-while [ "$i" -lt 3 ]; do
+pvi=0
+while [ "$pvi" -lt 3 ]; do
   click_wait system sound_volume_dec || true
   sleep 0.15
-  i=$((i + 1))
+  pvi=$((pvi + 1))
 done
 wait_val sound_volume 55 200 || true
 click_wait system branding || true
