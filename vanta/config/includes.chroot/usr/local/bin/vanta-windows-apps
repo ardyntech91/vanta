@@ -144,6 +144,21 @@ exe_base_lc() {
   printf '%s' "$base" | tr 'A-Z' 'a-z'
 }
 
+# Return 0 when PID is this shell or one of its descendants. Command
+# substitutions and pipelines started by this script must not count as the
+# app just because its command line contains the executable path.
+is_own_process() {
+  x=$1
+  i=0
+  while [ "$i" -lt 10 ] && [ -n "$x" ] && [ "$x" -gt 1 ]; do
+    [ "$x" = "$$" ] && return 0
+    x=$(sed -n 's/^.*) //p' "/proc/$x/stat" 2>/dev/null | awk '{print $2}')
+    case "$x" in ''|*[!0-9]*) return 1 ;; esac
+    i=$((i + 1))
+  done
+  return 1
+}
+
 # List Wine processes for this executable in this prefix. Both Windows-style
 # and Linux paths are matched, so an old launcher process is cleaned up too.
 app_pids() {
@@ -153,6 +168,7 @@ app_pids() {
     pid=${p#/proc/}
     [ "$pid" = "$$" ] && continue
     { tr '\0' '\n' < "$p/environ"; } 2>/dev/null | grep -Fxq "WINEPREFIX=$WINEPREFIX" || continue
+    is_own_process "$pid" && continue
     cmd=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null | tr 'A-Z' 'a-z')
     if printf '%s' "$cmd" | grep -Fq "\\$target" || printf '%s' "$cmd" | grep -Fq "/$target"; then
       echo "$pid"
