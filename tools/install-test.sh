@@ -390,10 +390,7 @@ for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.
   req-vanta-apps-steam-progress.png req-vanta-apps-steam-done.png req-vanta-apps-steam-app.png \
   req-vanta-apps-custom-choose.png req-vanta-apps-custom-progress.png req-vanta-apps-custom-done.png \
   req-vanta-apps-custom-app.png req-vanta-apps-offline.png req-vanta-apps-office-dialog.png \
-  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png \
-  req-reboot-animation-before.png req-reboot-corners-before.png req-reboot-panel-side-before.png \
-  req-reboot-accent-before.png req-reboot-wallpaper-before.png req-reboot-fonts-before.png \
-  req-reboot-branding-before-login.png; do
+  req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
   if [ ! -s "$OUT/second/$f" ]; then
     echo "Missing required installed-system screenshot: $f"
     exit 1

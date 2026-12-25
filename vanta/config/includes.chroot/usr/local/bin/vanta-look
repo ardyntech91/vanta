@@ -1240,6 +1240,15 @@ def restore_saved():
     boot = boot_id_short()
     errors = []
     restore_log("restore-start boot=%s" % boot)
+    # Give Plasma a moment to expose the panel scripting API before applying.
+    ready_deadline = time.time() + 30
+    while time.time() < ready_deadline:
+        try:
+            if panel_state().startswith("VANTA_PANEL|"):
+                break
+        except Exception:
+            pass
+        time.sleep(1)
 
     # Colours, wallpaper, animation, corners and fonts.
     for name, fn in (("accent", apply_accent), ("animation", apply_animation),
@@ -1251,20 +1260,27 @@ def restore_saved():
             errors.append("%s: %s" % (name, exc))
             restore_log("restore-%s error=%s" % (name, exc))
 
-    try:
-        wpfile = cfg.get("wallpaper_file", "")
-        preset = cfg.get("wallpaper_preset", "")
-        if wpfile and Path(wpfile).is_file():
-            set_wallpaper(wpfile)
-            restore_log("restore-wallpaper ok custom=%s" % Path(wpfile).name)
-        elif preset in PRESET_IDS:
-            apply_preset(cfg, preset, save=False)
-            restore_log("restore-wallpaper ok preset=%s" % preset)
-        else:
-            raise ValueError("no valid saved wallpaper")
-    except Exception as exc:
-        errors.append("wallpaper: %s" % exc)
-        restore_log("restore-wallpaper error=%s" % exc)
+    wperr = None
+    for _ in range(5):
+        try:
+            wpfile = cfg.get("wallpaper_file", "")
+            preset = cfg.get("wallpaper_preset", "")
+            if wpfile and Path(wpfile).is_file():
+                set_wallpaper(wpfile)
+                restore_log("restore-wallpaper ok custom=%s" % Path(wpfile).name)
+            elif preset in PRESET_IDS:
+                apply_preset(cfg, preset, save=False)
+                restore_log("restore-wallpaper ok preset=%s" % preset)
+            else:
+                raise ValueError("no valid saved wallpaper")
+            wperr = None
+            break
+        except Exception as exc:
+            wperr = exc
+            time.sleep(2)
+    if wperr is not None:
+        errors.append("wallpaper: %s" % wperr)
+        restore_log("restore-wallpaper error=%s" % wperr)
 
     # Panel: wait for the Plasma shell panel script API, apply, then verify the
     # live state. Plasma can briefly recreate the PanelView when the side
