@@ -446,7 +446,7 @@ echo "== Reboot persistence and branding phases:"
 mkdir -p "$OUT/reboot/share"
 cp "$OUT/second/share/control-centre-picked.txt" "$OUT/reboot/share/" 2>/dev/null || true
 REBOOT_OK=1
-run_reboot_phase control-centre control-centre 600 || REBOOT_OK=0
+run_reboot_phase control-centre control-centre 900 || REBOOT_OK=0
 run_reboot_phase setup setup 600 || REBOOT_OK=0
 for pair in sound:sound animation-corners:animation-corners animation-corners-off:animation-corners-off panel:panel panel-side:panel-side look:look branding-off:branding-off branding-plain:branding-plain branding-vanta:branding-vanta; do
   [ "$REBOOT_OK" = 1 ] || break

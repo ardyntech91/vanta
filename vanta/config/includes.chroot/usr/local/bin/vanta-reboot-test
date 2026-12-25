@@ -347,7 +347,7 @@ control-centre)
   want_sv=$(pick sound_volume); [ -n "$want_sv" ] || want_sv=55
   want_br=$(pick branding); [ -n "$want_br" ] || want_br=off
   cfg_bad=""
-  for pair in accent=$want_acc wallpaper_preset=$want_wp animation_speed=$want_anim corner_radius=$want_rad font_size=$want_fsz font_family=$want_fam panel_position=$want_pos panel_height=$want_ph panel_autohide=$want_ah panel_visible=$want_pv sound_enabled=$want_se sound_volume=$want_sv branding=$want_br; do
+  for pair in "accent=$want_acc" "wallpaper_preset=$want_wp" "animation_speed=$want_anim" "corner_radius=$want_rad" "font_size=$want_fsz" "font_family=$want_fam" "panel_position=$want_pos" "panel_height=$want_ph" "panel_autohide=$want_ah" "panel_visible=$want_pv" "sound_enabled=$want_se" "sound_volume=$want_sv" "branding=$want_br"; do
     k=${pair%%=*}; v=${pair#*=}
     [ "$(look_get "$k")" = "$v" ] || cfg_bad="$cfg_bad $k=$(look_get "$k")"
   done
@@ -430,9 +430,9 @@ control-centre)
     cc_layout_wait "$1" "$2" || return 1
     cc=$(awk -F'\t' -v n="$2" '$1==n{print $2" "$3; exit}' "$CCLAYOUT")
     cx=${cc% *}; cy=${cc#* }
-    asrun xdotool windowactivate "$cwid" >/dev/null 2>&1 || true
+    asrun /usr/bin/timeout 10 xdotool windowactivate "$cwid" >/dev/null 2>&1 || true
     sleep 0.05
-    asrun xdotool mousemove --window "$cwid" "$cx" "$cy" click 1
+    asrun /usr/bin/timeout 10 xdotool mousemove --window "$cwid" "$cx" "$cy" click 1
     return 0
   }
   if [ -n "$cwid" ] && cc_layout_wait themes theme_cyan; then
