@@ -1376,6 +1376,17 @@ if [ -f /etc/sddm.conf ]; then
   sed -i 's/^User=.*/User=/' /etc/sddm.conf
 fi
 printf '[Autologin]\nUser=\nRelogin=false\n' > /etc/sddm.conf.d/zzz-vanta-test-greeter.conf
+# End the old desktop session before showing the greeter. If the old session
+# is still alive when automatic login starts again, startplasma can attach to
+# the old user manager and start KWin without a new plasmashell.
+old_plasma=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+loginctl terminate-user "$LIVE_USER" >/dev/null 2>&1 || true
+i=0
+while [ "$i" -lt 30 ] && pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; do
+  sleep 1
+  i=$((i + 1))
+done
+sleep 2
 systemctl restart sddm >/dev/null 2>&1 || true
 GREETER=0
 i=0
@@ -1401,7 +1412,6 @@ dump_debug "greeter"
 # Restore automatic login for the live ISO.
 rm -f /etc/sddm.conf.d/zzz-vanta-test-greeter.conf
 [ -f /tmp/vanta-sddm.conf.bak ] && cp /tmp/vanta-sddm.conf.bak /etc/sddm.conf
-old_plasma=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
 systemctl restart sddm >/dev/null 2>&1 || true
 i=0
 BACK=0
