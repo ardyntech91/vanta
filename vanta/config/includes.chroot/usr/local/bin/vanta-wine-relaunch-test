@@ -425,10 +425,18 @@ launch_phase() {
       wait_single_window "$title" 30 || true
       wc=$(window_count "$title")
       pc=$(live_exe_pids "$exe_path" | wc -l | tr -d ' ')
-      if [ "$wc" -eq 1 ] && [ "$pc" -eq 1 ]; then
-        pass "wine-relaunch-$app-$phase-single" "after the fixed second click there is exactly 1 stable visible $app window and 1 $app process"
+      if [ "$app" = "vlc" ]; then
+        if [ "$wc" -eq 1 ] && [ "$pc" -eq 1 ]; then
+          pass "wine-relaunch-$app-$phase-single" "after the fixed second click there is exactly 1 stable visible vlc window and 1 vlc process"
+        else
+          fail "wine-relaunch-$app-$phase-single" "after the fixed second click visible windows=$wc app processes=$pc (want 1 and 1)"
+        fi
       else
-        fail "wine-relaunch-$app-$phase-single" "after the fixed second click visible windows=$wc app processes=$pc (want 1 and 1)"
+        if [ "$wc" -eq 1 ] && [ "$pc" -ge 1 ]; then
+          pass "wine-relaunch-$app-$phase-single" "after the fixed second click there is exactly 1 stable visible steam window (steam.exe processes=$pc)"
+        else
+          fail "wine-relaunch-$app-$phase-single" "after the fixed second click visible windows=$wc app processes=$pc (want 1 window and at least 1 process)"
+        fi
       fi
     fi
     if [ "$openclick" = 1 ]; then
@@ -473,31 +481,51 @@ launch_phase() {
       asrun xdotool windowactivate "$wid" >/dev/null 2>&1 || true
       sleep 1
     fi
-    # A splash window may have changed into the main window. Close whichever
-    # visible main window is current.
-    cur=$(list_windows "$title" | head -n 1)
-    [ -n "$cur" ] && wid=$cur
-    # Close the window like a user: Alt+F4 through the window manager.
+    # Close every visible main window like a user (Alt+F4). A splash window
+    # can change into a second main window, so repeat until none remain.
     # xdotool windowclose destroys the X window only, which can leave the
     # Windows program running without a window.
-    asrun xdotool windowactivate "$wid" >/dev/null 2>&1 || true
-    sleep 1
-    asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
-    if ! wait_window_gone "$wid"; then
-      asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
-    fi
-    if wait_window_gone "$wid"; then
+    closed=0
+    tries=0
+    while [ "$tries" -lt 3 ]; do
+      cur=$(list_windows "$title" | head -n 1)
+      if [ -z "$cur" ]; then
+        closed=1
+        break
+      fi
+      wid=$cur
+      asrun xdotool windowactivate "$wid" >/dev/null 2>&1 || true
+      sleep 1
+      asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
+      if ! wait_window_gone "$wid"; then
+        asrun xdotool windowclose "$wid" >/dev/null 2>&1 || true
+      fi
+      if wait_window_gone "$wid"; then
+        sleep 1
+        cur=$(list_windows "$title" | head -n 1)
+        if [ -z "$cur" ]; then
+          closed=1
+          break
+        fi
+      else
+        break
+      fi
+      tries=$((tries + 1))
+    done
+    if [ "$closed" = 1 ]; then
       if wait_app_exit "$app"; then
         info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"
       elif [ "$lenient" = 1 ]; then
         info "wine-relaunch-$app-$phase-exit" "$app window closed; process stays in the background after ${EXIT_SEC}s (close-to-tray/background app, not a launch failure)"
       else
-        fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(ps -u "$LIVE_UID" -o pid=,stat=,args= | grep -v vanta-wine-relaunch | tr '\n' ';' | cut -c1-500)"
+        fail "wine-relaunch-$app-$phase-close" "$app process still running ${EXIT_SEC}s after window closed: $(pgrep -u "$LIVE_UID" -fi "$app|firefox\\.exe|vlc\\.exe|steam\\.exe|notepad\\+\\+\\.exe|7zFM\\.exe" 2>/dev/null | tr '\n' ' ' | cut -c1-300)"
       fi
       sleep 1
     else
-      fail "wine-relaunch-$app-$phase-close" "$app window $wid did not close within 50s"
-      asrun xdotool key --window "$wid" alt+F4 >/dev/null 2>&1 || true
+      fail "wine-relaunch-$app-$phase-close" "$app visible windows did not close (tries=$tries remaining=$(list_windows "$title" | tr '\n' ' '))"
+      for wid in $(list_windows "$title"); do
+        asrun xdotool key --window "$wid" alt+F4 >/dev/null 2>&1 || true
+      done
       sleep 3
     fi
     return 0

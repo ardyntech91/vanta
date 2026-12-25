@@ -177,8 +177,8 @@ app_pids() {
 }
 
 # Print X window ids that belong to the given executable and are big enough
-# to be its main window. Minimized windows are included because the lookup is
-# by process id, not by visible title.
+# to be its main window. app_windows includes minimized/hidden windows;
+# app_visible_windows returns only currently visible ones.
 app_windows() {
   exe=$1
   command -v xdotool >/dev/null 2>&1 || return 0
@@ -196,20 +196,56 @@ app_windows() {
   done | sort -u
 }
 
-# Bring an existing main window of the app to the front and make it active.
-# Do not use --sync: a window manager that delays focus must not make the
-# menu click hang. Map the window first so a minimized window is restored.
-activate_app_window() {
+app_visible_windows() {
+  exe=$1
+  command -v xdotool >/dev/null 2>&1 || return 0
+  for pid in $(app_pids "$exe"); do
+    for wid in $(timeout 5 xdotool search --onlyvisible --pid "$pid" 2>/dev/null); do
+      case "$wid" in ''|*[!0-9]*) continue ;; esac
+      geo=$(timeout 5 xdotool getwindowgeometry --shell "$wid" 2>/dev/null) || continue
+      w=$(printf '%s\n' "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(printf '%s\n' "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      [ "$w" -ge 240 ] && [ "$h" -ge 160 ] || continue
+      echo "$wid"
+    done
+  done | sort -u
+}
+
+# PIDs of the real Windows .exe processes (not launcher scripts or Wine
+# helper processes).
+app_real_pids() {
+  target=$(exe_base_lc "$1")
+  for pid in $(app_pids "$1"); do
+    cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | tr 'A-Z' 'a-z')
+    if printf '%s' "$cmd" | grep -Fq "\\$target"; then
+      echo "$pid"
+    fi
+  done
+}
+
+# A visible window is already open: raise it and try to focus it. Do not
+# block on focus, some window managers apply focus-stealing prevention.
+activate_visible_window() {
+  exe=$1
+  for wid in $(app_visible_windows "$exe"); do
+    timeout 2 xdotool windowraise "$wid" >/dev/null 2>&1 || true
+    timeout 2 xdotool windowactivate "$wid" >/dev/null 2>&1 || true
+    return 0
+  done
+  return 1
+}
+
+# Restore one minimized or hidden main window of an app that has exactly one
+# process and one window. Returns 1 if it did not become visible.
+restore_app_window() {
   exe=$1
   for wid in $(app_windows "$exe"); do
     timeout 2 xdotool windowmap "$wid" >/dev/null 2>&1 || true
     timeout 2 xdotool windowraise "$wid" >/dev/null 2>&1 || true
     timeout 2 xdotool windowactivate "$wid" >/dev/null 2>&1 || true
     sleep 0.4
-    active=$(timeout 2 xdotool getactivewindow 2>/dev/null | head -n 1)
-    for aw in $(app_windows "$exe"); do
-      [ "$active" = "$aw" ] && return 0
-    done
     wpid=$(timeout 2 xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
     if [ -n "$wpid" ] && timeout 2 xdotool search --onlyvisible --pid "$wpid" 2>/dev/null | grep -qx "$wid"; then
       return 0
@@ -276,15 +312,16 @@ run_app() {
   # has one; if it is only a background/tray process, stop that app cleanly
   # and start a fresh instance.
   if [ "$#" -eq 0 ] && [ -n "$(app_pids "$win_exe")" ]; then
-    i=0
-    while [ "$i" -lt 3 ]; do
-      if activate_app_window "$win_exe"; then
-        echo "Vanta Windows Apps: bringing the running $(exe_base_lc "$win_exe") window to the front."
-        return 0
-      fi
-      sleep 0.5
-      i=$((i + 1))
-    done
+    if activate_visible_window "$win_exe"; then
+      echo "Vanta Windows Apps: bringing the running $(exe_base_lc "$win_exe") window to the front."
+      return 0
+    fi
+    real_count=$(app_real_pids "$win_exe" | wc -l | tr -d ' ')
+    win_count=$(app_windows "$win_exe" | wc -l | tr -d ' ')
+    if [ "$real_count" -eq 1 ] && [ "$win_count" -eq 1 ] && restore_app_window "$win_exe"; then
+      echo "Vanta Windows Apps: bringing the running $(exe_base_lc "$win_exe") window to the front."
+      return 0
+    fi
     echo "Vanta Windows Apps: $(exe_base_lc "$win_exe") is in the background; restarting it."
     kill_app_tree "$win_exe"
   fi
