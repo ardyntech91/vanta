@@ -289,8 +289,8 @@ In the before-fix VM run (released ISO, QEMU 4 GB RAM, 2 CPUs):
 
 ### After the fix (installed Vanta, UEFI 1920×1080, QEMU 4 GB RAM, 2 CPUs)
 
-Final run **51728379118** passed the relaunch job on 2026-12-25, together
-with both boot tests and both install tests. The relaunch test installs all
+Run **51728379118** passed the relaunch job on 2026-12-25, together with both
+boot tests and both install tests (Piece 21). The relaunch test installs all
 five catalog Windows apps through the Vanta Apps window, launches each from its
 menu entry, logs out and back in, reboots the same virtual disk, and launches
 all five again. It never runs `wineserver -k` or `pkill` between launches.
@@ -387,30 +387,138 @@ Steam installed, first launch, after reboot:
 
 ![Steam opens from the menu after reboot](winapp-relaunch-steam-after-reboot.png)
 
+### Piece 22: every menu click, second launch after logout, and Steam timing
+
+The `wine-relaunch-test` job passed in run **51769995019** on 2026-12-25
+(UEFI 1920×1080, QEMU 4 GB RAM, 2 CPUs). All five apps open on the first menu
+click, on a click while minimized, on a second launch after close, after logout
+and after reboot. The test records 32 first-phase checks and 6 reboot checks
+with 0 failures and saves screenshots and timings for each step.
+
+What changed in `vanta-windows-apps run`:
+
+- With no extra arguments, it scans only processes whose environment has this
+  exact `WINEPREFIX`. Launcher helper subshells are excluded.
+- If the app has a visible main window, it maps (for minimized windows),
+  raises and focuses that window without blocking on focus.
+- If there is no visible window but exactly one real app process and one main
+  window, it maps and restores that window.
+- If the app is only a background process, or has more than one process or
+  window, it kills only that app's process tree in this prefix and starts a
+  fresh copy. This prevents duplicate instances after VLC/Steam leave a
+  process behind.
+- Direct path conversion replaces the old `winepath` call for
+  `$WINEPREFIX/drive_c` paths.
+
+| Timings from run 51769995019 | 7-Zip | Notepad++ | Firefox | VLC | Steam |
+|---|---|---|---|---|---|
+| First launch from menu | 2.1 s | 3.1 s | 6.5 s | 3.2 s | 82.4 s (first Valve update) |
+| Click while window minimized | 3.2 s | 2.1 s | 9.5 s | 4.3 s | 11.2 s |
+| Second launch after close | 2.1 s | 3.1 s | 1.2 s | 3.1 s | 3.2 s |
+| After logout and login | 2.1 s | 3.1 s | 2.2 s | 2.1 s | 3.2 s |
+| After reboot | 3.1 s | 3.1 s | 2.2 s | 2.1 s | 3.3 s |
+
+Second-click behavior, old plain Wine vs fixed menu click:
+
+- **VLC:** close leaves 1 VLC background process alive (visible windows=0).
+  Before the fix, a plain `wine` second click while that process was alive
+  opened 1 visible window in 2.1 s but left 2 VLC processes running
+  (`outcome=one_window; visible main windows=1; app processes=2`). After the
+  fix, the menu click sees the background process, kills only that app's
+  process tree and starts fresh: 1 visible window and 1 VLC process in 3.1 s.
+  The fixed second click is checked for exactly 1 stable window and 1 process
+  (`wine-relaunch-vlc-second-single`).
+- **Steam:** in this VM, Steam closed all its `steam.exe` processes when the
+  last main window closed (first launch exited 1 s after close; a warm
+  restart also exited 0 s after close). A background-only Steam process could
+  not be reproduced, so the Steam legacy probe ran with 0 background
+  processes; that part of the original premise is **not proven** by this run.
+  Before the fix, a plain `wine` launch with no background process opened
+  1 window in 3.2 s and left 2 `steam.exe` processes. After the fix, the menu
+  click opened 1 stable window with 1 `steam.exe` process in 3.2 s. Clicking
+  the menu while the Steam window is minimized also brought back 1 visible
+  window in 11.2 s. The test no longer treats a Steam process left behind by a
+  splash-window change as a background app.
+- **7-Zip, Notepad++ and Firefox:** each exits all its processes after the
+  last window closes. Second launch and after-logout launch all passed; the
+  open-click test restores minimized windows to 1 visible window.
+- Close is now repeated in a loop (up to 3 windows) so a splash window that
+  turns into the main window cannot leave a visible window open.
+
+Steam first-launch timing, before and after:
+
+- Before (Piece 21) Steam first launch took **81.0 s**.
+- After (run 51769995019) it took **82.4 s**; earlier instrumented runs took
+  75.4 s and 82.3 s. The spread is network/extraction variance, not a code
+  speedup. The honest after number is no faster than before.
+- `steam-first-logs.txt` shows the first `steam.exe` process appeared 1.3 s
+  after the menu click. The visible window appeared 81.1 s after that process,
+  82.4 s after the menu click. The Steam directory grew from 7,288 KiB to
+  1,878,080 KiB.
+- Steam's own `bootstrap_log.txt` takes the rest: first update of 336,229 KB
+  (download about 4 s, extract 25 s, install 4 s), then a second update of
+  256,733 KB (download 3 s, extract 24 s, install 13 s), then client startup
+  about 4 s. About 80 of the 82 s is Valve updating its own client; the
+  Vanta wrapper's own launch overhead is about 1.3 s. There is no avoidable
+  wrapper wait left to cut; the test keeps the instrumentation and logs.
+
+New screenshots:
+
+![7-Zip after a menu click while minimized](winapp-relaunch-7zip-open-click.png)
+
+![Notepad++ after a menu click while minimized](winapp-relaunch-notepadpp-open-click.png)
+
+![Firefox after a menu click while minimized](winapp-relaunch-firefox-open-click.png)
+
+![Firefox opens again on the second launch after close](winapp-relaunch-firefox-second.png)
+
+![Firefox opens after logout and login](winapp-relaunch-firefox-after-logout.png)
+
+![VLC after a menu click while minimized](winapp-relaunch-vlc-open-click.png)
+
+![VLC old plain-wine second click while a background process was alive](winapp-relaunch-vlc-legacy-second.png)
+
+![VLC fixed second click with one window and one process](winapp-relaunch-vlc-second.png)
+
+![VLC opens after logout and login](winapp-relaunch-vlc-after-logout.png)
+
+![Steam after a menu click while minimized](winapp-relaunch-steam-open-click.png)
+
+![Steam old plain-wine second click](winapp-relaunch-steam-legacy-second.png)
+
+![Steam fixed second click with one window and one process](winapp-relaunch-steam-second.png)
+
+![Steam opens after logout and login](winapp-relaunch-steam-after-logout.png)
+
 ### What is still rough or not tested
 
 - The after-fix timings come from the installed system; the before-fix timings
   come from the live ISO. Both used QEMU with 4 GB RAM and 2 CPUs, but they are
   not the same boot type.
-- Firefox, VLC and Steam were tested for first launch and after reboot only.
-  Second launch after close and after logout was tested for 7-Zip and
-  Notepad++ only.
-- VLC and Steam leave a background Wine process after their window closes.
-  The test treats that as normal close-to-tray/background behavior; it does
-  not prove that clicking the menu again while they are still in the
-  background opens a second window.
-- Steam's first launch after install took 81 s on this VM; after reboot it
-  opened in 4.3 s. The first start initializes Steam's own files.
-- The first Windows app install still needs about 31 s while Wine creates its
-  prefix. Later installs take about 5–21 s in this VM.
-- The logout step in the test sometimes waits 50 s for autologin and then
-  restarts the login screen (SDDM). It logged back in and all apps launched
-  afterwards.
+- Steam did not keep a background-only process alive in run 51769995019, so
+  the old vs fixed second click **with a background Steam process alive** is
+  not proven here. Fixed second launch, minimized-window click, open click and
+  after-logout launch did pass for Steam.
+- VLC leaves 1 background process after its window closes; the fixed menu
+  click kills that process tree and starts fresh. A clean VLC close still
+  leaves the process alive for 25 s by design (normal VLC background
+  behavior).
+- Steam's first launch still takes about 75–82 s because Valve downloads and
+  extracts two client updates on the first run. The Vanta wrapper overhead is
+  about 1.3 s; the rest is Valve, so the time was measured and explained, not
+  reduced.
+- Steam's first-run download timing depends on Valve's CDN and VM CPU speed;
+  the 81.0 s before and 82.4 s after are not a controlled microbenchmark.
+- Open-click while minimized for Firefox and Steam took 9.5 s and 11.2 s
+  because the app was restored/restarted; the other apps took 2–4 s. All
+  returned 1 visible window.
+- The logout step in the test still sometimes waits 50 s for autologin and
+  then restarts SDDM. It logged back in and all apps launched afterwards.
 - Only Wine apps installed by Vanta Apps were tested. Apps installed inside
   Bottles have their own bottle settings and were not part of this test.
-- In the same final run (51728379118), the BIOS and UEFI boot tests passed,
-  both installed-system self-tests passed 132 checks with 0 failures, and
-  both reboot persistence reports passed 44 checks with 0 failures.
+- Run 51769995019 passed the `wine-relaunch-test` job with 32 first-phase
+  checks and 6 after-reboot checks, 0 failures. The boot tests and the two
+  install-system self-tests are separate jobs in the same workflow.
 
 ## Limits of the test
 
