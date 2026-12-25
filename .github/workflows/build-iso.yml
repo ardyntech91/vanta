@@ -123,7 +123,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vanta-iso-part2
-          path: vanta/vanta-iso.part1
+          path: vanta/vanta-iso.part2
           retention-days: 14
           if-no-files-found: error
 
@@ -324,7 +324,12 @@ jobs:
           sudo apt-get install -y -qq qemu-system-x86 qemu-utils netpbm tesseract-ocr ovmf >/dev/null
           qemu-system-x86_64 --version | head -n 1
           ls -l /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd
-          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; echo "KVM is ready."; else echo "No /dev/kvm: QEMU will use slow software emulation."; fi
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            echo "KVM is ready."
+          else
+            echo "No /dev/kvm: QEMU will use slow software emulation."
+          fi
 
       - name: Install Vanta to a virtual disk and boot the installed system (${{ matrix.name }})
         continue-on-error: true
