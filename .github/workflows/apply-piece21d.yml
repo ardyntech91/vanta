@@ -1,0 +1,26 @@
+name: Apply Piece 21d
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798168838.0ebad9519edeae40/wvA8PgY5SQKz/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo '603339cd80fce586b888e203213dec5625659e760855c641acdb9eb82c4b7605  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          chmod +x vanta/config/includes.chroot/usr/local/bin/vanta-apps vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          python3 -m py_compile vanta/config/includes.chroot/usr/local/bin/vanta-apps
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add vanta/config/includes.chroot/usr/local/bin/vanta-apps vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          git diff --cached --check
+          git commit -m 'fix: find Steam.exe case-insensitively for menu entry; allow VLC background close in relaunch test'
+          git push origin HEAD:main
