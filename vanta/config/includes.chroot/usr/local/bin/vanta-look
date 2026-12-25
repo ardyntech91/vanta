@@ -1407,6 +1407,7 @@ def cc_css(accent):
     .cc-desc { font-size: 11px; color: #9389ad; }
     .cc-row-label { font-size: 12px; font-weight: 600; color: #d9d0ee; }
     .cc-value { font-size: 13px; font-weight: 700; color: #22D3EE; min-width: 52px; }
+    .cc-theme-meta { font-size: 10px; font-weight: 600; color: #22D3EE; }
     .cc-choice { background-color: #1e1830; color: #cfc5e6; border: 1px solid #2f2747; border-radius: 9px; padding: 6px 11px; font-size: 12px; font-weight: 600; }
     .cc-choice:hover { background-color: #2a2142; color: #ffffff; border-color: #22D3EE; }
     .cc-choice.active { background-color: %(accent)s; color: #0b0b12; border-color: %(accent)s; }
@@ -1454,8 +1455,8 @@ def control_centre():
     class ControlCentre(Gtk.Window):
         def __init__(self):
             super().__init__(title="Vanta Control Centre")
-            self.set_default_size(960, 680)
-            self.set_size_request(960, 680)
+            self.set_default_size(940, 660)
+            self.set_size_request(940, 660)
             self.set_position(Gtk.WindowPosition.CENTER)
             self.get_style_context().add_class("vanta-cc")
             self.loading = True
@@ -1506,7 +1507,8 @@ def control_centre():
                 d = Gtk.Label(label=desc, xalign=0)
                 d.get_style_context().add_class("cc-desc")
                 d.set_line_wrap(True)
-                d.set_max_width_chars(78)
+                d.set_max_width_chars(72)
+                d.set_justify(Gtk.Justification.LEFT)
                 box.pack_start(d, False, False, 0)
             return box
 
@@ -1575,7 +1577,7 @@ def control_centre():
 
             side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             side.get_style_context().add_class("cc-sidebar")
-            side.set_size_request(206, -1)
+            side.set_size_request(188, -1)
             outer.pack_start(side, False, False, 0)
 
             brand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -1628,7 +1630,7 @@ def control_centre():
 
             main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
             main.get_style_context().add_class("cc-main")
-            main.set_border_width(20)
+            main.set_border_width(18)
             outer.pack_start(main, True, True, 0)
 
             head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
@@ -1651,7 +1653,7 @@ def control_centre():
             self.status = Gtk.Label(label="Ready. Every change applies now and stays after restart.", xalign=0)
             self.status.get_style_context().add_class("cc-status")
             self.status.set_line_wrap(True)
-            self.status.set_max_width_chars(86)
+            self.status.set_max_width_chars(72)
             main.pack_start(self.status, False, False, 0)
 
         def build_themes_page(self):
@@ -1659,9 +1661,9 @@ def control_centre():
             intro = Gtk.Label(label="One click sets the accent, wallpaper, motion, window corners and panel together. Every value still has its own control on the other pages.", xalign=0)
             intro.get_style_context().add_class("cc-desc")
             intro.set_line_wrap(True)
-            intro.set_max_width_chars(80)
+            intro.set_max_width_chars(72)
             page.pack_start(intro, False, False, 0)
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             row.set_homogeneous(True)
             for theme in CC_THEMES:
                 btn = Gtk.Button()
@@ -1671,7 +1673,7 @@ def control_centre():
                 prev = Gtk.Box()
                 prev.get_style_context().add_class("cc-theme-preview")
                 prev.get_style_context().add_class("cc-preview-" + theme["id"])
-                prev.set_size_request(-1, 92)
+                prev.set_size_request(-1, 84)
                 inner.pack_start(prev, False, False, 0)
                 name = Gtk.Label(label=theme["name"], xalign=0)
                 name.get_style_context().add_class("cc-theme-name")
@@ -1679,11 +1681,13 @@ def control_centre():
                 tag = Gtk.Label(label=theme["tagline"], xalign=0)
                 tag.get_style_context().add_class("cc-desc")
                 tag.set_line_wrap(True)
-                tag.set_max_width_chars(28)
-                tag.set_size_request(-1, 44)
+                tag.set_max_width_chars(24)
+                tag.set_size_request(-1, 46)
                 inner.pack_start(tag, False, False, 0)
                 meta = Gtk.Label(label="Accent · Wallpaper · Motion · Corners", xalign=0)
-                meta.get_style_context().add_class("cc-value")
+                meta.get_style_context().add_class("cc-theme-meta")
+                meta.set_line_wrap(True)
+                meta.set_max_width_chars(24)
                 inner.pack_start(meta, False, False, 0)
                 btn.add(inner)
                 btn.connect("clicked", self.on_theme_clicked, theme["id"])
@@ -1695,7 +1699,7 @@ def control_centre():
             self.theme_summary = Gtk.Label(label="", xalign=0)
             self.theme_summary.get_style_context().add_class("cc-value")
             self.theme_summary.set_line_wrap(True)
-            self.theme_summary.set_max_width_chars(78)
+            self.theme_summary.set_max_width_chars(70)
             card.pack_start(self.theme_summary, False, False, 0)
             page.pack_start(card, False, False, 0)
             return page

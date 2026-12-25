@@ -31,6 +31,7 @@ say() {
 pass() { say "PASS|$1|$2"; }
 fail() { say "FAIL|$1|$2"; }
 info() { say "INFO|$1|$2"; }
+dbg() { printf 'VANTA-CC-TEST|DEBUG|%s\n' "$*" >> /dev/ttyS0 2>/dev/null || true; }
 
 now_ms() { date +%s%3N; }
 say "START|vanta-control-centre-test $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -132,7 +133,7 @@ wait_window() {
   return 1
 }
 
-look_get() { asrun /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
+look_get() { asrun /usr/bin/timeout 10 /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
 wait_val() {
   k=$1
   want=$2
@@ -168,24 +169,27 @@ click_ctl() {
   c=$(layout_coords "$n")
   x=${c% *}
   y=${c#* }
-  asrun xdotool windowactivate "$CC_WID" >/dev/null 2>&1 || true
+  asrun /usr/bin/timeout 10 xdotool windowactivate "$CC_WID" >/dev/null 2>&1 || true
   sleep 0.05
-  asrun xdotool mousemove --window "$CC_WID" "$x" "$y" click 1
+  asrun /usr/bin/timeout 10 xdotool mousemove --window "$CC_WID" "$x" "$y" click 1
   return 0
 }
 click_wait() {
+  dbg "click_wait $1/$2 start"
   rm -f /tmp/vanta-cc-click-mark
   touch /tmp/vanta-cc-click-mark
-  click_ctl "$1" "$2" || return 1
+  click_ctl "$1" "$2" || { dbg "click_wait $1/$2 click-failed"; return 1; }
   i=0
   while [ "$i" -lt 2400 ]; do
     if [ -f "$LAYOUT" ] && [ "$LAYOUT" -nt /tmp/vanta-cc-click-mark ]; then
       sleep 0.15
+      dbg "click_wait $1/$2 done"
       return 0
     fi
     sleep 0.1
     i=$((i + 1))
   done
+  dbg "click_wait $1/$2 timeout"
   return 0
 }
 goto_page() {
@@ -270,6 +274,7 @@ req_shot cc-themes-before >/dev/null 2>&1 || true
 # ---------- Themes page: three one-click theme presets ----------
 theme_click_wait() {
   tag=$1
+  dbg "theme_click_wait $tag start"
   rm -f /tmp/vanta-cc-theme-mark
   touch /tmp/vanta-cc-theme-mark
   click_ctl themes "theme_$tag" || true
@@ -279,6 +284,7 @@ theme_click_wait() {
     sleep 0.1
     i=$((i + 1))
   done
+  dbg "theme_click_wait $tag done"
   sleep 0.4
 }
 
@@ -307,7 +313,8 @@ theme_check() {
   scheme=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
   factor=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
   ksz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
-  live_wp=""; i=0; while [ "$i" -lt 100 ]; do live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//'); case "$live_wp" in *"$want_wp".png*) break ;; esac; sleep 0.1; i=$((i + 1)); done
+  case "$want_wp" in vanta-dark) want_wallimg="vanta-wallpaper.png" ;; *) want_wallimg="$want_wp.png" ;; esac
+  live_wp=""; i=0; while [ "$i" -lt 100 ]; do live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//'); case "$live_wp" in *"$want_wallimg"*) break ;; esac; sleep 0.1; i=$((i + 1)); done
   lock_wp=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
   bad=""
   [ "$(look_get accent)" = "$want_acc" ] || bad="$bad accent=$(look_get accent)"
@@ -320,8 +327,8 @@ theme_check() {
   [ "$ksz" = "$want_rad" ] || bad="$bad kwinrc=$ksz"
   case "$pst" in "$want_panel"*) : ;; *) bad="$bad panel=$pst" ;; esac
   [ "$(look_get sound_volume)" = "$want_vol" ] || bad="$bad vol=$(look_get sound_volume)"
-  case "$live_wp" in *"$want_wp".png*) : ;; *) bad="$bad live_wp=$live_wp" ;; esac
-  case "$lock_wp" in *"$want_wp".png*) : ;; *) bad="$bad lock_wp=$lock_wp" ;; esac
+  case "$live_wp" in *"$want_wallimg"*) : ;; *) bad="$bad live_wp=$live_wp" ;; esac
+  case "$lock_wp" in *"$want_wallimg"*) : ;; *) bad="$bad lock_wp=$lock_wp" ;; esac
   if [ "$want_acc" = cyan ]; then
     [ "$acc_cfg" = "34,211,238" ] && [ "$sel_cfg" = "34,211,238" ] || bad="$bad accent_rgb=$acc_cfg/$sel_cfg"
   else
@@ -559,13 +566,18 @@ fi
 # Sound volume.
 req_shot cc-sound-volume-before >/dev/null 2>&1 || true
 i=0
+dbg "volume-click-start val=$(look_get sound_volume)"
 while [ "$i" -lt 3 ]; do
+  dbg "volume-click-$i-before"
   click_ctl system sound_volume_dec || true
+  dbg "volume-click-$i-after val=$(look_get sound_volume)"
   sleep 0.25
   i=$((i + 1))
 done
 wait_val sound_volume 55 200 || true
-out_vol=$(asrun /usr/local/bin/vanta-look play-sound open 2>&1)
+dbg "volume-wait-done val=$(look_get sound_volume)"
+out_vol=$(asrun /usr/bin/timeout 30 /usr/local/bin/vanta-look play-sound open 2>&1)
+dbg "volume-play-done out=$out_vol"
 log_vol=$(tail -n 5 "$LIVE_HOME/.config/vanta/look-sound.log" 2>/dev/null | grep ' open enabled=on volume=55 ' | tail -n 1)
 scaled="$LIVE_HOME/.cache/vanta/sounds/open-55.wav"
 req_shot cc-sound-volume-after >/dev/null 2>&1 || true
