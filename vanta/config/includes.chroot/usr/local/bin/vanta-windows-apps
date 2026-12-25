@@ -177,35 +177,41 @@ app_pids() {
 }
 
 # Print X window ids that belong to the given executable and are big enough
-# to be its main window. Minimized windows are included.
+# to be its main window. Minimized windows are included because the lookup is
+# by process id, not by visible title.
 app_windows() {
-  target=$(exe_base_lc "$1")
+  exe=$1
   command -v xdotool >/dev/null 2>&1 || return 0
-  for wid in $(xdotool search --name '.*' 2>/dev/null); do
-    case "$wid" in ''|*[!0-9]*) continue ;; esac
-    geo=$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null) || continue
-    w=$(printf '%s\n' "$geo" | sed -n 's/^WIDTH=//p')
-    h=$(printf '%s\n' "$geo" | sed -n 's/^HEIGHT=//p')
-    case "$w" in ''|*[!0-9]*) continue ;; esac
-    case "$h" in ''|*[!0-9]*) continue ;; esac
-    [ "$w" -ge 240 ] && [ "$h" -ge 160 ] || continue
-    wpid=$(xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
-    [ -n "$wpid" ] || continue
-    cmd=$(tr '\0' ' ' < "/proc/$wpid/cmdline" 2>/dev/null | tr 'A-Z' 'a-z')
-    if printf '%s' "$cmd" | grep -Fq "\\$target" || printf '%s' "$cmd" | grep -Fq "/$target"; then
+  for pid in $(app_pids "$exe"); do
+    for wid in $(timeout 5 xdotool search --pid "$pid" 2>/dev/null); do
+      case "$wid" in ''|*[!0-9]*) continue ;; esac
+      geo=$(timeout 5 xdotool getwindowgeometry --shell "$wid" 2>/dev/null) || continue
+      w=$(printf '%s\n' "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(printf '%s\n' "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      [ "$w" -ge 240 ] && [ "$h" -ge 160 ] || continue
       echo "$wid"
-    fi
-  done
+    done
+  done | sort -u
 }
 
 # Bring an existing main window of the app to the front and make it active.
+# Do not use --sync: a window manager that delays focus must not make the
+# menu click hang. Map the window first so a minimized window is restored.
 activate_app_window() {
   exe=$1
   for wid in $(app_windows "$exe"); do
-    timeout 5 xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || continue
-    timeout 5 xdotool windowraise "$wid" >/dev/null 2>&1 || true
-    sleep 0.3
-    if timeout 5 xdotool getactivewindow 2>/dev/null | grep -qx "$wid"; then
+    timeout 2 xdotool windowmap "$wid" >/dev/null 2>&1 || true
+    timeout 2 xdotool windowraise "$wid" >/dev/null 2>&1 || true
+    timeout 2 xdotool windowactivate "$wid" >/dev/null 2>&1 || true
+    sleep 0.4
+    active=$(timeout 2 xdotool getactivewindow 2>/dev/null | head -n 1)
+    for aw in $(app_windows "$exe"); do
+      [ "$active" = "$aw" ] && return 0
+    done
+    wpid=$(timeout 2 xdotool getwindowpid "$wid" 2>/dev/null | head -n 1)
+    if [ -n "$wpid" ] && timeout 2 xdotool search --onlyvisible --pid "$wpid" 2>/dev/null | grep -qx "$wid"; then
       return 0
     fi
   done

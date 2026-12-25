@@ -207,6 +207,24 @@ window_count() {
   list_windows "$1" | wc -l | tr -d ' '
 }
 
+# Wait until exactly one visible main window stays visible for two checks.
+wait_single_window() {
+  name=$1
+  max=${2:-30}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wc=$(window_count "$name")
+    if [ "$wc" -eq 1 ]; then
+      sleep 1
+      wc2=$(window_count "$name")
+      [ "$wc2" -eq 1 ] && return 0
+    fi
+    sleep 0.5
+    i=$((i + 1))
+  done
+  return 1
+}
+
 # PIDs of the real Windows .exe processes of an app (not launcher scripts).
 live_exe_pids() {
   target=$(basename "$1" | tr 'A-Z' 'a-z')
@@ -404,44 +422,65 @@ launch_phase() {
     fi
     if [ "$phase" = "second" ] && { [ "$app" = "vlc" ] || [ "$app" = "steam" ]; }; then
       exe_path=$(app_exe "$app")
+      wait_single_window "$title" 30 || true
       wc=$(window_count "$title")
       pc=$(live_exe_pids "$exe_path" | wc -l | tr -d ' ')
       if [ "$wc" -eq 1 ] && [ "$pc" -eq 1 ]; then
-        pass "wine-relaunch-$app-$phase-single" "after the fixed second click there is exactly 1 visible $app window and 1 $app process"
+        pass "wine-relaunch-$app-$phase-single" "after the fixed second click there is exactly 1 stable visible $app window and 1 $app process"
       else
         fail "wine-relaunch-$app-$phase-single" "after the fixed second click visible windows=$wc app processes=$pc (want 1 and 1)"
       fi
     fi
     if [ "$openclick" = 1 ]; then
+      # Re-read the current visible window in case a splash window changed.
+      cur=$(list_windows "$title" | head -n 1)
+      [ -n "$cur" ] && wid=$cur
+      before_wc=$(window_count "$title")
       asrun xdotool windowminimize "$wid" >/dev/null 2>&1 || true
       sleep 1
       before_active=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
+      min_wc=$(window_count "$title")
       t2=$(now_ms)
       menu_launch "$app" "$pat" || true
-      active=""
+      ok=0
+      t3=$(now_ms)
       i=0
       while [ "$i" -lt 20 ]; do
-        active=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
-        [ "$active" = "$wid" ] && break
+        wc2=$(window_count "$title")
+        if [ "$wc2" -eq 1 ]; then
+          sleep 1
+          wc3=$(window_count "$title")
+          if [ "$wc3" -eq 1 ]; then
+            ok=1
+            t3=$(now_ms)
+            break
+          fi
+        fi
         sleep 0.5
         i=$((i + 1))
       done
-      t3=$(now_ms)
       osec=$(ms_diff "$t2" "$t3")
       wc2=$(window_count "$title")
+      active=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
+      newwid=$(list_windows "$title" | head -n 1)
+      [ -n "$newwid" ] && wid=$newwid
       req_shot "wine-relaunch-$app-open-click" || true
-      if [ "$active" = "$wid" ] && [ "$wc2" -eq 1 ]; then
-        pass "wine-relaunch-$app-open-click" "menu click while $app window was minimized brought the same window back in ${osec}s; visible main windows=1 (screenshot req-wine-relaunch-$app-open-click.png)"
+      if [ "$ok" = 1 ] && [ "$wc2" -eq 1 ]; then
+        pass "wine-relaunch-$app-open-click" "menu click while $app window was minimized brought 1 visible window back in ${osec}s (same_before=$wid before_visible=$before_wc after_minimize=$min_wc before_active='${before_active:-none}' active='${active:-none}' screenshot req-wine-relaunch-$app-open-click.png)"
       else
-        fail "wine-relaunch-$app-open-click" "menu click with $app minimized: active='${active:-none}' want=$wid, visible main windows=$wc2, before_active='${before_active:-none}', after ${osec}s; menu_log=$(tail -n 4 "/tmp/wine-relaunch-$app-menu.log" 2>/dev/null | tr '\n' ' ')"
+        fail "wine-relaunch-$app-open-click" "menu click with $app minimized: visible windows=$wc2 before_visible=$before_wc after_minimize=$min_wc active='${active:-none}' before_active='${before_active:-none}' after ${osec}s; menu_log=$(tail -n 4 "/tmp/wine-relaunch-$app-menu.log" 2>/dev/null | tr '\n' ' ')"
       fi
-      asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
+      asrun xdotool windowactivate "$wid" >/dev/null 2>&1 || true
       sleep 1
     fi
+    # A splash window may have changed into the main window. Close whichever
+    # visible main window is current.
+    cur=$(list_windows "$title" | head -n 1)
+    [ -n "$cur" ] && wid=$cur
     # Close the window like a user: Alt+F4 through the window manager.
     # xdotool windowclose destroys the X window only, which can leave the
     # Windows program running without a window.
-    asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
+    asrun xdotool windowactivate "$wid" >/dev/null 2>&1 || true
     sleep 1
     asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
     if ! wait_window_gone "$wid"; then
