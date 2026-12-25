@@ -252,6 +252,105 @@ Each Bottle from Bottles has its own prefix and settings.
 
 **A real Windows virtual machine:** needs a Windows licence. Not included in the zero-budget default.
 
+## Relaunch after close, logout and reboot
+
+### What was broken
+
+When Vanta Apps installed a Windows app, the Wine helper could leave stuck
+Wine background processes behind (`services.exe`, `winedevice.exe`,
+`plugplay.exe`, and a deadlocked Wine server). The next launch from the menu
+then hung instead of opening the app.
+
+In the before-fix VM run (released ISO, QEMU 4 GB RAM, 2 CPUs):
+
+| Before the fix | Result |
+|---|---|
+| 7-Zip install through Vanta Apps | 505.1 s (an earlier live run: 177.0 s) |
+| Notepad++ install through Vanta Apps | 235.0 s (an earlier live run: 90.0 s) |
+| Menu launch of 7-Zip after install | Hung; helper timed out after 30 s, still no window after a manual `wineserver -k` (113.8 s) |
+| Menu launch of Notepad++ after install | Hung before cleanup; opened in 17.0 s only after a manual `wineserver -k` |
+
+### What changed
+
+- `vanta-windows-apps` now stops stuck Wine processes after an install: it
+  runs `wineserver -k`, kills only processes whose environment has this exact
+  `WINEPREFIX`, and waits a bounded time for the Wine server. A failed or
+  timed-out install is cleaned up the same way, so the next try works.
+- First-time Wine prefix setup waits a bounded time and removes an incomplete
+  prefix if setup fails. It no longer waits forever.
+- `vanta-apps` creates a `vanta-wine-<app>.desktop` menu entry for catalog apps
+  and also fixes a Wine-generated entry that uses the wrong executable command.
+  Both entries start the app through `vanta-windows-apps run "<exe>"`.
+- A new installed-system test (`tools/wine-relaunch-test.sh` and
+  `vanta-wine-relaunch-test`, job `wine-relaunch-test`) installs 7-Zip and
+  Notepad++ through Vanta Apps, launches each from its menu entry, closes it,
+  launches again, logs out and back in, reboots the same disk, and launches
+  each again. The test never runs `wineserver -k` or `pkill` between launches.
+
+### After the fix (installed Vanta, UEFI 1920×1080, QEMU 4 GB RAM, 2 CPUs)
+
+Run 51682857901 passed the relaunch test on 2026-12-24:
+
+| Step | 7-Zip | Notepad++ |
+|---|---|---|
+| Install through Vanta Apps | 37.1 s (first app, includes Wine prefix creation) | 6.0 s |
+| Retry after a timed-out install (forced 9.4 s timeout) | 5.0 s | — |
+| First launch from menu | 2.1 s | 3.1 s |
+| Close, then second launch from menu | 2.1 s | 3.1 s |
+| After logout and login | 2.1 s | 3.1 s |
+| After reboot | 3.2 s | 3.1 s |
+
+Each app process exited within 0–1 s after the window closed. No stuck Wine
+processes remained after either install. Both apps opened real windows in
+every launch step.
+
+### Screenshots from the relaunch test
+
+7-Zip installed, first launch, second launch, after logout, after reboot:
+
+![Vanta Apps shows Done: 7-Zip is installed](winapp-relaunch-7zip-install.png)
+
+![7-Zip File Manager opens from the menu after install](winapp-relaunch-7zip-first.png)
+
+![7-Zip File Manager opens again after closing](winapp-relaunch-7zip-second.png)
+
+![7-Zip File Manager opens after logout and login](winapp-relaunch-7zip-after-logout.png)
+
+![7-Zip File Manager opens after reboot](winapp-relaunch-7zip-after-reboot.png)
+
+Notepad++ installed, first launch, second launch, after logout, after reboot:
+
+![Vanta Apps shows Done: Notepad++ is installed](winapp-relaunch-notepadpp-install.png)
+
+![Notepad++ opens from the menu after install](winapp-relaunch-notepadpp-first.png)
+
+![Notepad++ opens again after closing](winapp-relaunch-notepadpp-second.png)
+
+![Notepad++ opens after logout and login](winapp-relaunch-notepadpp-after-logout.png)
+
+![Notepad++ opens after reboot](winapp-relaunch-notepadpp-after-reboot.png)
+
+### What is still rough or not tested
+
+- The after-fix timings come from the installed system; the before-fix timings
+  come from the live ISO. Both used QEMU with 4 GB RAM and 2 CPUs, but they are
+  not the same boot type.
+- The menu relaunch test covers 7-Zip and Notepad++ only. Menu entries are also
+  created for Firefox, VLC and Steam, but their relaunch after close, logout and
+  reboot is not tested.
+- The first Windows app install still needs about 37 s while Wine creates its
+  prefix. Later installs take about 5–6 s in this VM.
+- The logout step in the test sometimes waits 50 s for autologin and then
+  restarts the login screen (SDDM). It logged back in and both apps launched
+  afterwards.
+- Only Wine apps installed by Vanta Apps were tested. Apps installed inside
+  Bottles have their own bottle settings and were not part of this test.
+- In the same run (51682857901), the BIOS install test passed, and the
+  installed-system self-test passed 130 checks with 0 failures on UEFI. The
+  UEFI install test failed one older reboot check (`reboot-panel-side`): after
+  reboot the side panel state was `left|72|true|none` while the saved settings
+  were `left/72/off/on`. The Windows app relaunch test is separate and passed.
+
 ## Limits of the test
 
 - Tested apps: Notepad++ 8.9.9.1, 7-Zip 23.01, Firefox (Windows installer), Google Chrome (official Linux package), VLC 3.0.24, Steam installer and 7zFM.exe through Choose your own .exe. Other Windows apps may fail; that is normal for Wine.
