@@ -477,7 +477,7 @@ if [ "$PHASE_ARG" = "after-reboot" ]; then
   launch_phase 7zip "7-zip|7zfm" "7-Zip" "7zFM" "after-reboot"
   launch_phase notepadpp "notepad\+\+" "Notepad" "" "after-reboot"
   launch_phase firefox "firefox|mozilla" "Firefox" "firefox" "after-reboot" 240
-  launch_phase vlc "vlc" "VLC" "vlc" "after-reboot" 180
+  launch_phase vlc "vlc" "VLC" "vlc" "after-reboot" 180 1
   launch_phase steam "steam" "Steam" "steam" "after-reboot" 300 1
   say "DONE|after-reboot"
   printf 'after-reboot\n' > "$HOST/wine-relaunch-reboot-done"
