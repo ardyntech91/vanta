@@ -1,0 +1,23 @@
+name: Apply Piece 21 docs
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply docs payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798180006.13dcd41b977635be/wMASP6FZbVoU/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo '53de0bb57075ec0b8a0cfb7f48d06c9e343369fe94dddf228f853b5b50a26642  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add docs/SELF-TEST.md docs/WINDOWS-APPS.md docs/winapp-relaunch-*.png
+          git diff --cached --check
+          git commit -m 'docs: record reboot persistence, login restore, and Firefox/VLC/Steam relaunch results [skip ci]'
+          git push origin HEAD:main
