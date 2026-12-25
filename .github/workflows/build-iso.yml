@@ -389,7 +389,24 @@ jobs:
             req-vanta-apps-steam-progress.png req-vanta-apps-steam-done.png req-vanta-apps-steam-app.png \
             req-vanta-apps-custom-choose.png req-vanta-apps-custom-progress.png req-vanta-apps-custom-done.png \
             req-vanta-apps-custom-app.png req-vanta-apps-offline.png req-vanta-apps-office-dialog.png \
-            req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png; do
+            req-vanta-apps-bottle.png req-vanta-apps-bottle-7zip.png \
+            req-cc-theme-cyan-before.png req-cc-theme-cyan-after.png \
+            req-cc-theme-midnight-before.png req-cc-theme-midnight-after.png \
+            req-cc-theme-violet-before.png req-cc-theme-violet-after.png \
+            req-cc-accent-before.png req-cc-accent-after.png \
+            req-cc-wallpaper-before.png req-cc-wallpaper-after.png \
+            req-cc-font-size-before.png req-cc-font-size-after.png \
+            req-cc-font-family-before.png req-cc-font-family-after.png \
+            req-cc-animation-before.png req-cc-animation-after.png \
+            req-cc-corner-radius-before.png req-cc-corner-radius-after.png \
+            req-cc-panel-side-before.png req-cc-panel-side-after.png \
+            req-cc-panel-size-before.png req-cc-panel-size-after.png \
+            req-cc-panel-autohide-before.png req-cc-panel-autohide-after.png \
+            req-cc-panel-visible-before.png req-cc-panel-visible-after.png req-cc-panel-visible-on-after.png \
+            req-cc-sound-enabled-before.png req-cc-sound-enabled-after.png \
+            req-cc-sound-volume-before.png req-cc-sound-volume-after.png \
+            req-cc-branding-before.png req-cc-branding-after.png \
+            req-cc-reset-before.png req-cc-reset-after.png req-cc-picked.png req-cc-picked-desktop.png; do
             test -s "install-test/second/$f" || { echo "Missing screenshot $f"; exit 1; }
           done
           echo "== Performance:"
@@ -416,6 +433,16 @@ jobs:
             look-wallpaper-custom look-wallpaper-bad look-fonts look-branding look-branding-on look-reset-everything; do
             grep -q "^PASS|$c|" install-test/second/share/report.txt || { echo "Missing Vanta Look setting check: $c"; exit 1; }
           done
+          echo "== Vanta Control Centre coverage:"
+          for c in control-centre-menu control-centre-open control-centre-theme-cyan control-centre-theme-midnight \
+            control-centre-theme-violet control-centre-accent control-centre-wallpaper control-centre-font-size \
+            control-centre-font-family control-centre-animation control-centre-corner-radius control-centre-panel-side \
+            control-centre-panel-size control-centre-panel-autohide control-centre-panel-visible \
+            control-centre-sound-enabled control-centre-sound-volume control-centre-branding control-centre-reset \
+            control-centre-picked; do
+            grep -q "^PASS|$c|" install-test/second/share/report.txt || { echo "Missing Vanta Control Centre check: $c"; exit 1; }
+          done
+          grep -q '^INFO|control-centre-timing-open|' install-test/second/share/report.txt || { echo "Missing Control Centre open timing"; exit 1; }
           echo "The install test passed."
 
   # Windows app relaunch test on an installed disk:
