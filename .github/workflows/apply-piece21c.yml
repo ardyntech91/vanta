@@ -1,0 +1,27 @@
+name: Apply Piece 21c
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          curl -fsSL 'https://tmpfiles.org/dl/1798165224.c4143573c7b746c5/wYAHP6v1fxye/payload.tar.gz' -o /tmp/payload.tar.gz
+          echo '22d9495df2f1fe3eb1ad22acbf8f30e4ce8df30130a6ec0f331654aab148e5d5  /tmp/payload.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/payload.tar.gz -C .
+          chmod +x vanta/config/includes.chroot/usr/local/bin/vanta-apps vanta/config/includes.chroot/usr/local/bin/vanta-look vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          python3 -m py_compile vanta/config/includes.chroot/usr/local/bin/vanta-apps vanta/config/includes.chroot/usr/local/bin/vanta-look
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          git config user.name 'Vanta Build'
+          git config user.email 'vanta@users.noreply.github.com'
+          git add vanta/config/includes.chroot/usr/local/bin/vanta-apps vanta/config/includes.chroot/usr/local/bin/vanta-look vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test vanta/config/includes.chroot/usr/local/bin/vanta-wine-relaunch-test
+          git diff --cached --check
+          git commit -m 'fix: wait for installed exe before menu entry, skip branding in login restore, prefer Vanta menu entries'
+          git push origin HEAD:main
