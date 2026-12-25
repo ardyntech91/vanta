@@ -1467,6 +1467,7 @@ def control_centre():
             self.switches = {}
             self.step_values = {}
             self._layout_source = 0
+            self._layout_backup = 0
             self.cfg = load_config()
             self.font_choices = cc_font_choices()
             self.provider = Gtk.CssProvider()
@@ -1836,7 +1837,15 @@ def control_centre():
                     GLib.source_remove(self._layout_source)
                 except Exception:
                     pass
+            if self._layout_backup:
+                try:
+                    GLib.source_remove(self._layout_backup)
+                except Exception:
+                    pass
             self._layout_source = GLib.timeout_add(160, self.write_layout)
+            # Second write after the page has been allocated and drawn, so slow
+            # machines still get every visible control in the layout file.
+            self._layout_backup = GLib.timeout_add(700, self.write_layout)
 
         def write_layout(self):
             self._layout_source = 0
