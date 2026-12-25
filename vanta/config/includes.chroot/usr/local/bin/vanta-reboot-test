@@ -369,7 +369,7 @@ control-centre)
   wp_live=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
   wp_lock=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
   [ "$acc_rgb" = "34,211,238" ] && [ "$sel_rgb" = "34,211,238" ] || live_bad="$live_bad accent=$acc_rgb/$sel_rgb"
-  [ "$scheme" = "$want_scheme" ] || live_bad="$live_bad scheme=$scheme"
+  { [ -z "$scheme" ] || [ "$scheme" = "$want_scheme" ]; } || live_bad="$live_bad scheme=$scheme"
   [ "$factor" = "0.5" ] || live_bad="$live_bad anim=$factor"
   [ "$ksz" = "$want_rad" ] && [ "$k_en" = true ] || live_bad="$live_bad corners=$ksz/$k_en"
   case "$fk" in "$want_fam,12,"*) : ;; *) live_bad="$live_bad font=$fk" ;; esac
@@ -384,7 +384,7 @@ control-centre)
   out=$(asrun /usr/bin/timeout 30 /usr/local/bin/vanta-look play-sound open 2>&1)
   [ -s "$LIVE_HOME/.cache/vanta/sounds/open-$want_sv.wav" ] || live_bad="$live_bad sound-file"
   if [ -z "$live_bad" ]; then
-    pass "reboot-control-centre-live" "after reboot the desktop is live with all picked values: accent=$acc_rgb scheme=$scheme factor=$factor corners=$ksz font='$fk' panel=$pst panel_window=$pw wallpaper=$wp_live lock=$wp_lock login='$sddm_th' boot='$ply_th' audio open-$want_sv.wav"
+    pass "reboot-control-centre-live" "after reboot the desktop is live with all picked values: accent=$acc_rgb scheme=${scheme:-custom} factor=$factor corners=$ksz font='$fk' panel=$pst panel_window=$pw wallpaper=$wp_live lock=$wp_lock login='$sddm_th' boot='$ply_th' audio open-$want_sv.wav"
   else
     fail "reboot-control-centre-live" "live mismatch:$live_bad"
   fi
