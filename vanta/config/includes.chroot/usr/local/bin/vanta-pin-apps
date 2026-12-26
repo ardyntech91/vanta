@@ -9,7 +9,10 @@ if ! command -v qdbus6 >/dev/null 2>&1; then
   echo "vanta-pin-apps: qdbus6 is not installed" >&2
   exit 1
 fi
-out=$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+i=0
+out=""
+while [ "$i" -lt 15 ]; do
+  out=$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
 var want = '$APPS'.split(',');
 var added = 0;
 panels().forEach(function(p) {
@@ -35,7 +38,11 @@ panels().forEach(function(p) {
 });
 print('VANTA_PIN_DONE ' + added);
 " 2>/dev/null)
-case "$out" in
-  *VANTA_PIN_DONE*) echo "$out" | tail -n 1; exit 0 ;;
-  *) echo "vanta-pin-apps: Plasma did not accept the pinned app list" >&2; exit 1 ;;
-esac
+  case "$out" in
+    *VANTA_PIN_DONE*) echo "$out" | grep 'VANTA_PIN_DONE' | tail -n 1; exit 0 ;;
+  esac
+  sleep 2
+  i=$((i + 1))
+done
+echo "vanta-pin-apps: Plasma did not accept the pinned app list" >&2
+exit 1

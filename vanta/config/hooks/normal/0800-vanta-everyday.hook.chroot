@@ -11,6 +11,8 @@ done
 if [ -f /etc/sudoers.d/vanta-update ]; then
   chown root:root /etc/sudoers.d/vanta-update
   chmod 0440 /etc/sudoers.d/vanta-update
-  visudo -cf /etc/sudoers.d/vanta-update >/dev/null
+  if [ -x /usr/sbin/visudo ]; then
+    /usr/sbin/visudo -cf /etc/sudoers.d/vanta-update >/dev/null
+  fi
 fi
 echo "Vanta: welcome, update, night light and clipboard helper files are ready."
