@@ -416,6 +416,7 @@ for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.
 done
 grep -q '^PERF|boot_grub_to_desktop_s|' "$OUT/second/share/report.txt" || { echo "Missing boot time measurement"; exit 1; }
 grep -q '^PERF|idle_ram_used_mb|' "$OUT/second/share/report.txt" || { echo "Missing idle RAM measurement"; exit 1; }
+grep -q '^PERF|app_launch_control_centre_cold_ms|' "$OUT/second/share/report.txt" || { echo "Missing app launch measurement"; exit 1; }
 grep -q '^PASS|winapp-' "$OUT/second/share/report.txt" || { echo "Missing Windows app test checks"; exit 1; }
 for c in vanta-apps-firefox-progress vanta-apps-firefox-done vanta-apps-firefox-install vanta-apps-firefox-app \
   vanta-apps-chrome-progress vanta-apps-chrome-done vanta-apps-chrome-install vanta-apps-chrome-app \
@@ -443,7 +444,7 @@ for c in control-centre-menu control-centre-open control-centre-theme-cyan contr
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Control Centre check: $c"; exit 1; }
 done
 grep -q '^INFO|control-centre-timing-open|' "$OUT/second/share/report.txt" || { echo "Missing Control Centre open timing"; exit 1; }
-for c in reg-app-launch reg-control-centre-pickers reg-accent-scheme reg-wallpaper; do
+for c in reg-app-launch reg-control-centre-pickers reg-accent-scheme reg-wallpaper reg-welcome reg-everyday-tools reg-updater; do
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing desktop regression check: $c"; exit 1; }
 done
 # ---------- phase 3: reboot persistence and real boot/login branding ----------

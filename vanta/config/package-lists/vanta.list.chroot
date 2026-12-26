@@ -29,7 +29,21 @@ winetricks
 
 # Flatpak and Bottles (Bottles is installed from Flathub by a build hook)
 flatpak
+plasma-discover
 plasma-discover-backend-flatpak
+packagekit
+
+# Everyday tools: file manager, screenshot, clipboard history, media keys,
+# Bluetooth/Wi-Fi panels, battery, brightness and night light support.
+dolphin
+kde-spectacle
+qlipper
+playerctl
+bluedevil
+plasma-nm
+plasma-pa
+powerdevil
+upower
 
 # Small KDE dialog tool, used by the Vanta Look and Vanta Windows Apps helpers
 kdialog

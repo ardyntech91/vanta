@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Night Light
+Comment=Turn warm evening screen colours on or off
+Exec=/usr/local/bin/vanta-nightlight toggle
+Icon=weather-clear-night
+Terminal=false
+Categories=Settings;
+Keywords=night;light;warm;colour;eye;

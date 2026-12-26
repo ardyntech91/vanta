@@ -1,0 +1,38 @@
+#!/bin/sh
+# Vanta Night Light: warm screen colours in the evening.
+# Writes KWin's NightColor settings in kwinrc and asks KWin to reload them.
+# Usage: vanta-nightlight on|off|toggle|status
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+get_active() {
+  kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z'
+}
+
+apply_active() {
+  val=$1
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kwinrc --group NightColor --key Mode Constant
+    kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3800
+    kwriteconfig6 --file kwinrc --group NightColor --key Active "$val"
+    qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+    qdbus6 org.kde.KWin /ColorCorrect org.kde.kwin.ColorCorrect.nightColorInfo >/dev/null 2>&1 || true
+    echo "Night Light: $val"
+    exit 0
+  fi
+  echo "Night Light: KWin settings tool is not installed" >&2
+  exit 1
+}
+
+cmd=${1:-status}
+case "$cmd" in
+  on) apply_active true ;;
+  off) apply_active false ;;
+  toggle)
+    if [ "$(get_active)" = true ]; then apply_active false; else apply_active true; fi
+    ;;
+  status)
+    if [ "$(get_active)" = true ]; then echo "on"; else echo "off"; fi
+    ;;
+  *) echo "usage: vanta-nightlight on|off|toggle|status" >&2; exit 2 ;;
+esac

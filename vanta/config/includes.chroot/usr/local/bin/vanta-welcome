@@ -1,0 +1,285 @@
+#!/usr/bin/python3
+"""Vanta Welcome, shown on the first login of an installed system.
+
+Pick a look (theme and wallpaper), pin the default apps to the taskbar and
+read the keyboard shortcuts. Everything can be changed later in Vanta
+Control Centre. The window writes /tmp/vanta-welcome-layout.tsv so the QEMU
+test can prove that every control is visible and in the right place.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+HOME = Path(os.environ.get("HOME", "/home/vanta"))
+MARKER = HOME / ".config" / "vanta-welcome-done"
+LAYOUT_FILE = Path("/tmp/vanta-welcome-layout.tsv")
+LOOK = "/usr/local/bin/vanta-look"
+PIN = "/usr/local/bin/vanta-pin-apps"
+
+THEMES = [
+    ("vanta-dark", "Vanta Dark", "Black base, violet accent"),
+    ("vanta-cyber", "Cyber", "Cyan accent, top panel"),
+    ("vanta-amethyst", "Amethyst", "Soft violet, rounder corners"),
+]
+WALLPAPERS = [
+    ("vanta-dark", "Vanta Dark"),
+    ("vanta-cyber", "Cyber"),
+    ("vanta-amethyst", "Amethyst"),
+]
+SHORTCUTS = [
+    ("shortcut_super", "Super", "Application menu"),
+    ("shortcut_terminal", "Ctrl+Alt+T", "Terminal"),
+    ("shortcut_files", "Super+E", "Files"),
+    ("shortcut_screenshot", "Print", "Screenshot"),
+    ("shortcut_region", "Shift+Print", "Region screenshot"),
+    ("shortcut_lock", "Super+L", "Lock screen"),
+]
+CSS = """
+window.vanta-welcome { background-color: #0B0B12; }
+.title { font-size: 30px; font-weight: 800; color: #F4F0FF; }
+.subtitle { font-size: 13px; color: #B8AED0; }
+.card { background-color: #14141F; border: 1px solid #2A2540; border-radius: 14px; padding: 14px; }
+.section-title { font-size: 15px; font-weight: 700; color: #22D3EE; margin-bottom: 6px; }
+.note { font-size: 12px; color: #B8AED0; }
+button.choice { background-image: none; background-color: #1B1830; color: #EDE9FE; border: 1px solid #3B3560; border-radius: 9px; padding: 7px 10px; font-weight: 600; }
+button.choice:hover { border-color: #8B5CF6; background-color: #24304A; }
+button.primary { background-image: none; background-color: #8B5CF6; color: #0B0B12; border-radius: 9px; padding: 9px 16px; font-weight: 800; }
+button.secondary { background-image: none; background-color: #1B1830; color: #67E8F9; border: 1px solid #22D3EE; border-radius: 9px; padding: 7px 12px; font-weight: 600; }
+.key { font-family: "DejaVu Sans Mono", monospace; font-size: 13px; font-weight: 800; color: #A78BFA; }
+.value { font-size: 13px; color: #EDE9FE; }
+.status { font-size: 12px; color: #67E8F9; }
+"""
+
+
+class WelcomeWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Welcome to Vanta")
+        self.set_default_size(900, 600)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.get_style_context().add_class("vanta-welcome")
+        self.layout_widgets = {}
+        self._layout_source = 0
+        self._backup = 0
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("map-event", self.on_map)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        outer.set_border_width(22)
+        self.add(outer)
+
+        title = Gtk.Label(label="Welcome to Vanta", xalign=0)
+        title.get_style_context().add_class("title")
+        outer.pack_start(title, False, False, 0)
+        sub = Gtk.Label(label="A fast, dark desktop with violet and cyan accents. Pick a look, then start.", xalign=0)
+        sub.get_style_context().add_class("subtitle")
+        outer.pack_start(sub, False, False, 0)
+
+        cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        outer.pack_start(cols, True, True, 0)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        cols.pack_start(left, True, True, 0)
+        cols.pack_start(right, True, True, 0)
+
+        # 1. Theme + wallpaper
+        look_card = self.card("1. Choose your look")
+        look_card.pack_start(self.note("Theme and accent"), False, False, 0)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for pid, name, tip in THEMES:
+            b = Gtk.Button(label=name)
+            b.set_tooltip_text(tip)
+            b.get_style_context().add_class("choice")
+            b.connect("clicked", self.on_theme, pid, name)
+            row.pack_start(b, True, True, 0)
+            self.reg("theme_" + pid, b)
+        look_card.pack_start(row, False, False, 4)
+
+        look_card.pack_start(self.note("Wallpaper"), False, False, 4)
+        row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        for pid, name in WALLPAPERS:
+            b = Gtk.Button(label=name)
+            b.get_style_context().add_class("choice")
+            b.connect("clicked", self.on_wallpaper, pid, name)
+            row2.pack_start(b, True, True, 0)
+            self.reg("wallpaper_" + pid, b)
+        look_card.pack_start(row2, False, False, 4)
+        left.pack_start(look_card, False, False, 0)
+
+        # 2. Pinned default apps
+        pin_card = self.card("2. Your everyday apps")
+        pin_card.pack_start(self.note("Firefox, Files, Terminal, Vanta Update and Vanta Control Centre are pinned to the taskbar."), False, False, 0)
+        pin_btn = Gtk.Button(label="Pin my apps")
+        pin_btn.get_style_context().add_class("secondary")
+        pin_btn.connect("clicked", self.on_pin)
+        pin_card.pack_start(pin_btn, False, False, 6)
+        self.reg("pin_apps", pin_btn)
+        left.pack_start(pin_card, False, False, 0)
+
+        # 3. Keyboard shortcuts sheet
+        sheet = self.card("Keyboard shortcuts")
+        grid = Gtk.Grid(column_spacing=18, row_spacing=7)
+        for idx, (wid, keys, desc) in enumerate(SHORTCUTS):
+            k = Gtk.Label(label=keys, xalign=0)
+            k.get_style_context().add_class("key")
+            v = Gtk.Label(label=desc, xalign=0)
+            v.get_style_context().add_class("value")
+            grid.attach(k, 0, idx, 1, 1)
+            grid.attach(v, 1, idx, 1, 1)
+            self.reg(wid, k)
+            self.reg(wid + "_desc", v)
+        sheet.pack_start(grid, False, False, 2)
+        self.reg("shortcuts_sheet", sheet)
+        right.pack_start(sheet, False, False, 0)
+
+        done_note = Gtk.Label(label="You can change any of this later in Vanta Control Centre.", xalign=0)
+        done_note.set_line_wrap(True)
+        done_note.get_style_context().add_class("note")
+        right.pack_start(done_note, False, False, 0)
+        self.status = Gtk.Label(label="", xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.get_style_context().add_class("status")
+        right.pack_start(self.status, False, False, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        footer.set_halign(Gtk.Align.END)
+        done = Gtk.Button(label="Get started")
+        done.get_style_context().add_class("primary")
+        done.connect("clicked", self.on_done)
+        footer.pack_end(done, False, False, 0)
+        self.reg("welcome_done", done)
+        outer.pack_end(footer, False, False, 0)
+
+        self.show_all()
+
+    def card(self, title):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.get_style_context().add_class("card")
+        lab = Gtk.Label(label=title, xalign=0)
+        lab.get_style_context().add_class("section-title")
+        box.pack_start(lab, False, False, 0)
+        return box
+
+    def note(self, text):
+        lab = Gtk.Label(label=text, xalign=0)
+        lab.set_line_wrap(True)
+        lab.get_style_context().add_class("note")
+        return lab
+
+    def reg(self, name, widget):
+        self.layout_widgets[name] = widget
+
+    def run(self, args, timeout=150):
+        try:
+            p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+            return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+        except Exception as exc:
+            return 1, "", str(exc)
+
+    def on_theme(self, _btn, pid, name):
+        self.status.set_text("Applying %s..." % name)
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        rc, out, err = self.run([LOOK, "apply", pid])
+        if rc == 0:
+            self.status.set_text("%s is on. Theme, accent and wallpaper are saved." % name)
+        else:
+            self.status.set_text("Could not apply %s: %s" % (name, err or out or "failed"))
+
+    def on_wallpaper(self, _btn, pid, name):
+        self.status.set_text("Setting %s wallpaper..." % name)
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        rc, out, err = self.run([LOOK, "set", "wallpaper_preset", pid])
+        if rc == 0:
+            self.status.set_text("Wallpaper set to %s. It stays after restart." % name)
+        else:
+            self.status.set_text("Could not set wallpaper: %s" % (err or out or "failed"))
+
+    def on_pin(self, _btn):
+        rc, out, err = self.run([PIN], timeout=30)
+        if rc == 0:
+            self.status.set_text("Apps pinned to the taskbar.")
+        else:
+            self.status.set_text("Could not pin apps: %s" % (err or out or "Plasma did not answer"))
+
+    def on_done(self, _btn):
+        try:
+            MARKER.parent.mkdir(parents=True, exist_ok=True)
+            MARKER.write_text("done\n")
+        except Exception:
+            pass
+        self.destroy()
+
+    def on_map(self, *args):
+        self.schedule_layout()
+        return False
+
+    def schedule_layout(self):
+        if self._layout_source:
+            try:
+                GLib.source_remove(self._layout_source)
+            except Exception:
+                pass
+        if self._backup:
+            try:
+                GLib.source_remove(self._backup)
+            except Exception:
+                pass
+        self._layout_source = GLib.timeout_add(160, self.write_layout)
+        self._backup = GLib.timeout_add(700, self.write_layout)
+
+    def write_layout(self):
+        self._layout_source = 0
+        try:
+            lines = ["screen\twelcome"]
+            for name, w in self.layout_widgets.items():
+                try:
+                    if not w.get_mapped():
+                        continue
+                    res = w.translate_coordinates(self, 0, 0)
+                    if isinstance(res, tuple) and len(res) == 3:
+                        ok, x, y = res
+                        if not ok:
+                            continue
+                    elif isinstance(res, tuple) and len(res) == 2:
+                        x, y = res
+                    else:
+                        continue
+                    alloc = w.get_allocation()
+                    if alloc.width <= 0 or alloc.height <= 0:
+                        continue
+                    lines.append("%s\t%d\t%d\t%d\t%d" % (
+                        name, int(x + alloc.width / 2), int(y + alloc.height / 2),
+                        alloc.width, alloc.height))
+                except Exception:
+                    pass
+            tmp = LAYOUT_FILE.with_suffix(".tmp")
+            tmp.write_text("\n".join(lines) + "\n")
+            os.replace(tmp, LAYOUT_FILE)
+        except Exception:
+            pass
+        return False
+
+
+def main():
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print("Vanta Welcome: first-login welcome window (theme, wallpaper, pins, shortcuts).")
+        return 0
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS.encode())
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    win = WelcomeWindow()
+    win.reg("welcome_window", win)
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

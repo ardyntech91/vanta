@@ -1,0 +1,5 @@
+# Allow Vanta Update to run its fixed apt helper as root without a password.
+Cmnd_Alias VANTA_UPDATE = /usr/local/bin/vanta-update-system
+vanta ALL=(root) NOPASSWD: VANTA_UPDATE
+%sudo ALL=(root) NOPASSWD: VANTA_UPDATE
+Defaults!/usr/local/bin/vanta-update-system !requiretty

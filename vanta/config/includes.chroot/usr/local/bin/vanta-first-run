@@ -1,8 +1,9 @@
 #!/bin/sh
 # Applies the Vanta default look once, on the first login:
-# Vanta Dark colour scheme and Vanta wallpaper.
-# It runs in the background at login, so it first waits for the Plasma
-# desktop to be ready, then tries a few times. It never restarts the desktop.
+# Vanta Dark colour scheme and Vanta wallpaper, pins the default apps and
+# opens the short Vanta Welcome window. It runs in the background at login,
+# so it first waits for the Plasma desktop to be ready, then tries a few
+# times. It never restarts the desktop.
 # After that, the user can change anything in System Settings and it stays.
 MARKER="$HOME/.config/vanta-first-run-done"
 
@@ -38,7 +39,14 @@ sleep 6
 i=0
 while [ "$i" -lt 5 ]; do
   if /usr/local/bin/vanta-look apply vanta-dark 0 >/dev/null 2>&1; then
+    /usr/local/bin/vanta-pin-apps >/dev/null 2>&1 || true
     touch "$MARKER"
+    # Show the welcome window on a normal first login. The QEMU test VM has
+    # the host share mounted at /mnt/vanta-host, so it skips the window and
+    # tests it directly through the desktop regression test instead.
+    if [ -x /usr/local/bin/vanta-welcome ] && ! grep -q ' /mnt/vanta-host ' /proc/mounts 2>/dev/null; then
+      ( /usr/local/bin/vanta-welcome >/dev/null 2>&1 & )
+    fi
     exit 0
   fi
   sleep 5

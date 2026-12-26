@@ -1,6 +1,41 @@
 # Vanta
 
-Vanta is Tarik's custom Linux desktop. It starts from Debian 13 (trixie) with the KDE Plasma desktop, then adds a dark violet-and-cyan look, presets, helper tools and a Vanta Control Centre.
+Vanta is a small, fast Linux desktop: a black base with violet and cyan accents, built on Debian 13 (trixie) and KDE Plasma. It is made to feel finished from the first boot: one welcome window, an instant dark desktop, the everyday tools already in place and a simple way to install updates.
+
+The tested ISO is free to download from the `v1.0-test` release. Everything in Vanta is free and open-source software from Debian's official repositories or the official project sites. There is no telemetry and no paid service.
+
+## What Vanta includes
+
+- **First-run welcome.** On the first login of an installed system, Vanta applies the Vanta Dark theme and wallpaper, pins Firefox, Files, Terminal, Vanta Update and Vanta Control Centre to the taskbar, and opens **Vanta Welcome**: pick a theme and wallpaper and read the keyboard shortcuts sheet.
+- **The Vanta look.** A black base with violet and cyan accents, consistent across the panel, menus, terminal, notifications, lock screen, login screen, boot splash and Vanta app headers. Four presets (Vanta Dark, Vanta Cyber, Vanta Amethyst, Vanta Light), a custom accent colour, wallpaper picker, fonts, panel and sounds all live in **Vanta Control Centre**. The wallpaper, accent, scheme name and all other choices persist across reboot; the QEMU reboot test checks each one.
+- **Speed and feel.** Measured cold boot and idle memory (see [docs/PERFORMANCE.md](docs/PERFORMANCE.md)), measured app launch times, background blur off and light animations. The panel and menus open without blur delay. Unused boot services (CUPS, wait-online, Bluetooth without hardware) are off on the installed system.
+- **Everyday tools.** Dolphin file manager, Spectacle screenshots, Qlipper clipboard history, media keys, Bluetooth and Wi-Fi panels in the system tray, battery and brightness from Power Devil, Vanta Night Light and **Vanta Update** (APT update, check and install through a narrow root helper).
+- **Windows apps.** Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md).
+- **Installer and tests.** Calamares installs Vanta to the disk in BIOS and UEFI. Every change is proven in QEMU: live boot tests, install tests, reboot persistence tests, a Vanta Update check, a Night Light toggle, the welcome window, the Windows app relaunch test and host security checks.
+- **Site.** Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is not published yet.
+
+## Screenshots
+
+All screenshots are from the QEMU test runs on the real installed Vanta image.
+
+![Vanta desktop with the black, violet and cyan look](docs/control-centre/req-cc-desktop-before.png)
+
+![Vanta Control Centre](docs/control-centre/req-cc-picked.png)
+
+![Vanta accent after reboot](docs/control-centre/req-reboot-accent.png)
+
+![Vanta Apps Windows app installer](docs/vanta-apps-install.png)
+
+## How to install
+
+1. Download the six files from the release page: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test. Keep them in one folder.
+2. On Windows, run `Join-Vanta-ISO.bat` to join `vanta-iso.part1`, `vanta-iso.part2` and `vanta-iso.part3` into one ISO file. On Linux, run `cat vanta-iso.part1 vanta-iso.part2 vanta-iso.part3 > vanta.iso`.
+3. Check the checksums: `sha256sum -c vanta-iso.parts.sha256`, then `sha256sum -c live-image-amd64.hybrid.iso.sha256` (on Windows use `certutil -hashfile <file> SHA256` and compare by eye).
+4. Write the ISO to a USB stick (for example with Rufus on Windows or `dd` on Linux). The automatic QEMU tests cover BIOS and UEFI boot; a real USB boot and a real PC still need a physical test.
+5. Start the PC from the USB stick and choose **Install Vanta**. The Calamares installer sets the language, keyboard, disk, user and password. WARNING: the install test uses the whole disk; back up your data first.
+6. Restart and remove the USB stick. Log in as your user, and Vanta Welcome opens with the theme, wallpaper, apps and shortcuts. Later, open **Vanta Update** from the menu to install updates.
+
+Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md).
 
 ## Current state
 
@@ -8,19 +43,14 @@ Vanta is Tarik's custom Linux desktop. It starts from Debian 13 (trixie) with th
 |---|---|
 | ISO recipe | Works. GitHub Actions builds the ISO for free in the cloud. |
 | Live desktop | Boots to the Vanta desktop in QEMU (BIOS and UEFI). The live self-test checks the desktop, lock screen, login screen and audio capture. |
-| Vanta Look | Four presets and a reset. A custom accent keeps the `VantaCustom` scheme name after reboot. |
+| First-run welcome | Implemented and checked by `reg-welcome` in the installed QEMU test. The window is skipped when the test host share is attached and tested directly instead. |
+| Vanta Look | Four presets, a custom accent and a reset. A custom accent keeps the `VantaCustom` scheme name after reboot. |
 | Vanta Control Centre | One window for themes, accent, wallpaper, fonts, panel, sound and branding. The Appearance page has a real image picker and a searchable font picker. |
+| Everyday tools | Dolphin, Spectacle, Qlipper, media keys, Bluetooth/Wi-Fi panels, battery, brightness, Vanta Night Light and Vanta Update. |
 | Windows apps | Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md). |
 | Installer | The automatic install test installs Vanta to a virtual disk with Calamares in BIOS and UEFI, then runs installed and reboot tests on the disk. |
 | Site | Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is not published yet. |
-| Not tested yet | VirtualBox itself, real PC hardware, an install to a real disk, and sound on real speakers or headphones. |
-
-## Download the tested ISO
-
-- Release page: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test
-- The release has `vanta-iso.part1`, `vanta-iso.part2`, `vanta-iso.part3`, `vanta-iso.parts.sha256`, `live-image-amd64.hybrid.iso.sha256` and `Join-Vanta-ISO.bat`.
-- Join the three parts with `Join-Vanta-ISO.bat`, then check the SHA-256 with the checksum file.
-- Windows 11 guide: [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md).
+| Not tested yet | VirtualBox itself, real PC hardware, an install to a real disk, real Wi-Fi/Bluetooth/battery hardware, media keys on a real keyboard, and sound on real speakers or headphones. |
 
 ## How the build works
 
@@ -64,14 +94,19 @@ sudo apt-get install -y qemu-system-x86 qemu-utils netpbm tesseract-ocr ovmf pyt
 
 These scripts expect KVM for normal speed. Without `/dev/kvm` they fall back to slow software emulation. On GitHub the same commands run in `build-iso.yml`.
 
-### Desktop checks added in Piece 25
+### Desktop checks added in Piece 25 and Piece 26
 
-`vanta-desktop-regression-test` runs in the installed test VM after the Control Centre test. It checks four things and then puts the picked look back for the reboot phases:
+`vanta-desktop-regression-test` runs in the installed test VM after the Control Centre test. It checks the desktop, then puts the picked look back for the reboot phases:
 
 - `reg-app-launch`: the Control Centre opens from its menu entry.
 - `reg-control-centre-pickers`: the Appearance page shows the Choose image and Choose font buttons.
 - `reg-accent-scheme`: a custom accent writes `VantaCustom.colors`, `ColorScheme=VantaCustom`, the selection colour and the matching hash.
 - `reg-wallpaper`: the Vanta Amethyst preset saves and applies live.
+- `reg-welcome`: Vanta Welcome opens from its menu entry with the theme buttons, wallpaper buttons, pinned apps, keyboard shortcuts sheet and Get started button.
+- `reg-everyday-tools`: Dolphin, Spectacle, Qlipper (running), media keys, Bluetooth/Wi-Fi panels, battery, brightness and Night Light on/off are present.
+- `reg-updater`: Vanta Update checks the Debian repositories and simulates the upgrade as the desktop user through its sudoers helper.
+
+`vanta-selftest` also checks `first-run-pins` (Firefox, Files and Terminal are pinned to the taskbar on first login). `vanta-perf-test` records the cold and warm launch time of Control Centre, Dolphin and Spectacle.
 
 ## Cut a release
 

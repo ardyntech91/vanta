@@ -1,0 +1,60 @@
+#!/bin/sh
+# Vanta Update backend. Runs as root through sudo (see /etc/sudoers.d/vanta-update).
+# Modes: --check (update package lists and simulate the upgrade)
+#        --install (update and install all security and software updates)
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+export DEBIAN_FRONTEND=noninteractive
+export LC_ALL=C
+LOG=/var/log/vanta-update.log
+MODE="${1:---check}"
+: > "$LOG" 2>/dev/null || true
+say() {
+  printf '%s\n' "$*" | tee -a "$LOG"
+}
+say "== Vanta Update $(date -u +%Y-%m-%dT%H:%M:%SZ) mode=$MODE"
+APT_OPTS="-o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+
+run_update() {
+  # shellcheck disable=SC2086
+  timeout 180 apt-get update $APT_OPTS >>"$LOG" 2>&1
+}
+
+case "$MODE" in
+  --check)
+    if ! run_update; then
+      say "VANTA_UPDATE_CHECK_FAIL|apt-get update failed"
+      exit 1
+    fi
+    # shellcheck disable=SC2086
+    upgrades=$(timeout 120 apt-get -s $APT_OPTS upgrade 2>>"$LOG" | grep -c '^Inst ')
+    case "$upgrades" in ''|*[!0-9]*) upgrades=0 ;; esac
+    say "VANTA_UPDATE_CHECK_OK|updates=$upgrades"
+    exit 0
+    ;;
+  --install)
+    if ! run_update; then
+      say "VANTA_UPDATE_INSTALL_FAIL|apt-get update failed"
+      exit 1
+    fi
+    # shellcheck disable=SC2086
+    if timeout 900 apt-get -y $APT_OPTS -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade >>"$LOG" 2>&1; then
+      say "VANTA_UPDATE_INSTALL_OK|updates installed"
+      exit 0
+    else
+      say "VANTA_UPDATE_INSTALL_FAIL|apt-get upgrade failed"
+      exit 1
+    fi
+    ;;
+  --status)
+    # shellcheck disable=SC2086
+    upgrades=$(timeout 120 apt-get -s $APT_OPTS upgrade 2>/dev/null | grep -c '^Inst ')
+    case "$upgrades" in ''|*[!0-9]*) upgrades=0 ;; esac
+    echo "VANTA_UPDATE_STATUS|updates=$upgrades"
+    exit 0
+    ;;
+  *)
+    echo "usage: vanta-update-system [--check|--install|--status]" >&2
+    exit 2
+    ;;
+esac

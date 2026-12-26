@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Clipboard History
+Comment=Keep recent clipboard text so you can paste it again
+Exec=/usr/bin/qlipper
+Icon=edit-paste
+Terminal=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true

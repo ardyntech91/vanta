@@ -434,6 +434,9 @@ def apply_animation(cfg):
     if speed not in ANIMATION_FACTORS:
         raise ValueError("Unknown animation speed: %s" % speed)
     kwrite("kdeglobals", ["KDE"], ("AnimationDurationFactor", ANIMATION_FACTORS[speed]))
+    # Keep the panel and menus instant on modest hardware: no background blur.
+    kwrite("kwinrc", ["Plugins"], ("blurEnabled", "false"))
+    kwrite("kwinrc", ["Effect-blur"], ("Enabled", "false"))
     notify_kde(4)
     kwin_reconfigure()
     return ANIMATION_FACTORS[speed]

@@ -11,3 +11,5 @@ Items from the Piece 25 production checklist that need a domain, a login, a paid
 7. **Custom domain and email (optional).** A custom domain needs DNS access; the privacy policy contact is currently the public GitHub issue tracker.
 8. **Self-hosted fonts (optional).** The site loads Google Fonts today. If privacy or network independence matters more, approve self-hosting the WOFF2 files in `site/assets/fonts/`.
 9. **Real-hardware testing.** VirtualBox on Windows, a real PC, USB boot and real sound hardware still need physical testing by Tarik.
+10. **Real hardware for the new everyday tools.** The QEMU VM has no Wi-Fi card, no Bluetooth adapter, no battery, no backlight and no physical media keys. The packages, panels and toggles are installed and tested, but the real Wi-Fi/Bluetooth pairing, battery percentage, brightness slider, media keys on a keyboard and Night Light on a real screen need Tarik's hardware test.
+11. **Vanta Update on a real installed disk.** The QEMU test runs the real `apt-get update` and a simulated upgrade check. A full upgrade install and a reboot on a real machine should be tried once by Tarik before a public release.

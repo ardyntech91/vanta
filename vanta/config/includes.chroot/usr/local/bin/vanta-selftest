@@ -259,6 +259,25 @@ else
   fail "first-run-panel" "missing applets:$missing"
 fi
 
+# Default apps pinned to the taskbar on first login.
+pins=""
+pi=0
+while [ "$pi" -lt 20 ]; do
+  pins=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) print(String(w.readConfig('launchers', '')));" 2>/dev/null)
+  if { echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop'; } || \
+     { grep -q 'firefox-esr.desktop' "$APPSRC" 2>/dev/null && grep -q 'dolphin.desktop' "$APPSRC" 2>/dev/null && grep -q 'konsole.desktop' "$APPSRC" 2>/dev/null; }; then
+    break
+  fi
+  sleep 0.5
+  pi=$((pi + 1))
+done
+if { echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop'; } || \
+   { grep -q 'firefox-esr.desktop' "$APPSRC" 2>/dev/null && grep -q 'dolphin.desktop' "$APPSRC" 2>/dev/null && grep -q 'konsole.desktop' "$APPSRC" 2>/dev/null; }; then
+  pass "first-run-pins" "taskbar has pinned Firefox, Files and Terminal (launchers: $(echo "$pins" | tr ',[]' ' ' | cut -c1-180))"
+else
+  fail "first-run-pins" "pinned apps missing: launchers='$pins' appletsrc='$(grep -o 'launchers=.*' "$APPSRC" 2>/dev/null | head -n 1 | cut -c1-200)'"
+fi
+
 # The KDE Welcome Center must not open by itself in Vanta.
 sleep 3
 if pgrep -u "$LIVE_UID" -f plasma-welcome >/dev/null 2>&1; then

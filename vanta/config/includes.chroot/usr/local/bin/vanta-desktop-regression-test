@@ -130,6 +130,9 @@ if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
   fail "reg-control-centre-pickers" "plasmashell is not running"
   fail "reg-accent-scheme" "plasmashell is not running"
   fail "reg-wallpaper" "plasmashell is not running"
+  fail "reg-welcome" "plasmashell is not running"
+  fail "reg-everyday-tools" "plasmashell is not running"
+  fail "reg-updater" "plasmashell is not running"
   say "DONE|vanta-desktop-regression-test"
   exit 0
 fi
@@ -246,6 +249,81 @@ if [ "$wp_ok" = 1 ]; then
 else
   fail "reg-wallpaper" "preset=$(look_get wallpaper_preset) live='$live_wp'"
 fi
+# 4. First-run welcome window: opens from its menu entry and shows the theme,
+# wallpaper, pinned apps, keyboard shortcuts sheet and Get started button.
+WELCOME_ENTRY=/usr/share/applications/vanta-welcome.desktop
+WELCOME_LAYOUT=/tmp/vanta-welcome-layout.tsv
+welcome_exec=$(sed -n 's/^Exec=//p' "$WELCOME_ENTRY" 2>/dev/null | head -n 1)
+rm -f "$WELCOME_LAYOUT" /tmp/vanta-welcome-layout.tmp /tmp/vanta-reg-welcome.log
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1 || true
+sleep 0.6
+( asrun sh -c "${welcome_exec:-/usr/local/bin/vanta-welcome}" >/tmp/vanta-reg-welcome.log 2>&1 & )
+tw0=$(date +%s%3N)
+WELCOME_WID=$(wait_window 'Welcome to Vanta' 150) || WELCOME_WID=""
+tw1=$(date +%s%3N)
+welcome_missing=""
+if [ -n "$WELCOME_WID" ]; then
+  wi=0
+  while [ "$wi" -lt 80 ]; do
+    [ -s "$WELCOME_LAYOUT" ] && grep -q '^welcome_done[[:space:]]' "$WELCOME_LAYOUT" && break
+    sleep 0.1
+    wi=$((wi + 1))
+  done
+  for c in theme_vanta-dark theme_vanta-cyber theme_vanta-amethyst wallpaper_vanta-cyber pin_apps shortcuts_sheet shortcut_super shortcut_terminal welcome_done; do
+    grep -q "^$c[[:space:]]" "$WELCOME_LAYOUT" 2>/dev/null || welcome_missing="$welcome_missing $c"
+  done
+  if [ -z "$welcome_missing" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1; then
+    pass "reg-welcome" "Vanta Welcome opened from its menu entry in $((tw1 - tw0)) ms with themes, wallpapers, pinned apps, keyboard shortcuts sheet and Get started"
+  else
+    fail "reg-welcome" "welcome window missing controls:$welcome_missing log=$(head -n 4 /tmp/vanta-reg-welcome.log 2>/dev/null | tr '\n' ' ')"
+  fi
+else
+  fail "reg-welcome" "window did not open in 15 s: $(head -n 4 /tmp/vanta-reg-welcome.log 2>/dev/null | tr '\n' ' ')"
+fi
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1 || true
+sleep 0.5
+
+# 5. Everyday tools and Night Light toggle.
+eq_missing=""
+for c in dolphin spectacle qlipper playerctl upower nmcli bluetoothctl kwriteconfig6 kreadconfig6; do
+  asrun sh -c "command -v $c" >/dev/null 2>&1 || eq_missing="$eq_missing bin:$c"
+done
+for p in dolphin kde-spectacle qlipper playerctl bluedevil plasma-nm plasma-pa powerdevil upower plasma-discover; do
+  st=$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null || true)
+  [ "$st" = "install ok installed" ] || eq_missing="$eq_missing pkg:$p"
+done
+ql_ok=0
+qi=0
+while [ "$qi" -lt 20 ]; do
+  if pgrep -u "$LIVE_UID" -x qlipper >/dev/null 2>&1; then ql_ok=1; break; fi
+  sleep 0.5
+  qi=$((qi + 1))
+done
+[ "$ql_ok" = 1 ] || eq_missing="$eq_missing clipboard:qlipper-not-running"
+asrun /usr/bin/timeout 15 /usr/local/bin/vanta-nightlight on >/tmp/vanta-reg-nightlight.log 2>&1 || true
+nl_on=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z')
+asrun /usr/bin/timeout 15 /usr/local/bin/vanta-nightlight off >>/tmp/vanta-reg-nightlight.log 2>&1 || true
+nl_off=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z')
+[ "$nl_on" = true ] || eq_missing="$eq_missing nightlight-on:$nl_on"
+[ "$nl_off" = false ] || eq_missing="$eq_missing nightlight-off:$nl_off"
+if [ -z "$eq_missing" ]; then
+  pass "reg-everyday-tools" "file manager, screenshot, clipboard history (qlipper running), media keys, Bluetooth/Wi-Fi panels, battery, brightness and Night Light on/off all present"
+else
+  fail "reg-everyday-tools" "missing or broken:$eq_missing"
+fi
+
+# 6. Vanta Update: the real updater check runs apt-get update and simulates
+# the upgrade as the desktop user through the narrow sudoers rule.
+rm -f /tmp/vanta-reg-update.log
+asrun /usr/bin/timeout 300 /usr/local/bin/vanta-update --check --cli >/tmp/vanta-reg-update.log 2>&1
+urc=$?
+uout=$(grep 'VANTA_UPDATE_CHECK_OK|updates=' /tmp/vanta-reg-update.log 2>/dev/null | head -n 1)
+if [ "$urc" = 0 ] && [ -n "$uout" ]; then
+  pass "reg-updater" "Vanta Update checked Debian repositories and simulated the upgrade as the desktop user: $uout"
+else
+  fail "reg-updater" "rc=$urc out=$(tail -n 3 /tmp/vanta-reg-update.log 2>/dev/null | tr '\n' ' ') log=$(tail -n 6 /var/log/vanta-update.log 2>/dev/null | tr '\n' ' ' | cut -c1-300)"
+fi
+
 # Put the picked look back exactly as it was, then re-apply it live on a
 # best-effort basis. The reboot phase reads this saved file and re-applies it
 # at login. This also avoids a second rapid preset switch that can fail while

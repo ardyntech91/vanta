@@ -1,0 +1,16 @@
+#!/bin/sh
+# Permissions for the Vanta first-run welcome and everyday tools.
+set -e
+
+for f in vanta-welcome vanta-pin-apps vanta-update vanta-update-system vanta-nightlight; do
+  if [ -f "/usr/local/bin/$f" ]; then
+    chmod 0755 "/usr/local/bin/$f"
+  fi
+done
+
+if [ -f /etc/sudoers.d/vanta-update ]; then
+  chown root:root /etc/sudoers.d/vanta-update
+  chmod 0440 /etc/sudoers.d/vanta-update
+  visudo -cf /etc/sudoers.d/vanta-update >/dev/null
+fi
+echo "Vanta: welcome, update, night light and clipboard helper files are ready."

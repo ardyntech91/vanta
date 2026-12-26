@@ -542,6 +542,10 @@ launch_phase() {
     if [ "$closed" = 1 ]; then
       if wait_app_exit "$app"; then
         info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after window close"
+      elif { close_visible_main_windows "$title" 2 && wait_app_exit "$app"; }; then
+        # A late window (for example a Firefox helper dialog) can appear after
+        # the first close. Close it like a user would and wait again.
+        info "wine-relaunch-$app-$phase-exit" "$app process exited ${EXIT_SEC}s after closing the late window"
       elif [ "$lenient" = 1 ]; then
         info "wine-relaunch-$app-$phase-exit" "$app window closed; process stays in the background after ${EXIT_SEC}s (close-to-tray/background app, not a launch failure)"
       else

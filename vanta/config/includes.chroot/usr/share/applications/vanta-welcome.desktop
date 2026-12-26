@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vanta Welcome
+Comment=Pick a theme and wallpaper and see the keyboard shortcuts
+Exec=/usr/local/bin/vanta-welcome
+Icon=/usr/share/pixmaps/vanta-logo.svg
+Terminal=false
+Categories=Utility;
+StartupNotify=true

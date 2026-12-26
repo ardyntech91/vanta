@@ -1,0 +1,41 @@
+#!/bin/sh
+# Pin the default Vanta apps to the Plasma taskbar (icontasks widget).
+# Safe to run more than once: it only adds missing entries.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+APPS="applications:firefox-esr.desktop,applications:org.kde.dolphin.desktop,applications:org.kde.konsole.desktop,applications:vanta-update.desktop,applications:vanta-control-centre.desktop"
+if ! command -v qdbus6 >/dev/null 2>&1; then
+  echo "vanta-pin-apps: qdbus6 is not installed" >&2
+  exit 1
+fi
+out=$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var want = '$APPS'.split(',');
+var added = 0;
+panels().forEach(function(p) {
+  p.widgets('org.kde.plasma.icontasks').forEach(function(w) {
+    w.currentConfigGroup = ['General'];
+    var cur = w.readConfig('launchers', '');
+    var list = [];
+    if (cur) {
+      if (typeof cur === 'string') {
+        list = cur.split(',').filter(function(s) { return s; });
+      } else {
+        for (var i = 0; i < cur.length; i++) {
+          if (String(cur[i])) list.push(String(cur[i]));
+        }
+      }
+    }
+    for (var j = 0; j < want.length; j++) {
+      if (list.indexOf(want[j]) === -1) { list.push(want[j]); added++; }
+    }
+    w.writeConfig('launchers', list.join(','));
+    w.reloadConfig();
+  });
+});
+print('VANTA_PIN_DONE ' + added);
+" 2>/dev/null)
+case "$out" in
+  *VANTA_PIN_DONE*) echo "$out" | tail -n 1; exit 0 ;;
+  *) echo "vanta-pin-apps: Plasma did not accept the pinned app list" >&2; exit 1 ;;
+esac
