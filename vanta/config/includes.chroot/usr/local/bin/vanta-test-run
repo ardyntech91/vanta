@@ -49,6 +49,7 @@ fi
 /bin/sh /usr/local/bin/vanta-apps-test || true
 /bin/sh /usr/local/bin/vanta-winapp-test || true
 /bin/sh /usr/local/bin/vanta-control-centre-test || true
+/bin/sh /usr/local/bin/vanta-desktop-regression-test || true
 
 REPORT=/mnt/vanta-host/report.txt
 if [ -s "$REPORT" ]; then
@@ -58,6 +59,7 @@ if [ -s "$REPORT" ]; then
   [ -f /tmp/vanta-apps-lines.txt ] && cat /tmp/vanta-apps-lines.txt >> "$T"
   [ -f /tmp/vanta-winapp-lines.txt ] && cat /tmp/vanta-winapp-lines.txt >> "$T"
   [ -f /tmp/vanta-control-centre-lines.txt ] && cat /tmp/vanta-control-centre-lines.txt >> "$T"
+  [ -f /tmp/vanta-desktop-regression-lines.txt ] && cat /tmp/vanta-desktop-regression-lines.txt >> "$T"
   P=$(grep -c '^PASS|' "$T" 2>/dev/null || echo 0)
   F=$(grep -c '^FAIL|' "$T" 2>/dev/null || echo 0)
   echo "DONE|pass=$P fail=$F" >> "$T"

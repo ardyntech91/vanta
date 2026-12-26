@@ -1,0 +1,270 @@
+#!/bin/sh
+# Vanta desktop regression test (installed system only).
+#
+# Quick end-to-end check of the desktop basics after the long tests:
+#   - the Control Centre opens from its menu entry
+#   - the Appearance page shows both picker buttons (choose image and choose font)
+#   - a custom accent writes the colour scheme name and file
+#   - a wallpaper preset applies live and saves
+# It puts every temporary value back before it exits, so the reboot phase sees
+# the look picked in the Control Centre test.
+#
+# It writes PASS|/FAIL|/INFO lines to /tmp/vanta-desktop-regression-lines.txt;
+# the vanta-test-run wrapper appends them to report.txt.
+# On a normal boot there is no host report, so this script does nothing.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOST=/mnt/vanta-host
+LINES=/tmp/vanta-desktop-regression-lines.txt
+: > "$LINES"
+
+[ -s "$HOST/report.txt" ] || exit 0
+if grep -q 'boot=live' /proc/cmdline 2>/dev/null || [ -d /run/live/medium ]; then
+  exit 0
+fi
+
+say() {
+  printf '%s\n' "$*" >> "$LINES"
+  printf 'VANTA-DESKTOP-REGRESSION|%s\n' "$*" >> /dev/ttyS0 2>/dev/null || true
+}
+pass() { say "PASS|$1|$2"; }
+fail() { say "FAIL|$1|$2"; }
+info() { say "INFO|$1|$2"; }
+say "START|vanta-desktop-regression-test $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+LIVE_USER=vanta
+getent passwd "$LIVE_USER" >/dev/null 2>&1 || \
+  LIVE_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd)
+if [ -z "$LIVE_USER" ] || ! getent passwd "$LIVE_USER" >/dev/null 2>&1; then
+  fail "reg-app-launch" "no live user found"
+  say "DONE|vanta-desktop-regression-test"
+  exit 0
+fi
+LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
+LIVE_UID=$(id -u "$LIVE_USER")
+LAYOUT=/tmp/vanta-control-centre-layout.tsv
+KDE="$LIVE_HOME/.config/kdeglobals"
+SCHEME_DIR="$LIVE_HOME/.local/share/color-schemes"
+SCHEME_FILE="$SCHEME_DIR/VantaCustom.colors"
+
+# Copy the desktop session environment from plasmashell.
+PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
+  val=""
+  if [ -n "$PID" ] && [ -r "/proc/$PID/environ" ]; then
+    val=$(tr '\0' '\n' < "/proc/$PID/environ" | sed -n "s/^$v=//p" | head -n 1)
+  fi
+  export "$v=$val"
+done
+SESSION_TYPE=x11
+[ -n "$WAYLAND_DISPLAY" ] && SESSION_TYPE=wayland
+
+asrun() {
+  runuser -u "$LIVE_USER" -- env \
+    HOME="$LIVE_HOME" USER="$LIVE_USER" LOGNAME="$LIVE_USER" \
+    PATH="/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+    DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+    XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE="$SESSION_TYPE" \
+    "$@"
+}
+
+cfg() {
+  python3 - "$@" <<'PY'
+import configparser
+import sys
+path, section, key = sys.argv[1], sys.argv[2], sys.argv[3]
+c = configparser.RawConfigParser(strict=False, interpolation=None)
+c.optionxform = str
+try:
+    c.read(path)
+    print(c.get(section, key, fallback=""))
+except Exception:
+    print("")
+PY
+}
+
+wait_window() {
+  name=$1
+  max=${2:-100}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    wids=$(asrun xdotool search --onlyvisible --name "$name" 2>/dev/null)
+    for wid in $wids; do
+      geo=$(asrun xdotool getwindowgeometry --shell "$wid" 2>/dev/null)
+      w=$(echo "$geo" | sed -n 's/^WIDTH=//p')
+      h=$(echo "$geo" | sed -n 's/^HEIGHT=//p')
+      case "$w" in ''|*[!0-9]*) continue ;; esac
+      case "$h" in ''|*[!0-9]*) continue ;; esac
+      if [ "$w" -ge 240 ] && [ "$h" -ge 160 ]; then
+        echo "$wid"
+        return 0
+      fi
+    done
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+look_get() { asrun /usr/bin/timeout 10 /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
+look_set() { asrun /usr/bin/timeout 15 /usr/local/bin/vanta-look set "$1" "$2" >/dev/null 2>&1; }
+wait_val() {
+  k=$1
+  want=$2
+  max=${3:-100}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    [ "$(look_get "$k")" = "$want" ] && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
+  fail "reg-app-launch" "plasmashell is not running"
+  fail "reg-control-centre-pickers" "plasmashell is not running"
+  fail "reg-accent-scheme" "plasmashell is not running"
+  fail "reg-wallpaper" "plasmashell is not running"
+  say "DONE|vanta-desktop-regression-test"
+  exit 0
+fi
+
+# Remember the values picked by the Control Centre test so we can put them back.
+orig_accent=$(look_get accent)
+[ -n "$orig_accent" ] || orig_accent=cyan
+orig_custom=$(look_get accent_custom)
+orig_wp=$(look_get wallpaper_preset)
+[ -n "$orig_wp" ] || orig_wp=vanta-cyber
+
+# 1. App launch and picker controls in the live Control Centre window.
+ENTRY=/usr/share/applications/vanta-control-centre.desktop
+cc_exec=$(sed -n 's/^Exec=//p' "$ENTRY" 2>/dev/null | head -n 1)
+CC_WID=""
+rm -f "$LAYOUT" /tmp/vanta-control-centre-layout.tmp /tmp/vanta-reg-cc.log
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+sleep 0.6
+asrun xdotool mousemove 960 540 >/dev/null 2>&1 || true
+( asrun sh -c "${cc_exec:-/usr/local/bin/vanta-look control-centre}" >/tmp/vanta-reg-cc.log 2>&1 & )
+t0=$(date +%s%3N)
+CC_WID=$(wait_window 'Vanta Control Centre' 150) || CC_WID=""
+t1=$(date +%s%3N)
+if [ -n "$CC_WID" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1; then
+  pass "reg-app-launch" "Vanta Control Centre opened from its menu entry in $((t1 - t0)) ms (window $CC_WID)"
+else
+  fail "reg-app-launch" "window did not open in 15 s: $(head -n 4 /tmp/vanta-reg-cc.log 2>/dev/null | tr '\n' ' ')"
+fi
+
+picker_ok=0
+picker_detail=""
+if [ -n "$CC_WID" ]; then
+  # Wait for the first layout file, then click Appearance using its coordinates.
+  li=0
+  while [ "$li" -lt 80 ]; do
+    [ -s "$LAYOUT" ] && grep -q '^nav_appearance[[:space:]]' "$LAYOUT" && break
+    sleep 0.1
+    li=$((li + 1))
+  done
+  if grep -q '^nav_appearance[[:space:]]' "$LAYOUT" 2>/dev/null; then
+    set -- $(awk -F'\t' '$1=="nav_appearance"{print $2, $3; exit}' "$LAYOUT")
+    nx=${1:-0}; ny=${2:-0}
+    asrun /usr/bin/timeout 10 xdotool windowactivate "$CC_WID" >/dev/null 2>&1 || true
+    sleep 0.3
+    asrun /usr/bin/timeout 10 xdotool mousemove --window "$CC_WID" "$nx" "$ny" click 1 >/dev/null 2>&1 || true
+    ai=0
+    while [ "$ai" -lt 100 ]; do
+      if [ -s "$LAYOUT" ] && [ "$(awk -F'\t' '$1=="page"{print $2; exit}' "$LAYOUT")" = appearance ] && \
+         grep -q '^wallpaper_choose[[:space:]]' "$LAYOUT" && grep -q '^font_choose[[:space:]]' "$LAYOUT"; then
+        picker_ok=1
+        break
+      fi
+      sleep 0.1
+      ai=$((ai + 1))
+    done
+    if [ "$picker_ok" = 1 ]; then
+      wp_row=$(awk -F'\t' '$1=="wallpaper_choose"{print $4"x"$5; exit}' "$LAYOUT")
+      font_row=$(awk -F'\t' '$1=="font_choose"{print $4"x"$5; exit}' "$LAYOUT")
+      picker_detail="wallpaper_choose $wp_row, font_choose $font_row"
+    else
+      picker_detail="layout=$(tr '\n' ' ' < "$LAYOUT" 2>/dev/null | cut -c1-240)"
+    fi
+  else
+    picker_detail="no appearance nav in layout: $(tr '\n' ' ' < "$LAYOUT" 2>/dev/null | cut -c1-200)"
+  fi
+  asrun /usr/bin/timeout 10 xdotool windowclose "$CC_WID" >/dev/null 2>&1 || true
+  sleep 0.5
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+  sleep 0.8
+else
+  picker_detail="window missing"
+fi
+if [ "$picker_ok" = 1 ]; then
+  pass "reg-control-centre-pickers" "Appearance page in the live window shows both pickers: $picker_detail"
+else
+  fail "reg-control-centre-pickers" "$picker_detail"
+fi
+
+# 2. Custom accent: the scheme name, file, selection colour and hash must exist.
+look_set accent_custom '#12AB34'
+wait_val accent custom 100 >/dev/null 2>&1 || true
+acc=$(cfg "$KDE" General AccentColor)
+sel=$(cfg "$KDE" "Colors:Selection" BackgroundNormal)
+scheme=$(cfg "$KDE" General ColorScheme)
+hash=$(cfg "$KDE" General ColorSchemeHash)
+file_sel=""
+file_name=""
+[ -f "$SCHEME_FILE" ] && file_sel=$(cfg "$SCHEME_FILE" "Colors:Selection" BackgroundNormal)
+[ -f "$SCHEME_FILE" ] && file_name=$(cfg "$SCHEME_FILE" General ColorScheme)
+want_hash=""
+[ -f "$SCHEME_FILE" ] && want_hash=$(sha1sum "$SCHEME_FILE" 2>/dev/null | awk '{print $1}')
+if [ "$(look_get accent)" = custom ] && [ "$(look_get accent_custom)" = "#12AB34" ] && \
+   [ "$acc" = "18,171,52" ] && [ "$sel" = "18,171,52" ] && [ "$scheme" = "VantaCustom" ] && \
+   [ "$file_name" = "VantaCustom" ] && [ "$file_sel" = "18,171,52" ] && [ -n "$hash" ] && [ "$hash" = "$want_hash" ]; then
+  pass "reg-accent-scheme" "custom accent #12AB34 saved ColorScheme=VantaCustom, AccentColor=$acc, Selection=$sel, scheme file and hash match"
+else
+  fail "reg-accent-scheme" "accent=$(look_get accent)/$(look_get accent_custom) AccentColor='$acc' Selection='$sel' ColorScheme='$scheme' file='$SCHEME_FILE' name='$file_name' sel='$file_sel' hash='$hash' want='$want_hash'"
+fi
+# Put the picked accent back.
+if [ "$orig_accent" = custom ]; then
+  look_set accent_custom "${orig_custom:-#FF8800}"
+else
+  look_set accent "$orig_accent"
+fi
+wait_val accent "$orig_accent" 100 >/dev/null 2>&1 || true
+
+# 3. Wallpaper preset: live desktop and saved config must follow the preset.
+APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+look_set wallpaper_preset vanta-amethyst
+wp_ok=0
+wi=0
+while [ "$wi" -lt 120 ]; do
+  if [ "$(look_get wallpaper_preset)" = vanta-amethyst ] && \
+     grep -q 'vanta-amethyst.png' "$APPSRC" 2>/dev/null; then
+    wp_ok=1
+    break
+  fi
+  sleep 0.1
+  wi=$((wi + 1))
+done
+live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
+if [ "$wp_ok" = 1 ]; then
+  pass "reg-wallpaper" "Vanta Amethyst preset saved and applied live to the desktop: $live_wp"
+else
+  fail "reg-wallpaper" "preset=$(look_get wallpaper_preset) live='$live_wp'"
+fi
+# Put the picked wallpaper back.
+look_set wallpaper_preset "$orig_wp"
+wait_val wallpaper_preset "$orig_wp" 100 >/dev/null 2>&1 || true
+wi=0
+while [ "$wi" -lt 120 ]; do
+  [ "$(look_get wallpaper_preset)" = "$orig_wp" ] && break
+  sleep 0.1
+  wi=$((wi + 1))
+done
+
+say "DONE|vanta-desktop-regression-test"
+exit 0

@@ -443,6 +443,9 @@ for c in control-centre-menu control-centre-open control-centre-theme-cyan contr
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Control Centre check: $c"; exit 1; }
 done
 grep -q '^INFO|control-centre-timing-open|' "$OUT/second/share/report.txt" || { echo "Missing Control Centre open timing"; exit 1; }
+for c in reg-app-launch reg-control-centre-pickers reg-accent-scheme reg-wallpaper; do
+  grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing desktop regression check: $c"; exit 1; }
+done
 # ---------- phase 3: reboot persistence and real boot/login branding ----------
 echo "== Reboot persistence and branding phases:"
 mkdir -p "$OUT/reboot/share"
