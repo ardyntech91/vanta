@@ -1,0 +1,47 @@
+name: Alert on CI failure
+
+# Opens or updates one GitHub issue per failed workflow. This is the alerting
+# channel for CI errors and uptime checks; no paid service is needed.
+on:
+  workflow_run:
+    workflows:
+      - "CI"
+      - "Build Vanta live ISO"
+      - "Site uptime"
+    types:
+      - completed
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  alert:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          WF: ${{ github.event.workflow_run.name }}
+          URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          gh label create ci-alert --color d73a4a --description "CI and uptime failure alert" >/dev/null 2>&1 || true
+          existing=$(gh issue list --state open --label ci-alert --limit 100 --json number,title \
+            | python3 -c 'import json,os,sys; wf=os.environ["WF"]; print(next((str(x["number"]) for x in json.load(sys.stdin) if ("[" + wf + "]") in x["title"]), ""))')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Another failure for $WF: $URL (commit $SHA, attempt $ATTEMPT)."
+            echo "Commented on issue #$existing"
+          else
+            body=$(printf 'Workflow: %s\nRun: %s\nBranch: %s\nCommit: %s\nAttempt: %s\n\nCheck the run log, fix the cause, and close this issue when the next run is green.\n' "$WF" "$URL" "$BRANCH" "$SHA" "$ATTEMPT")
+            gh issue create --title "[$WF] CI failure on $BRANCH" --body "$body" --label ci-alert
+            echo "Opened a new ci-alert issue for $WF"
+          fi

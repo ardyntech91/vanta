@@ -1,0 +1,39 @@
+name: CI
+
+# Fast checks on every push and pull request. The long QEMU build and test
+# run lives in build-iso.yml and starts when OS files change or by hand.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check secrets and workflow permissions
+        run: sh tools/check-secrets.sh
+
+      - name: Audit dependencies
+        run: sh tools/audit-dependencies.sh
+
+      - name: Run host smoke tests
+        run: sh tools/smoke-test.sh
+
+      - name: Run site tests
+        run: python3 site/tests/site_test.py
+
+      - name: Run the release recovery drill
+        run: sh tools/release-recovery.sh --drill
+
+      - name: Check the live release links
+        run: python3 site/tests/check-live-links.py

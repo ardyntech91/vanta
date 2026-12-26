@@ -1,0 +1,26 @@
+name: Site uptime
+
+# Checks the download links every 6 hours and by hand. If the repository
+# variable VANTA_SITE_URL is set, it also checks the published site.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uptime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check live download links and site
+        env:
+          VANTA_SITE_URL: ${{ vars.VANTA_SITE_URL }}
+        run: python3 site/tests/check-live-links.py
