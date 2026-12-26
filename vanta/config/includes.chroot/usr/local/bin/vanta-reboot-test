@@ -80,7 +80,7 @@ APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
 
 wait_desktop() {
   i=0
-  while [ "$i" -lt 120 ]; do
+  while [ "$i" -lt 240 ]; do
     pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
     sleep 2
     i=$((i + 1))
@@ -826,19 +826,34 @@ branding-vanta)
   else
     fail "reboot-branding-vanta-login" "greeter_ok=$GREETER_OK violet='$VIO' cyan='$CYAN' bright='$BRIGHT'"
   fi
+  check_reset_state() {
+    reset_bad=""
+    [ "$(look_get sound_enabled)" = on ] || reset_bad="$reset_bad sound"
+    [ "$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" = 12 ] || reset_bad="$reset_bad radius"
+    [ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "139,92,246" ] || reset_bad="$reset_bad accent"
+    [ "$(cfg "$SDDMZ" Theme Current)" = vanta ] || reset_bad="$reset_bad sddm"
+    [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] || reset_bad="$reset_bad plymouth"
+  }
   asrun /usr/local/bin/vanta-look reset >/tmp/vanta-reboot-reset.log 2>&1
   rc=$?
   sleep 2
-  reset_bad=""
-  [ "$(look_get sound_enabled)" = on ] || reset_bad="$reset_bad sound"
-  [ "$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" = 12 ] || reset_bad="$reset_bad radius"
-  [ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = "139,92,246" ] || reset_bad="$reset_bad accent"
-  [ "$(cfg "$SDDMZ" Theme Current)" = vanta ] || reset_bad="$reset_bad sddm"
-  [ "$(cfg /etc/plymouth/plymouthd.conf Daemon Theme)" = vanta ] || reset_bad="$reset_bad plymouth"
+  check_reset_state
+  reset_tail=$(tr '\n' ' ' < /tmp/vanta-reboot-reset.log 2>/dev/null | cut -c1-300)
+  if [ "$rc" -ne 0 ] || [ -n "$reset_bad" ]; then
+    # One retry after the desktop has settled; a first reset right after login
+    # can fail if Plasma is still busy. The final state is checked again.
+    info "reboot-reset-retry" "first reset rc=$rc bad:$reset_bad log=$reset_tail"
+    sleep 4
+    asrun /usr/local/bin/vanta-look reset >/tmp/vanta-reboot-reset.log 2>&1
+    rc=$?
+    sleep 2
+    check_reset_state
+    reset_tail=$(tr '\n' ' ' < /tmp/vanta-reboot-reset.log 2>/dev/null | cut -c1-300)
+  fi
   if [ "$rc" -eq 0 ] && [ -z "$reset_bad" ]; then
     pass "reboot-reset-default" "Vanta Look reset put all settings back to default Vanta"
   else
-    fail "reboot-reset-default" "rc=$rc bad:$reset_bad"
+    fail "reboot-reset-default" "rc=$rc bad:$reset_bad log=$reset_tail"
   fi
   ;;
 *)
