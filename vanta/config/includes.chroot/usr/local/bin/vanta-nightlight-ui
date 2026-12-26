@@ -178,13 +178,26 @@ class NightLightWindow(Gtk.Window):
         try:
             lines = ["window\t1", "page\tmain"]
             for name, w in self.layout_widgets.items():
-                if not w.get_mapped():
-                    continue
-                res = w.translate_coordinates(self, 0, 0)
-                x = res[0] if isinstance(res, tuple) else w.get_allocation().x
-                y = res[1] if isinstance(res, tuple) else w.get_allocation().y
-                alloc = w.get_allocation()
-                lines.append("%s\t%d\t%d\t%d\t%d" % (name, x, y, alloc.width, alloc.height))
+                try:
+                    if not w.get_mapped():
+                        continue
+                    res = w.translate_coordinates(self, 0, 0)
+                    if isinstance(res, tuple) and len(res) == 3:
+                        ok, x, y = res
+                        if not ok:
+                            continue
+                    elif isinstance(res, tuple) and len(res) == 2:
+                        x, y = res
+                    else:
+                        continue
+                    alloc = w.get_allocation()
+                    if alloc.width <= 0 or alloc.height <= 0:
+                        continue
+                    lines.append("%s\t%d\t%d\t%d\t%d" % (
+                        name, int(x + alloc.width / 2), int(y + alloc.height / 2),
+                        alloc.width, alloc.height))
+                except Exception:
+                    pass
             tmp = LAYOUT.with_suffix(".tmp")
             tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
             tmp.replace(LAYOUT)
