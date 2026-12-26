@@ -23,4 +23,5 @@ jobs:
       - name: Check live download links and site
         env:
           VANTA_SITE_URL: ${{ vars.VANTA_SITE_URL }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 site/tests/check-live-links.py
