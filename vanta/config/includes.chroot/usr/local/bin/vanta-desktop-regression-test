@@ -111,7 +111,7 @@ wait_window() {
 }
 
 look_get() { asrun /usr/bin/timeout 10 /usr/local/bin/vanta-look get "$1" 2>/dev/null; }
-look_set() { asrun /usr/bin/timeout 15 /usr/local/bin/vanta-look set "$1" "$2" >/dev/null 2>&1; }
+look_set() { asrun /usr/bin/timeout 120 /usr/local/bin/vanta-look set "$1" "$2" >/dev/null 2>&1; }
 wait_val() {
   k=$1
   want=$2
@@ -256,13 +256,14 @@ if [ "$wp_ok" = 1 ]; then
 else
   fail "reg-wallpaper" "preset=$(look_get wallpaper_preset) live='$live_wp'"
 fi
-# Put the picked wallpaper back.
-look_set wallpaper_preset "$orig_wp"
-wait_val wallpaper_preset "$orig_wp" 100 >/dev/null 2>&1 || true
+# Put the picked wallpaper back. Applying a preset can take longer than
+# 15 s on a big screen, so allow time and retry if the value did not stick.
 wi=0
-while [ "$wi" -lt 120 ]; do
-  [ "$(look_get wallpaper_preset)" = "$orig_wp" ] && break
-  sleep 0.1
+while [ "$wi" -lt 3 ]; do
+  if [ "$(look_get wallpaper_preset)" != "$orig_wp" ]; then
+    look_set wallpaper_preset "$orig_wp" || true
+  fi
+  wait_val wallpaper_preset "$orig_wp" 100 >/dev/null 2>&1 && break
   wi=$((wi + 1))
 done
 
