@@ -26,4 +26,42 @@ if [ -f /etc/sudoers.d/vanta-update ]; then
     /usr/sbin/visudo -cf /etc/sudoers.d/vanta-update >/dev/null
   fi
 fi
+# Firefox starts faster on Vanta when first-run checks, background feeds and
+# extra content processes are off. Debian reads this autoconfig file at start.
+ffjs=/etc/firefox-esr/firefox-esr.js
+if [ -d /etc/firefox-esr ]; then
+  if [ ! -s "$ffjs" ]; then
+    printf '%s\n' '// Vanta Firefox startup preferences' > "$ffjs"
+  fi
+  if ! grep -q 'vanta-firefox-startup' "$ffjs" 2>/dev/null; then
+    cat >> "$ffjs" <<'FFPREFS'
+// vanta-firefox-startup
+pref("browser.shell.checkDefaultBrowser", false);
+pref("browser.startup.page", 0);
+pref("browser.startup.homepage_override.mstone", "ignore");
+pref("browser.newtabpage.enabled", false);
+pref("browser.newtab.preload", false);
+pref("browser.sessionstore.resume_from_crash", false);
+pref("browser.sessionstore.restore_on_demand", false);
+pref("browser.tabs.remote.autostart", false);
+pref("browser.tabs.remote.autostart.2", false);
+pref("fission.autostart", false);
+pref("toolkit.telemetry.enabled", false);
+pref("toolkit.telemetry.unified", false);
+pref("datareporting.policy.dataSubmissionEnabled", false);
+pref("datareporting.healthreport.uploadEnabled", false);
+pref("app.shield.optoutstudies.enabled", false);
+pref("app.update.auto", false);
+pref("extensions.pocket.enabled", false);
+pref("extensions.getAddons.cache.enabled", false);
+pref("network.prefetch-next", false);
+pref("network.dns.disablePrefetch", true);
+pref("network.predictor.enabled", false);
+pref("browser.urlbar.speculativeConnect.enabled", false);
+pref("browser.urlbar.quicksuggest.enabled", false);
+pref("browser.urlbar.trending.featureGate", false);
+FFPREFS
+  fi
+fi
+
 echo "Vanta: welcome, update, night light and clipboard helper files are ready."

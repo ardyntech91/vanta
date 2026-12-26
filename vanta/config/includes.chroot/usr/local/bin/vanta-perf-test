@@ -186,7 +186,7 @@ measure_app() {
 }
 ff_cmd='/usr/bin/firefox-esr'
 [ -x "$ff_cmd" ] || ff_cmd='firefox'
-measure_app firefox "$ff_cmd about:blank" class 'firefox' 'pkill -f firefox-esr || pkill -f firefox' 'firefox'
+measure_app firefox "$ff_cmd about:blank" class 'firefox' 'for w in $(xdotool search --onlyvisible --class firefox 2>/dev/null); do xdotool windowclose "$w" 2>/dev/null || true; done; i=0; while pgrep -x firefox-esr >/dev/null 2>&1 && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done; pkill -x firefox-esr 2>/dev/null || true' '[f]irefox-esr'
 measure_app control_centre '/usr/local/bin/vanta-look control-centre' name 'Vanta Control Centre' "pkill -f '/usr/local/bin/vanta-look control-centre'" 'vanta-look control-centre'
 measure_app dolphin 'dolphin' class 'dolphin' 'pkill -x dolphin' 'dolphin'
 measure_app spectacle 'spectacle' class 'spectacle' 'pkill -x spectacle' 'spectacle'
