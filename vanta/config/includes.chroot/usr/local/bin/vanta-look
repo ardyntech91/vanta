@@ -343,15 +343,21 @@ def accent_hex(cfg):
 
 
 def _base_scheme_name(cfg):
-    """Pick the Vanta scheme file a custom accent is based on."""
+    """Pick the Vanta scheme file a custom accent is based on.
+
+    The saved wallpaper preset wins over the scheme name that happens to be in
+    kdeglobals. At login the live scheme can still be the old one (for example
+    after a test or a crashed preset switch); using the saved preset makes the
+    restore put the right scheme name back for the picked look.
+    """
     known = [p[2] for p in PRESETS]
-    cur = scheme_in_file()
-    if cur in known:
-        return cur
     preset = cfg.get("wallpaper_preset", "")
     for pid, _name, scheme, _wall in PRESETS:
         if pid == preset:
             return scheme
+    cur = scheme_in_file()
+    if cur in known:
+        return cur
     return "VantaDark"
 
 
