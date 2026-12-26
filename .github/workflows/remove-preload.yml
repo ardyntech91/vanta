@@ -13,26 +13,26 @@ jobs:
           set -euo pipefail
           git rm -q vanta/config/includes.chroot/etc/systemd/system/vanta-firefox-preload.service vanta/config/includes.chroot/usr/local/lib/vanta/firefox-preload.py
           python3 - <<'PY'
-from pathlib import Path
-p=Path('vanta/config/hooks/normal/0800-vanta-everyday.hook.chroot')
-s=p.read_text()
-a=s.index('# Preload service: keeps')
-b=s.index('# Warm profile template.', a)
-p.write_text(s[:a]+s[b:])
-p=Path('vanta/config/includes.chroot/usr/local/bin/vanta-perf-test')
-s=p.read_text()
-a=s.index('ff_preload_state=')
-b=s.index('{\n  echo "== Vanta performance diagnostics', a)
-s=s[:a]+s[b:]
-s=s.replace(' upower.service vanta-firefox-preload.service; do',' upower.service; do')
-p.write_text(s)
-p=Path('README.md')
-s=p.read_text()
-old='Firefox starts through `/usr/local/bin/vanta-firefox` with a warm profile prepared on first boot, a policy file with tuned prefs, and the `vanta-firefox-preload` service that keeps the main Firefox files in memory.'
-new='Firefox starts through `/usr/local/bin/vanta-firefox` with a warm profile prepared on first boot and a policy file with tuned prefs. The library preload service was tested and removed: it held 297 MB of RAM and did not give a clear speed gain in QEMU.'
-assert old in s
-p.write_text(s.replace(old,new))
-PY
+          from pathlib import Path
+          p=Path('vanta/config/hooks/normal/0800-vanta-everyday.hook.chroot')
+          s=p.read_text()
+          a=s.index('# Preload service: keeps')
+          b=s.index('# Warm profile template.', a)
+          p.write_text(s[:a]+s[b:])
+          p=Path('vanta/config/includes.chroot/usr/local/bin/vanta-perf-test')
+          s=p.read_text()
+          a=s.index('ff_preload_state=')
+          b=s.index('{\n  echo "== Vanta performance diagnostics', a)
+          s=s[:a]+s[b:]
+          s=s.replace(' upower.service vanta-firefox-preload.service; do',' upower.service; do')
+          p.write_text(s)
+          p=Path('README.md')
+          s=p.read_text()
+          old='Firefox starts through `/usr/local/bin/vanta-firefox` with a warm profile prepared on first boot, a policy file with tuned prefs, and the `vanta-firefox-preload` service that keeps the main Firefox files in memory.'
+          new='Firefox starts through `/usr/local/bin/vanta-firefox` with a warm profile prepared on first boot and a policy file with tuned prefs. The library preload service was tested and removed: it held 297 MB of RAM and did not give a clear speed gain in QEMU.'
+          assert old in s
+          p.write_text(s.replace(old,new))
+          PY
           sh -n vanta/config/hooks/normal/0800-vanta-everyday.hook.chroot
           sh -n vanta/config/includes.chroot/usr/local/bin/vanta-perf-test
           git rm -q .github/workflows/remove-preload.yml
