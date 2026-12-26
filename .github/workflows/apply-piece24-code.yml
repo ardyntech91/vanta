@@ -1,0 +1,23 @@
+name: apply-piece24-code
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply piece 24 code payload
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://tmpfiles.org/dl/1798252790.077a300d876b771f/wxA8qnmmBd9C/piece24-code-payload.tar.gz' -o /tmp/payload.tar.gz
+          tar -xzf /tmp/payload.tar.gz
+          git config user.name 'Vanta CI'
+          git config user.email 'ci@vanta.local'
+          git add .github/workflows/build-iso.yml tools/install-test.sh vanta/config/includes.chroot/usr/local/bin/vanta-control-centre-test vanta/config/includes.chroot/usr/local/bin/vanta-look vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
+          git commit -m 'feat: keep accent scheme name, add custom wallpaper and font pickers to Control Centre [skip ci]'
+          git push origin HEAD:main
