@@ -1,0 +1,29 @@
+name: apply-piece24-docs-img
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vanta-install-test-bios-1024x768
+          run-id: 51910172534
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: art
+      - name: Copy screenshots
+        run: |
+          set -euo pipefail
+          ls art/second/req-cc-picker-wallpaper-dialog.png art/second/req-cc-font-picker-dialog.png
+          cp art/second/req-cc-*.png docs/control-centre/
+          cp art/second/req-reboot-control-centre-*.png docs/control-centre/
+          cp art/second/req-reboot-accent.png art/second/req-reboot-accent-before.png docs/control-centre/
+          git config user.name 'Vanta CI'
+          git config user.email 'ci@vanta.local'
+          git add docs/control-centre
+          git commit -m 'docs: add piece 24 Control Centre picker screenshots and refresh run screenshots [skip ci]'
+          git push origin HEAD:main
