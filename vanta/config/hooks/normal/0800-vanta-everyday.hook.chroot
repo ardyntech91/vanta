@@ -160,16 +160,6 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 fi
 
-# Preload service: keeps the main Firefox files in memory after boot.
-if [ -f /usr/local/lib/vanta/firefox-preload.py ]; then
-  chmod 0755 /usr/local/lib/vanta/firefox-preload.py
-fi
-mkdir -p /etc/systemd/system/multi-user.target.wants
-if [ -f /etc/systemd/system/vanta-firefox-preload.service ]; then
-  ln -sf /etc/systemd/system/vanta-firefox-preload.service \
-    /etc/systemd/system/multi-user.target.wants/vanta-firefox-preload.service
-fi
-
 # Warm profile template. Build it once with a headless page load so the first
 # real start uses ready prefs and startup cache files. If this fails in the
 # build chroot, vanta-firefox-setup creates it on first boot as the user.

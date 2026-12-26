@@ -222,15 +222,6 @@ if grep -q '^Exec=/usr/local/bin/vanta-firefox' /usr/share/applications/firefox-
 else
   add_line "FAIL|firefox-launcher|Firefox menu entry does not use /usr/local/bin/vanta-firefox"
 fi
-ff_preload_state=$(systemctl is-active vanta-firefox-preload.service 2>/dev/null | tr -d '\n')
-ff_locked=$(sed -n 's/^locked_bytes=//p' /run/vanta-firefox-preload.status 2>/dev/null | head -n 1)
-add_line "PERF|firefox_preload_locked_bytes|${ff_locked:-0}"
-if [ "$ff_preload_state" = active ] && [ -n "$ff_locked" ] && [ "$ff_locked" -gt 1048576 ] 2>/dev/null; then
-  add_line "PASS|firefox-preload|vanta-firefox-preload.service is active and holds $ff_locked bytes of Firefox files in memory"
-else
-  add_line "FAIL|firefox-preload|service=$ff_preload_state locked=${ff_locked:-0} status=$(tr '\n' ' ' < /run/vanta-firefox-preload.status 2>/dev/null)"
-fi
-
 {
   echo "== Vanta performance diagnostics $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "== uptime=$(cut -d' ' -f1 /proc/uptime) desktop_uptime=$DESKTOP_UPTIME host_elapsed=$host_elapsed"
@@ -247,7 +238,7 @@ fi
   echo "== failed units"
   systemctl --failed --no-pager --no-legend 2>&1 || true
   echo "== selected unit states"
-  for u in bluetooth.service cups.service cups-browsed.service avahi-daemon.service avahi-daemon.socket ModemManager.service NetworkManager-wait-online.service packagekit.service power-profiles-daemon.service upower.service vanta-firefox-preload.service; do
+  for u in bluetooth.service cups.service cups-browsed.service avahi-daemon.service avahi-daemon.socket ModemManager.service NetworkManager-wait-online.service packagekit.service power-profiles-daemon.service upower.service; do
     printf '%s enabled=%s active=%s\n' "$u" "$(systemctl is-enabled "$u" 2>&1)" "$(systemctl is-active "$u" 2>&1)"
   done
   echo "== user autostart files"
