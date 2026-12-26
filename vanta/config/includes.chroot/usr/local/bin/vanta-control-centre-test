@@ -146,6 +146,20 @@ wait_val() {
   done
   return 1
 }
+wait_cfg_val() {
+  f=$1
+  s=$2
+  k=$3
+  want=$4
+  max=${5:-150}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    [ "$(cfg "$LIVE_HOME/.config/$f" "$s" "$k")" = "$want" ] && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
 
 layout_page() { awk -F'\t' '$1=="page"{print $2; exit}' "$LAYOUT" 2>/dev/null; }
 layout_wait() {
@@ -547,6 +561,7 @@ req_shot cc-font-size-before >/dev/null 2>&1 || true
 click_ctl appearance font_large || true
 wait_val font_size large 200 || true
 fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+i=0; while [ "$i" -lt 150 ]; do case "$fk" in *,12,*) break ;; esac; sleep 0.1; fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font); i=$((i + 1)); done
 req_shot cc-font-size-after >/dev/null 2>&1 || true
 case "$fk" in
   *,12,*) if [ "$(look_get font_size)" = large ]; then
@@ -570,6 +585,7 @@ if click_ctl appearance font_choose; then
 fi
 newfam=$(look_get font_family)
 fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+i=0; while [ "$i" -lt 150 ]; do case "$fk" in "$newfam",*) break ;; esac; sleep 0.1; fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font); i=$((i + 1)); done
 sleep 0.4
 req_shot cc-font-family-after >/dev/null 2>&1 || true
 if [ "$font_pick_ok" = 1 ] && [ "$newfam" = "$target" ] && [ "$newfam" != "$oldfam" ]; then
@@ -590,6 +606,7 @@ req_shot cc-desktop-before >/dev/null 2>&1 || true
 req_shot cc-animation-before >/dev/null 2>&1 || true
 click_ctl desktop animation_relaxed || true
 wait_val animation_speed relaxed 200 || true
+wait_cfg_val kdeglobals KDE AnimationDurationFactor 2 150 || true
 factor=$(cfg "$LIVE_HOME/.config/kdeglobals" KDE AnimationDurationFactor)
 req_shot cc-animation-after >/dev/null 2>&1 || true
 if [ "$(look_get animation_speed)" = relaxed ] && [ "$factor" = "2" ]; then
@@ -604,6 +621,7 @@ req_shot cc-corner-radius-before >/dev/null 2>&1 || true
 click_ctl desktop corner_radius_inc || true
 newrad=$((oldrad + 2))
 wait_val corner_radius "$newrad" 200 || true
+wait_cfg_val kwinrc Round-Corners Size "$newrad" 150 || true
 ksz=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)
 req_shot cc-corner-radius-after >/dev/null 2>&1 || true
 if [ "$(look_get corner_radius)" = "$newrad" ] && [ "$ksz" = "$newrad" ]; then
