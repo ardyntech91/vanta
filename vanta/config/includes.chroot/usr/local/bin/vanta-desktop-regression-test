@@ -134,12 +134,10 @@ if ! pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; then
   exit 0
 fi
 
-# Remember the values picked by the Control Centre test so we can put them back.
-orig_accent=$(look_get accent)
-[ -n "$orig_accent" ] || orig_accent=cyan
-orig_custom=$(look_get accent_custom)
-orig_wp=$(look_get wallpaper_preset)
-[ -n "$orig_wp" ] || orig_wp=vanta-cyber
+# Save the look picked by the Control Centre test so we can put it back.
+LOOKCONF="$LIVE_HOME/.config/vanta/look.conf"
+REG_BACKUP=/tmp/vanta-desktop-regression-look.conf
+cp -f "$LOOKCONF" "$REG_BACKUP" 2>/dev/null || true
 
 # 1. App launch and picker controls in the live Control Centre window.
 ENTRY=/usr/share/applications/vanta-control-centre.desktop
@@ -228,14 +226,6 @@ if [ "$(look_get accent)" = custom ] && [ "$(look_get accent_custom)" = "#12AB34
 else
   fail "reg-accent-scheme" "accent=$(look_get accent)/$(look_get accent_custom) AccentColor='$acc' Selection='$sel' ColorScheme='$scheme' file='$SCHEME_FILE' name='$file_name' sel='$file_sel' hash='$hash' want='$want_hash'"
 fi
-# Put the picked accent back.
-if [ "$orig_accent" = custom ]; then
-  look_set accent_custom "${orig_custom:-#FF8800}"
-else
-  look_set accent "$orig_accent"
-fi
-wait_val accent "$orig_accent" 100 >/dev/null 2>&1 || true
-
 # 3. Wallpaper preset: live desktop and saved config must follow the preset.
 APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
 look_set wallpaper_preset vanta-amethyst
@@ -256,16 +246,16 @@ if [ "$wp_ok" = 1 ]; then
 else
   fail "reg-wallpaper" "preset=$(look_get wallpaper_preset) live='$live_wp'"
 fi
-# Put the picked wallpaper back. Applying a preset can take longer than
-# 15 s on a big screen, so allow time and retry if the value did not stick.
-wi=0
-while [ "$wi" -lt 3 ]; do
-  if [ "$(look_get wallpaper_preset)" != "$orig_wp" ]; then
-    look_set wallpaper_preset "$orig_wp" || true
-  fi
-  wait_val wallpaper_preset "$orig_wp" 100 >/dev/null 2>&1 && break
-  wi=$((wi + 1))
-done
+# Put the picked look back exactly as it was, then re-apply it live on a
+# best-effort basis. The reboot phase reads this saved file and re-applies it
+# at login. This also avoids a second rapid preset switch that can fail while
+# Plasma is still applying the test wallpaper.
+if [ -s "$REG_BACKUP" ]; then
+  cat "$REG_BACKUP" > "$LOOKCONF" 2>/dev/null || true
+  asrun /usr/bin/timeout 120 /usr/local/bin/vanta-look restore >/tmp/vanta-reg-restore.log 2>&1 || true
+else
+  info "reg-restore" "look.conf backup was not available"
+fi
 
 say "DONE|vanta-desktop-regression-test"
 exit 0
