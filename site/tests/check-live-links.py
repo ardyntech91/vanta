@@ -6,6 +6,8 @@ Exit code 0 means all checked links work. Exit code 1 means one or more failed.
 
 Environment:
     VANTA_SITE_URL   Optional public site URL. If empty, the site check is skipped.
+    GH_TOKEN / GITHUB_TOKEN   Optional GitHub token for the GitHub API check. This
+                     avoids the low anonymous API rate limit in scheduled runs.
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import urllib.request
 REPO = os.environ.get("VANTA_REPO", "ardyntech91/vanta")
 RELEASE = os.environ.get("VANTA_RELEASE", "v1.0-test")
 SITE = os.environ.get("VANTA_SITE_URL", "").strip()
+TOKEN = (os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
 UA = {"User-Agent": "VantaUptimeCheck/1.0", "Accept": "*/*"}
 ASSETS = [
     "vanta-iso.part1",
@@ -44,7 +47,10 @@ def bad(name: str, detail: str) -> None:
 
 
 def fetch(url: str, method: str = "GET", headers: dict[str, str] | None = None, limit: int = 4096):
-    req = urllib.request.Request(url, method=method, headers={**UA, **(headers or {})})
+    all_headers = {**UA, **(headers or {})}
+    if TOKEN and url.startswith("https://api.github.com/"):
+        all_headers["Authorization"] = f"Bearer {TOKEN}"
+    req = urllib.request.Request(url, method=method, headers=all_headers)
     return urllib.request.urlopen(req, timeout=45)
 
 
