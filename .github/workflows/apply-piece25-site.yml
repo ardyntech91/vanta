@@ -24,7 +24,10 @@ jobs:
           wc -c /tmp/site.patch
 
       - name: Apply patch
-        run: git am --3way /tmp/site.patch
+        run: |
+          git config user.name ardyntech91
+          git config user.email ardyntech91@gmail.com
+          git am --3way /tmp/site.patch
 
       - name: Install Pillow
         run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
@@ -34,8 +37,6 @@ jobs:
 
       - name: Commit images and remove parts
         run: |
-          git config user.name ardyntech91
-          git config user.email ardyntech91@gmail.com
           git add site/assets/og-image.png site/assets/favicon-32x32.png site/assets/apple-touch-icon.png site/favicon.ico
           git rm -q .piece25-site-part1.b64 .piece25-site-part2.b64 .piece25-site-part3.b64 .piece25-site-part4.b64 .piece25-site-part5.b64 .piece25-site-part6.b64 .piece25-site-part7.b64
           git commit -m "site: add generated OG image and favicons"
