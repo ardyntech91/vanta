@@ -381,7 +381,7 @@ fi
 
 echo "== Screenshots:"
 ls -1 "$OUT/second"/req-*.png 2>/dev/null | head -n 20
-for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png \
+for f in req-desktop.png req-scene-menu.png req-scene-welcome.png req-scene-control-centre.png req-look.png req-lock.png req-login.png req-winapp-npp.png req-winapp-7zip.png req-vanta-apps.png req-vanta-apps-install.png req-vanta-apps-7zip.png req-bottles.png \
   req-look-sound.png req-look-animation.png req-look-corners.png req-look-panel.png req-look-panel-side.png \
   req-look-accent.png req-look-wallpaper.png req-look-fonts.png req-look-branding.png req-look-reset.png \
   req-vanta-apps-firefox-progress.png req-vanta-apps-firefox-done.png req-vanta-apps-firefox-app.png \
@@ -417,6 +417,14 @@ done
 grep -q '^PERF|boot_grub_to_desktop_s|' "$OUT/second/share/report.txt" || { echo "Missing boot time measurement"; exit 1; }
 grep -q '^PERF|idle_ram_used_mb|' "$OUT/second/share/report.txt" || { echo "Missing idle RAM measurement"; exit 1; }
 grep -q '^PERF|app_launch_control_centre_cold_ms|' "$OUT/second/share/report.txt" || { echo "Missing app launch measurement"; exit 1; }
+for n in firefox control_centre dolphin spectacle terminal; do
+  for k in cold warm; do
+    for j in 1 2 3; do
+      grep -q "^PERF|app_launch_${n}_${k}_sample${j}_ms|" "$OUT/second/share/report.txt" || { echo "Missing app launch sample: $n $k $j"; exit 1; }
+    done
+    grep -q "^PERF|app_launch_${n}_${k}_ms|" "$OUT/second/share/report.txt" || { echo "Missing app launch median: $n $k"; exit 1; }
+  done
+done
 grep -q '^PASS|winapp-' "$OUT/second/share/report.txt" || { echo "Missing Windows app test checks"; exit 1; }
 for c in vanta-apps-firefox-progress vanta-apps-firefox-done vanta-apps-firefox-install vanta-apps-firefox-app \
   vanta-apps-chrome-progress vanta-apps-chrome-done vanta-apps-chrome-install vanta-apps-chrome-app \
@@ -454,6 +462,10 @@ cp "$OUT/second/share/control-centre-picked.txt" "$OUT/reboot/share/" 2>/dev/nul
 REBOOT_OK=1
 run_reboot_phase control-centre control-centre 900 || REBOOT_OK=0
 run_reboot_phase setup setup 900 || REBOOT_OK=0
+for n in 1 2 3; do
+  [ "$REBOOT_OK" = 1 ] || break
+  run_reboot_phase "perf-boot-$n" "perf-boot-$n" 600 || REBOOT_OK=0
+done
 for pair in sound:sound animation-corners:animation-corners animation-corners-off:animation-corners-off panel:panel panel-side:panel-side look:look branding-off:branding-off branding-plain:branding-plain branding-vanta:branding-vanta; do
   [ "$REBOOT_OK" = 1 ] || break
   ph=${pair%%:*}
@@ -476,6 +488,9 @@ fail_reboot_gate() {
 echo "== Reboot test report:"
 cat "$RREPORT" 2>/dev/null || true
 grep -q '^DONE|' "$RREPORT" 2>/dev/null || { fail_reboot_gate "The reboot test report did not finish."; exit 1; }
+for n in 1 2 3; do
+  grep -q "^PERF|boot_${n}_grub_to_desktop_s|" "$RREPORT" || { fail_reboot_gate "Missing cold boot sample $n"; exit 1; }
+done
 if grep -q '^FAIL|' "$RREPORT"; then
   fail_reboot_gate "Some reboot checks failed."
   exit 1

@@ -1,12 +1,20 @@
 #!/bin/sh
 # Vanta Night Light: warm screen colours in the evening.
 # Writes KWin's NightColor settings in kwinrc and asks KWin to reload them.
-# Usage: vanta-nightlight on|off|toggle|status
+# Usage:
+#   vanta-nightlight on|off|toggle|status
+#   vanta-nightlight schedule [EVENING MORNING]   (HH:MM, default 19:00 07:00)
+#   vanta-nightlight detail
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 get_active() {
   kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z'
+}
+
+reload_kwin() {
+  qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
+  qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
 }
 
 apply_active() {
@@ -15,9 +23,40 @@ apply_active() {
     kwriteconfig6 --file kwinrc --group NightColor --key Mode Constant
     kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3800
     kwriteconfig6 --file kwinrc --group NightColor --key Active "$val"
-    qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
-    qdbus6 org.kde.KWin /ColorCorrect org.kde.kwin.ColorCorrect.nightColorInfo >/dev/null 2>&1 || true
+    reload_kwin
     echo "Night Light: $val"
+    exit 0
+  fi
+  echo "Night Light: KWin settings tool is not installed" >&2
+  exit 1
+}
+
+to_hhmm() {
+  # Accept HH:MM or HHMM in a strict 24-hour clock. Print HHMM.
+  echo "$1" | awk -F: '{
+    if (NF == 2) { h = $1 + 0; m = $2 + 0; n = length($1) == 2 && length($2) == 2 }
+    else if (NF == 1 && length($1) == 4) { h = substr($1, 1, 2) + 0; m = substr($1, 3, 2) + 0; n = 1 }
+    else { exit 1 }
+    if (!n || h < 0 || h > 23 || m < 0 || m > 59) exit 1
+    printf "%02d%02d\n", h, m
+  }'
+}
+
+apply_schedule() {
+  ev=$1
+  mo=$2
+  ev_hm=$(to_hhmm "$ev") || { echo "Night Light: bad evening time '$ev' (use HH:MM)" >&2; exit 2; }
+  mo_hm=$(to_hhmm "$mo") || { echo "Night Light: bad morning time '$mo' (use HH:MM)" >&2; exit 2; }
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kwinrc --group NightColor --key Mode Times
+    kwriteconfig6 --file kwinrc --group NightColor --key EveningBeginFixed "$ev_hm"
+    kwriteconfig6 --file kwinrc --group NightColor --key MorningBeginFixed "$mo_hm"
+    kwriteconfig6 --file kwinrc --group NightColor --key TransitionTime 30
+    kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 3800
+    kwriteconfig6 --file kwinrc --group NightColor --key DayTemperature 6500
+    kwriteconfig6 --file kwinrc --group NightColor --key Active true
+    reload_kwin
+    echo "Night Light: schedule $ev to $mo"
     exit 0
   fi
   echo "Night Light: KWin settings tool is not installed" >&2
@@ -27,12 +66,48 @@ apply_active() {
 cmd=${1:-status}
 case "$cmd" in
   on) apply_active true ;;
-  off) apply_active false ;;
+  off)
+    # Keep the chosen mode and times; only switch Night Light off.
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+      kwriteconfig6 --file kwinrc --group NightColor --key Active false
+      reload_kwin
+      echo "Night Light: off"
+      exit 0
+    fi
+    apply_active false
+    ;;
   toggle)
-    if [ "$(get_active)" = true ]; then apply_active false; else apply_active true; fi
+    if [ "$(get_active)" = true ]; then
+      if command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file kwinrc --group NightColor --key Active false
+        reload_kwin
+      fi
+      echo "Night Light: off"
+    else
+      apply_active true
+    fi
+    ;;
+  schedule)
+    apply_schedule "${2:-19:00}" "${3:-07:00}"
     ;;
   status)
     if [ "$(get_active)" = true ]; then echo "on"; else echo "off"; fi
     ;;
-  *) echo "usage: vanta-nightlight on|off|toggle|status" >&2; exit 2 ;;
+  detail)
+    active=$(get_active)
+    mode=$(kreadconfig6 --file kwinrc --group NightColor --key Mode --default Constant 2>/dev/null)
+    ev=$(kreadconfig6 --file kwinrc --group NightColor --key EveningBeginFixed --default 1900 2>/dev/null)
+    mo=$(kreadconfig6 --file kwinrc --group NightColor --key MorningBeginFixed --default 0700 2>/dev/null)
+    if [ "$active" = true ] && [ "$mode" = Times ]; then
+      echo "on schedule ${ev:0:2}:${ev:2:2}-${mo:0:2}:${mo:2:2}"
+    elif [ "$active" = true ]; then
+      echo "on"
+    else
+      echo "off"
+    fi
+    ;;
+  *)
+    echo "usage: vanta-nightlight on|off|toggle|status|detail|schedule [EVENING MORNING]" >&2
+    exit 2
+    ;;
 esac

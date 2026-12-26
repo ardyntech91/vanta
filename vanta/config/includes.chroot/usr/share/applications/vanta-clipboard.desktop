@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard History
+Comment=See and reuse items you copied earlier
+Exec=/usr/bin/qlipper
+Icon=edit-paste
+Terminal=false
+Categories=Utility;
+Keywords=clipboard;history;copy;paste;qlipper;

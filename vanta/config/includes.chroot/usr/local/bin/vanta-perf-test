@@ -98,8 +98,10 @@ add_line "PASS|installed-boot-time|cold boot from GRUB menu to desktop: ${boot_t
 add_line "PASS|installed-idle-ram|idle at ${now_up}s uptime (60 s after desktop): ${mused} MB used of ${mtotal_mb} MB (available ${mavail_mb} MB)"
 
 # App launch timings, taken after the idle RAM measurement with nothing open.
-# Each app is launched twice: cold (first open) and warm (second open, caches
-# warm). The window is closed between launches.
+# Five everyday apps are launched three times cold (page cache dropped before
+# each launch) and three times warm. The window is closed between launches.
+# The PERF lines report the median of the three samples, and the sample lines
+# keep the raw numbers.
 PID=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
 for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; do
   val=""
@@ -125,31 +127,72 @@ perf_wait_window() {
   done
   return 1
 }
+perf_wait_gone() {
+  pat=$1; i=0
+  while [ "$i" -lt 50 ]; do
+    perf_asrun pgrep -f "$pat" >/dev/null 2>&1 || return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 0
+}
+perf_drop_caches() {
+  sync
+  echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+  sleep 1
+}
 app_launch_ms() {
-  launch_cmd=$1; win_kind=$2; win_val=$3; close_cmd=$4
+  launch_cmd=$1; win_kind=$2; win_val=$3; close_cmd=$4; wait_gone=${5:-$4}
   t0=$(date +%s%3N)
   ( perf_asrun sh -c "$launch_cmd" >/dev/null 2>&1 & )
-  if perf_wait_window "$win_kind" "$win_val" 200; then
+  if perf_wait_window "$win_kind" "$win_val" 300; then
     t1=$(date +%s%3N)
     echo $((t1 - t0))
   else
     echo missing
   fi
   perf_asrun sh -c "$close_cmd" >/dev/null 2>&1 || true
+  perf_wait_gone "$wait_gone"
   sleep 1
 }
-cc_cold=$(app_launch_ms '/usr/local/bin/vanta-look control-centre' name 'Vanta Control Centre' "pkill -f '/usr/local/bin/vanta-look control-centre'")
-cc_warm=$(app_launch_ms '/usr/local/bin/vanta-look control-centre' name 'Vanta Control Centre' "pkill -f '/usr/local/bin/vanta-look control-centre'")
-dol_cold=$(app_launch_ms 'dolphin' class 'dolphin' 'pkill -x dolphin')
-dol_warm=$(app_launch_ms 'dolphin' class 'dolphin' 'pkill -x dolphin')
-spec_cold=$(app_launch_ms 'spectacle' class 'spectacle' 'pkill -x spectacle')
-spec_warm=$(app_launch_ms 'spectacle' class 'spectacle' 'pkill -x spectacle')
-for pair in "control_centre:$cc_cold:$cc_warm" "dolphin:$dol_cold:$dol_warm" "spectacle:$spec_cold:$spec_warm"; do
-  name=${pair%%:*}; rest=${pair#*:}; cold=${rest%%:*}; warm=${rest##*:}
+median() {
+  if echo "$1" | grep -q '[^0-9 ]'; then echo missing; return; fi
+  printf '%s\n' $1 | sort -n | awk '{ a[NR] = $1 } END { if (NR == 0) { print "missing"; exit }
+    if (NR % 2) print a[(NR + 1) / 2]; else printf "%.0f\n", (a[NR / 2] + a[NR / 2 + 1]) / 2 }'
+}
+measure_app() {
+  name=$1; launch=$2; kind=$3; val=$4; close=$5; gone=$6
+  cold_list=""; warm_list=""
+  j=1
+  while [ "$j" -le 3 ]; do
+    perf_drop_caches
+    s=$(app_launch_ms "$launch" "$kind" "$val" "$close" "$gone")
+    cold_list="$cold_list $s"
+    add_line "PERF|app_launch_${name}_cold_sample${j}_ms|$s"
+    j=$((j + 1))
+  done
+  j=1
+  while [ "$j" -le 3 ]; do
+    s=$(app_launch_ms "$launch" "$kind" "$val" "$close" "$gone")
+    warm_list="$warm_list $s"
+    add_line "PERF|app_launch_${name}_warm_sample${j}_ms|$s"
+    j=$((j + 1))
+  done
+  cold=$(median "$cold_list")
+  warm=$(median "$warm_list")
   add_line "PERF|app_launch_${name}_cold_ms|$cold"
   add_line "PERF|app_launch_${name}_warm_ms|$warm"
-done
-add_line "PASS|installed-app-launches|Control Centre ${cc_cold} ms cold / ${cc_warm} ms warm; Dolphin ${dol_cold} ms cold / ${dol_warm} ms warm; Spectacle ${spec_cold} ms cold / ${spec_warm} ms warm"
+  add_line "PASS|installed-app-launch-${name}|${name}: cold samples:${cold_list} -> median ${cold} ms; warm samples:${warm_list} -> median ${warm} ms"
+}
+ff_cmd='/usr/bin/firefox-esr'
+[ -x "$ff_cmd" ] || ff_cmd='firefox'
+measure_app firefox "$ff_cmd about:blank" class 'firefox' 'pkill -f firefox-esr || pkill -f firefox' 'firefox'
+measure_app control_centre '/usr/local/bin/vanta-look control-centre' name 'Vanta Control Centre' "pkill -f '/usr/local/bin/vanta-look control-centre'" 'vanta-look control-centre'
+measure_app dolphin 'dolphin' class 'dolphin' 'pkill -x dolphin' 'dolphin'
+measure_app spectacle 'spectacle' class 'spectacle' 'pkill -x spectacle' 'spectacle'
+measure_app terminal 'konsole' class 'konsole' 'pkill -x konsole' 'konsole'
+launch_summary="$(grep '^PERF|app_launch_.*_cold_ms|\|^PERF|app_launch_.*_warm_ms|' "$LINES" | tr '\n' ' ')"
+add_line "PASS|installed-app-launches|$launch_summary"
 
 {
   echo "== Vanta performance diagnostics $(date -u +%Y-%m-%dT%H:%M:%SZ)"

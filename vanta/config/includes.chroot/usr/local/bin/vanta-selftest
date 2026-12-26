@@ -508,6 +508,59 @@ if [ "$DESKTOP" = 1 ]; then
     fail "screenshot-desktop-host" "host did not take the desktop screenshot"
   fi
 
+  # Real screens for visual review and the README: application menu, Welcome
+  # window and Control Centre windows, all in the default Vanta Dark look.
+  geo=$(asrun xdotool getdisplaygeometry 2>/dev/null)
+  set -- $geo
+  scr_w=${1:-1024}; scr_h=${2:-768}
+  asrun xdotool mousemove 22 $((scr_h - 22)) >/dev/null 2>&1 || true
+  sleep 0.3
+  asrun xdotool click 1 >/dev/null 2>&1 || true
+  sleep 1.5
+  if req_shot scene-menu; then
+    pass "screenshot-menu-host" "host saved req-scene-menu.png (application menu open from the panel)"
+  else
+    fail "screenshot-menu-host" "host did not take the application menu screenshot"
+  fi
+  asrun xdotool key --clearmodifiers Escape >/dev/null 2>&1 || true
+  sleep 0.8
+
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1 || true
+  sleep 0.4
+  ( asrun /usr/local/bin/vanta-welcome >/tmp/vanta-scene-welcome.log 2>&1 & )
+  scw=$(wait_window 'Welcome to Vanta' '' 25)
+  if [ -n "$scw" ]; then
+    sleep 1.2
+    if req_shot scene-welcome; then
+      pass "screenshot-welcome-host" "host saved req-scene-welcome.png (welcome window)"
+    else
+      fail "screenshot-welcome-host" "host did not take the welcome window screenshot"
+    fi
+  else
+    req_shot scene-welcome >/dev/null 2>&1 || true
+    fail "screenshot-welcome-host" "welcome window did not open: $(head -n 3 /tmp/vanta-scene-welcome.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1 || true
+  sleep 0.6
+
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+  sleep 0.4
+  ( asrun /usr/local/bin/vanta-look control-centre >/tmp/vanta-scene-cc.log 2>&1 & )
+  scc=$(wait_window 'Vanta Control Centre' '' 25)
+  if [ -n "$scc" ]; then
+    sleep 1.2
+    if req_shot scene-control-centre; then
+      pass "screenshot-control-centre-host" "host saved req-scene-control-centre.png (Control Centre window)"
+    else
+      fail "screenshot-control-centre-host" "host did not take the Control Centre window screenshot"
+    fi
+  else
+    req_shot scene-control-centre >/dev/null 2>&1 || true
+    fail "screenshot-control-centre-host" "Control Centre window did not open: $(head -n 3 /tmp/vanta-scene-cc.log 2>/dev/null | tr '\n' ' ')"
+  fi
+  pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' >/dev/null 2>&1 || true
+  sleep 0.8
+
   ( asrun /usr/local/bin/vanta-look gui >/tmp/vanta-look-gui.log 2>&1 & )
   lk_wid=$(wait_window 'Vanta Look' '' 25)
   if [ -n "$lk_wid" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look gui' >/dev/null 2>&1; then

@@ -306,11 +306,111 @@ asrun /usr/bin/timeout 15 /usr/local/bin/vanta-nightlight off >>/tmp/vanta-reg-n
 nl_off=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z')
 [ "$nl_on" = true ] || eq_missing="$eq_missing nightlight-on:$nl_on"
 [ "$nl_off" = false ] || eq_missing="$eq_missing nightlight-off:$nl_off"
+
+# Desktop entries for the everyday tools added in Piece 27.
+for e in vanta-clipboard vanta-screenshot-region vanta-nightlight-schedule; do
+  f="/usr/share/applications/$e.desktop"
+  [ -s "$f" ] || eq_missing="$eq_missing entry:$e"
+done
+grep -q '^Exec=/usr/bin/qlipper' /usr/share/applications/vanta-clipboard.desktop 2>/dev/null || eq_missing="$eq_missing clipboard-entry-exec"
+grep -q '^Exec=spectacle -r' /usr/share/applications/vanta-screenshot-region.desktop 2>/dev/null || eq_missing="$eq_missing region-entry-exec"
+grep -q '^Exec=/usr/local/bin/vanta-nightlight-ui' /usr/share/applications/vanta-nightlight-schedule.desktop 2>/dev/null || eq_missing="$eq_missing schedule-entry-exec"
+# One Qlipper login start: the delayed Vanta wrapper runs and the package
+# autostart is hidden.
+grep -q '^Hidden=true' /etc/xdg/autostart/lxqt-qlipper-autostart.desktop 2>/dev/null || eq_missing="$eq_missing qlipper-duplicate"
+grep -q '^Exec=/usr/local/bin/vanta-clipboard-start' /etc/xdg/autostart/qlipper.desktop 2>/dev/null || eq_missing="$eq_missing qlipper-wrapper-entry"
+
+# Night Light fixed schedule: saved keys and the live KWin state.
+nl_bad=""
+asrun /usr/bin/timeout 15 /usr/local/bin/vanta-nightlight schedule 19:00 07:00 >>/tmp/vanta-reg-nightlight.log 2>&1 || true
+s_mode=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Mode --default none 2>/dev/null)
+s_ev=$(asrun kreadconfig6 --file kwinrc --group NightColor --key EveningBeginFixed --default none 2>/dev/null)
+s_mo=$(asrun kreadconfig6 --file kwinrc --group NightColor --key MorningBeginFixed --default none 2>/dev/null)
+s_act=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z')
+[ "$s_mode" = Times ] || nl_bad="$nl_bad mode=$s_mode"
+[ "$s_ev" = 1900 ] || nl_bad="$nl_bad evening=$s_ev"
+[ "$s_mo" = 0700 ] || nl_bad="$nl_bad morning=$s_mo"
+[ "$s_act" = true ] || nl_bad="$nl_bad active=$s_act"
+# Put the schedule around the current clock so KWin is in night time now.
+evnow=$(date -d '2 hours ago' +%H:%M 2>/dev/null || echo 19:00)
+monow=$(date -d '1 hour' +%H:%M 2>/dev/null || echo 07:00)
+asrun /usr/bin/timeout 20 /usr/local/bin/vanta-nightlight schedule "$evnow" "$monow" >>/tmp/vanta-reg-nightlight.log 2>&1 || true
+nl_enabled=""; nl_mode=""; nl_target=""
+for ni in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  nl_enabled=$(asrun qdbus6 org.kde.KWin /org/kde/KWin/NightLight org.freedesktop.DBus.Properties.Get org.kde.KWin.NightLight enabled 2>/dev/null | tr -cd 'a-z0-9' | head -n 1)
+  nl_mode=$(asrun qdbus6 org.kde.KWin /org/kde/KWin/NightLight org.freedesktop.DBus.Properties.Get org.kde.KWin.NightLight mode 2>/dev/null | tr -cd 'a-z0-9' | head -n 1)
+  nl_target=$(asrun qdbus6 org.kde.KWin /org/kde/KWin/NightLight org.freedesktop.DBus.Properties.Get org.kde.KWin.NightLight targetTemperature 2>/dev/null | tr -cd 'a-z0-9' | head -n 1)
+  [ "$nl_enabled" = true ] && [ "$nl_mode" = 2 ] && [ "$nl_target" = 3800 ] && break
+  sleep 0.3
+done
+[ "$nl_enabled" = true ] || nl_bad="$nl_bad live-enabled=$nl_enabled"
+[ "$nl_mode" = 2 ] || nl_bad="$nl_bad live-mode=$nl_mode"
+[ "$nl_target" = 3800 ] || nl_bad="$nl_bad live-target=$nl_target"
+[ -z "$nl_bad" ] || eq_missing="$eq_missing nightlight-schedule:$nl_bad"
+
+# Night Light Schedule window: opens, shows controls and applies a schedule.
+NL_LAYOUT=/tmp/vanta-nightlight-ui-layout.tsv
+rm -f "$NL_LAYOUT" /tmp/vanta-nightlight-ui-layout.tmp /tmp/vanta-reg-nlui.log
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-nightlight-ui' >/dev/null 2>&1 || true
+sleep 0.4
+( asrun /usr/local/bin/vanta-nightlight-ui >/tmp/vanta-reg-nlui.log 2>&1 & )
+NLW=$(wait_window 'Night Light Schedule' 150) || NLW=""
+nlui_bad=""
+if [ -n "$NLW" ]; then
+  for ni in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    grep -q '^nl_schedule[[:space:]]' "$NL_LAYOUT" 2>/dev/null && grep -q '^nl_off[[:space:]]' "$NL_LAYOUT" 2>/dev/null && break
+    sleep 0.1
+  done
+  for c in nl_evening nl_morning nl_schedule nl_on nl_off; do
+    grep -q "^$c[[:space:]]" "$NL_LAYOUT" 2>/dev/null || nlui_bad="$nlui_bad missing:$c"
+  done
+  if [ -z "$nlui_bad" ]; then
+    set -- $(awk -F'\t' '$1=="nl_schedule"{print $2, $3; exit}' "$NL_LAYOUT")
+    nlx=${1:-0}; nly=${2:-0}
+    asrun timeout 10 xdotool windowactivate "$NLW" >/dev/null 2>&1 || true
+    sleep 0.1
+    asrun timeout 10 xdotool mousemove --window "$NLW" "$nlx" "$nly" click 1 >/dev/null 2>&1 || true
+    sleep 0.6
+    ui_mode=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Mode --default none 2>/dev/null)
+    ui_act=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z')
+    [ "$ui_mode" = Times ] && [ "$ui_act" = true ] || nlui_bad="$nlui_bad click-schedule mode=$ui_mode active=$ui_act layout=$(tr '\n' ' ' < "$NL_LAYOUT" | cut -c1-200)"
+    set -- $(awk -F'\t' '$1=="nl_off"{print $2, $3; exit}' "$NL_LAYOUT")
+    nlx=${1:-0}; nly=${2:-0}
+    asrun timeout 10 xdotool mousemove --window "$NLW" "$nlx" "$nly" click 1 >/dev/null 2>&1 || true
+    sleep 0.6
+    ui_act=$(asrun kreadconfig6 --file kwinrc --group NightColor --key Active --default false 2>/dev/null | tr 'A-Z' 'a-z')
+    [ "$ui_act" = false ] || nlui_bad="$nlui_bad click-off active=$ui_act"
+  fi
+else
+  nlui_bad="window did not open: $(head -n 3 /tmp/vanta-reg-nlui.log 2>/dev/null | tr '\n' ' ')"
+fi
+asrun timeout 10 xdotool windowclose "$NLW" >/dev/null 2>&1 || true
+pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-nightlight-ui' >/dev/null 2>&1 || true
+sleep 0.4
+[ -z "$nlui_bad" ] || eq_missing="$eq_missing nightlight-ui:$nlui_bad"
+
+# Screenshot Region entry: Spectacle region mode starts and shows its selector.
+rm -f /tmp/vanta-reg-region.log
+( asrun /usr/bin/spectacle -r >/tmp/vanta-reg-region.log 2>&1 & )
+reg_ok=0
+for ri in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  if asrun xdotool search --onlyvisible --class spectacle >/dev/null 2>&1 && asrun pgrep -x spectacle >/dev/null 2>&1; then
+    reg_ok=1; break
+  fi
+  sleep 0.1
+done
+asrun xdotool key --clearmodifiers Escape >/dev/null 2>&1 || true
+sleep 0.3
+pkill -u "$LIVE_UID" -x spectacle >/dev/null 2>&1 || true
+[ "$reg_ok" = 1 ] || eq_missing="$eq_missing screenshot-region-picker"
+
 if [ -z "$eq_missing" ]; then
-  pass "reg-everyday-tools" "file manager, screenshot, clipboard history (qlipper running), media keys, Bluetooth/Wi-Fi panels, battery, brightness and Night Light on/off all present"
+  pass "reg-everyday-tools" "file manager, screenshot and region picker, clipboard history (qlipper running, one delayed start), media keys, Bluetooth/Wi-Fi panels, battery, brightness, Night Light on/off and schedule (live KWin mode=Times, target 3800K) all present"
 else
   fail "reg-everyday-tools" "missing or broken:$eq_missing"
 fi
+# Leave Night Light off after the checks.
+asrun /usr/bin/timeout 15 /usr/local/bin/vanta-nightlight off >/dev/null 2>&1 || true
 
 # 6. Vanta Update: the real updater check runs apt-get update and simulates
 # the upgrade as the desktop user through the narrow sudoers rule.

@@ -307,6 +307,32 @@ greeter_shot() {
   sleep 1
 }
 
+# ---------- boot timing phases (three clean cold boots per firmware) ----------
+case "$PHASE" in
+perf-boot-*)
+  bn=${PHASE#perf-boot-}
+  if ! wait_desktop; then
+    fail "reboot-$PHASE" "desktop did not start after reboot"
+    done_phase
+    exit 0
+  fi
+  boot_up=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+  boot_total=$(awk -v u="$boot_up" 'BEGIN { printf "%.1f", 5 + u }')
+  mtotal=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+  mavail=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+  mused=$(( (mtotal - mavail) / 1024 ))
+  mtotal_mb=$(( mtotal / 1024 ))
+  mavail_mb=$(( mavail / 1024 ))
+  say "PERF|boot_${bn}_grub_to_desktop_s|$boot_total"
+  say "PERF|boot_${bn}_kernel_to_desktop_s|$boot_up"
+  say "PERF|boot_${bn}_idle_ram_used_mb|$mused"
+  say "PERF|boot_${bn}_idle_ram_available_mb|$mavail_mb"
+  pass "reboot-$PHASE" "clean cold boot $bn: GRUB menu to desktop ${boot_total} s (GRUB wait 5 s + kernel to plasmashell ${boot_up} s); RAM ${mused} MB used of ${mtotal_mb} MB (available ${mavail_mb} MB)"
+  done_phase
+  exit 0
+  ;;
+esac
+
 # ---------- dispatch by phase ----------
 if [ "$PHASE" = setup ]; then
   if ! wait_desktop; then

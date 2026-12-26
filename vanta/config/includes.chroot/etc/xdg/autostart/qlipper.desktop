@@ -2,7 +2,7 @@
 Type=Application
 Name=Vanta Clipboard History
 Comment=Keep recent clipboard text so you can paste it again
-Exec=/usr/bin/qlipper
+Exec=/usr/local/bin/vanta-clipboard-start
 Icon=edit-paste
 Terminal=false
 NoDisplay=true

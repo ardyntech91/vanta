@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Night Light Schedule
+Comment=Set when warm evening screen colours start and end
+Exec=/usr/local/bin/vanta-nightlight-ui
+Icon=weather-clear-night
+Terminal=false
+Categories=Settings;
+Keywords=night;light;warm;colour;eye;schedule;evening;

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot Region
+Comment=Select part of the screen and save a screenshot
+Exec=spectacle -r
+Icon=spectacle
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;region;capture;snip;area;

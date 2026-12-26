@@ -2,11 +2,22 @@
 # Permissions for the Vanta first-run welcome and everyday tools.
 set -e
 
-for f in vanta-welcome vanta-pin-apps vanta-update vanta-update-system vanta-nightlight; do
+for f in vanta-welcome vanta-pin-apps vanta-update vanta-update-system vanta-nightlight vanta-nightlight-ui vanta-clipboard-start; do
   if [ -f "/usr/local/bin/$f" ]; then
     chmod 0755 "/usr/local/bin/$f"
   fi
 done
+
+# The qlipper package adds its own login autostart. Keep one delayed start
+# through vanta-clipboard-start so clipboard history does not slow first login.
+if [ -f /etc/xdg/autostart/lxqt-qlipper-autostart.desktop ]; then
+  cat > /etc/xdg/autostart/lxqt-qlipper-autostart.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=qlipper autostart (off on Vanta: Vanta Clipboard History starts after login)
+Hidden=true
+EOF
+fi
 
 if [ -f /etc/sudoers.d/vanta-update ]; then
   chown root:root /etc/sudoers.d/vanta-update

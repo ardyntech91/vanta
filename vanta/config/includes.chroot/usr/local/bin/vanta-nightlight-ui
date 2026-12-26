@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Vanta Night Light Schedule: a small window for the evening schedule."""
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+NIGHTLIGHT = "/usr/local/bin/vanta-nightlight"
+LAYOUT = Path("/tmp/vanta-nightlight-ui-layout.tsv")
+
+
+def run_nl(*args):
+    try:
+        p = subprocess.run([NIGHTLIGHT] + list(args), capture_output=True, text=True, timeout=20)
+        return p.returncode, (p.stdout or p.stderr or "").strip()
+    except Exception as exc:
+        return 1, str(exc)
+
+
+class NightLightWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Night Light Schedule")
+        self.set_default_size(520, 360)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.layout_widgets = {}
+        self._layout_source = 0
+        self._layout_backup = 0
+
+        css = b"""
+        window { background-color: #0F0D18; color: #F4F2FF; }
+        label.title { font-size: 20px; font-weight: 700; color: #F4F2FF; }
+        label.sub { color: #B9B4D0; }
+        label.status { color: #2DD4BF; font-weight: 600; }
+        button { background: #1B1729; color: #F4F2FF; border: 1px solid #302A47;
+                 border-radius: 8px; padding: 9px 14px; }
+        button.suggested { background: #7C3AED; border-color: #A78BFA; }
+        entry { background: #141120; color: #F4F2FF; border: 1px solid #3A3354;
+                border-radius: 6px; padding: 6px; min-width: 70px; }
+        """
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.set_border_width(24)
+        self.add(box)
+
+        title = Gtk.Label(label="Night Light Schedule")
+        title.get_style_context().add_class("title")
+        title.set_xalign(0)
+        box.pack_start(title, False, False, 0)
+
+        sub = Gtk.Label(label="Warm screen colours in the evening. Set when night colour starts and ends.")
+        sub.get_style_context().add_class("sub")
+        sub.set_xalign(0)
+        sub.set_line_wrap(True)
+        box.pack_start(sub, False, False, 0)
+
+        self.status = Gtk.Label(label="")
+        self.status.get_style_context().add_class("status")
+        self.status.set_xalign(0)
+        box.pack_start(self.status, False, False, 0)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        ev_lbl = Gtk.Label(label="Evening starts")
+        self.evening = Gtk.Entry()
+        self.evening.set_text("19:00")
+        self.evening.set_width_chars(6)
+        mo_lbl = Gtk.Label(label="Morning ends")
+        self.morning = Gtk.Entry()
+        self.morning.set_text("07:00")
+        self.morning.set_width_chars(6)
+        row.pack_start(ev_lbl, False, False, 0)
+        row.pack_start(self.evening, False, False, 0)
+        row.pack_start(mo_lbl, False, False, 0)
+        row.pack_start(self.morning, False, False, 0)
+        box.pack_start(row, False, False, 0)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.btn_schedule = Gtk.Button(label="Apply schedule")
+        self.btn_schedule.get_style_context().add_class("suggested")
+        self.btn_on = Gtk.Button(label="Always on")
+        self.btn_off = Gtk.Button(label="Off")
+        btns.pack_start(self.btn_schedule, False, False, 0)
+        btns.pack_start(self.btn_on, False, False, 0)
+        btns.pack_start(self.btn_off, False, False, 0)
+        box.pack_start(btns, False, False, 0)
+
+        hint = Gtk.Label(label="The schedule uses the desktop clock. Night Light switches off again when the morning time is reached.")
+        hint.get_style_context().add_class("sub")
+        hint.set_xalign(0)
+        hint.set_line_wrap(True)
+        box.pack_start(hint, False, False, 0)
+
+        self.reg("nl_evening", self.evening)
+        self.reg("nl_morning", self.morning)
+        self.reg("nl_schedule", self.btn_schedule)
+        self.reg("nl_on", self.btn_on)
+        self.reg("nl_off", self.btn_off)
+
+        self.btn_schedule.connect("clicked", self.on_schedule)
+        self.btn_on.connect("clicked", self.on_on)
+        self.btn_off.connect("clicked", self.on_off)
+        self.connect("map-event", self.on_map)
+        self.refresh_status()
+        self.show_all()
+
+    def reg(self, name, w):
+        self.layout_widgets[name] = w
+        return w
+
+    def refresh_status(self):
+        rc, out = run_nl("detail")
+        mode, ev = self.current_mode()
+        if rc != 0:
+            out = "off"
+        if ev:
+            self.evening.set_text(ev)
+            self.morning.set_text(mode)
+        self.status.set_text("Night Light is " + out)
+        self.schedule_layout()
+
+    def current_mode(self):
+        try:
+            ev = subprocess.run(["kreadconfig6", "--file", "kwinrc", "--group", "NightColor",
+                                 "--key", "EveningBeginFixed", "--default", "1900"],
+                                capture_output=True, text=True, timeout=10).stdout.strip()
+            mo = subprocess.run(["kreadconfig6", "--file", "kwinrc", "--group", "NightColor",
+                                 "--key", "MorningBeginFixed", "--default", "0700"],
+                                capture_output=True, text=True, timeout=10).stdout.strip()
+            if len(ev) == 4 and len(mo) == 4:
+                return mo[:2] + ":" + mo[2:], ev[:2] + ":" + ev[2:]
+        except Exception:
+            pass
+        return "", ""
+
+    def on_schedule(self, *_a):
+        rc, out = run_nl("schedule", self.evening.get_text().strip(), self.morning.get_text().strip())
+        self.status.set_text(("Schedule saved: " if rc == 0 else "Could not save: ") + out)
+        self.schedule_layout()
+
+    def on_on(self, *_a):
+        rc, out = run_nl("on")
+        self.status.set_text(("Night Light: " if rc == 0 else "Could not change: ") + out)
+        self.schedule_layout()
+
+    def on_off(self, *_a):
+        rc, out = run_nl("off")
+        self.status.set_text(("Night Light: " if rc == 0 else "Could not change: ") + out)
+        self.schedule_layout()
+
+    def on_map(self, *_a):
+        self.schedule_layout()
+        return False
+
+    def schedule_layout(self):
+        if self._layout_source:
+            try:
+                GLib.source_remove(self._layout_source)
+            except Exception:
+                pass
+        if self._layout_backup:
+            try:
+                GLib.source_remove(self._layout_backup)
+            except Exception:
+                pass
+        self._layout_source = GLib.timeout_add(160, self.write_layout)
+        self._layout_backup = GLib.timeout_add(700, self.write_layout)
+
+    def write_layout(self):
+        self._layout_source = 0
+        try:
+            lines = ["window\t1", "page\tmain"]
+            for name, w in self.layout_widgets.items():
+                if not w.get_mapped():
+                    continue
+                res = w.translate_coordinates(self, 0, 0)
+                x = res[0] if isinstance(res, tuple) else w.get_allocation().x
+                y = res[1] if isinstance(res, tuple) else w.get_allocation().y
+                alloc = w.get_allocation()
+                lines.append("%s\t%d\t%d\t%d\t%d" % (name, x, y, alloc.width, alloc.height))
+            tmp = LAYOUT.with_suffix(".tmp")
+            tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            tmp.replace(LAYOUT)
+        except Exception:
+            pass
+        return False
+
+
+def main():
+    win = NightLightWindow()
+    win.connect("destroy", Gtk.main_quit)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()
