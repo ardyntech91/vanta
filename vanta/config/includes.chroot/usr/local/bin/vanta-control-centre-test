@@ -205,6 +205,64 @@ goto_page() {
   done
   return 1
 }
+wait_dialog() {
+  name=$1
+  max=${2:-200}
+  i=0
+  while [ "$i" -lt "$max" ]; do
+    w=$(asrun /usr/bin/timeout 5 xdotool search --onlyvisible --name "$name" 2>/dev/null | head -n 1)
+    if [ -n "$w" ]; then
+      echo "$w"
+      return 0
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+dialog_choose_file() {
+  title=$1
+  path=$2
+  shot=${3:-}
+  dw=$(wait_dialog "$title" 200) || return 1
+  sleep 0.5
+  if [ -n "$shot" ]; then req_shot "$shot" >/dev/null 2>&1 || true; fi
+  asrun /usr/bin/timeout 10 xdotool windowactivate "$dw" >/dev/null 2>&1 || true
+  sleep 0.2
+  asrun /usr/bin/timeout 10 xdotool key ctrl+l >/dev/null 2>&1 || true
+  sleep 0.3
+  asrun /usr/bin/timeout 10 xdotool type --delay 25 --clearmodifiers "$path" >/dev/null 2>&1 || true
+  sleep 0.3
+  j=0
+  while [ "$j" -lt 8 ]; do
+    asrun /usr/bin/timeout 10 xdotool key Return >/dev/null 2>&1 || true
+    sleep 0.4
+    if ! asrun /usr/bin/timeout 5 xdotool search --onlyvisible --name "$title" >/dev/null 2>&1; then
+      return 0
+    fi
+    j=$((j + 1))
+  done
+  return 1
+}
+pick_font() {
+  target=$1
+  shot=${2:-}
+  fw=$(wait_dialog "Choose font" 200) || return 1
+  sleep 0.5
+  if [ -n "$shot" ]; then req_shot "$shot" >/dev/null 2>&1 || true; fi
+  asrun /usr/bin/timeout 10 xdotool windowactivate "$fw" >/dev/null 2>&1 || true
+  sleep 0.2
+  asrun /usr/bin/timeout 10 xdotool type --delay 20 --clearmodifiers "$target" >/dev/null 2>&1 || true
+  sleep 0.4
+  asrun /usr/bin/timeout 10 xdotool key Return >/dev/null 2>&1 || true
+  k=0
+  while [ "$k" -lt 150 ]; do
+    [ "$(look_get font_family)" = "$target" ] && return 0
+    sleep 0.1
+    k=$((k + 1))
+  done
+  return 1
+}
 
 shot_before() {
   req_shot "cc-$1-before" || fail "control-centre-shot-$1-before" "host did not save req-cc-$1-before.png"
@@ -389,6 +447,86 @@ else
 fi
 info "control-centre-timing-accent" "accent swatch click to live KDE accent: $((t_c1 - t_c0)) ms"
 
+# Own picture picker (file chooser in the Control Centre).
+python3 - <<'PY'
+import struct, zlib
+w, h = 160, 100
+raw = b""
+for y in range(h):
+    raw += b"\x00"
+    for x in range(w):
+        raw += bytes([(30 if x < 80 else 240), (120 if y < 50 else 40), 220, 255])
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+png = b"\x89PNG\r\n\x1a\n"
+png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+png += chunk(b"IDAT", zlib.compress(raw))
+png += chunk(b"IEND", b"")
+open("/tmp/vanta-cc-wall.png", "wb").write(png)
+PY
+chmod 0644 /tmp/vanta-cc-wall.png
+printf 'this is not an image\n' > /tmp/vanta-cc-bad.png
+chmod 0644 /tmp/vanta-cc-bad.png
+req_shot cc-wallpaper-custom-before >/dev/null 2>&1 || true
+old_wpfile=$(look_get wallpaper_file)
+wp_pick_ok=0
+if click_ctl appearance wallpaper_choose; then
+  if dialog_choose_file "Choose your own image" "/tmp/vanta-cc-wall.png" "cc-picker-wallpaper-dialog"; then
+    i=0
+    while [ "$i" -lt 150 ]; do
+      wpfile=$(look_get wallpaper_file)
+      case "$wpfile" in */wallpapers/user-*) wp_pick_ok=1; break ;; esac
+      sleep 0.1
+      i=$((i + 1))
+    done
+  fi
+fi
+live_wp=""
+i=0
+while [ "$i" -lt 120 ]; do
+  live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
+  case "$live_wp" in *vanta/wallpapers/user-*) break ;; esac
+  sleep 0.1
+  i=$((i + 1))
+done
+lock_wp=$(cfg "$LIVE_HOME/.config/kscreenlockerrc" "Greeter][Wallpaper][org.kde.image][General" Image)
+sleep 0.5
+req_shot cc-wallpaper-custom-after >/dev/null 2>&1 || true
+wp_bad=""
+[ "$wp_pick_ok" = 1 ] && [ -n "$wpfile" ] && [ -f "$wpfile" ] || wp_bad="$wp_bad file=$wpfile"
+[ "$(look_get wallpaper_preset)" = "" ] || wp_bad="$wp_bad preset=$(look_get wallpaper_preset)"
+case "$live_wp" in *vanta/wallpapers/user-*) : ;; *) wp_bad="$wp_bad live=$live_wp" ;; esac
+case "$lock_wp" in *vanta/wallpapers/user-*) : ;; *) wp_bad="$wp_bad lock=$lock_wp" ;; esac
+if [ -z "$wp_bad" ]; then
+  pass "control-centre-wallpaper-custom" "clicked Choose image, picked a PNG in the real file chooser: saved $(basename "$wpfile"), desktop Image=$live_wp, lock wallpaper updated; picker dialog screenshot cc-picker-wallpaper-dialog.png and after screenshot cc-wallpaper-custom-after.png"
+else
+  fail "control-centre-wallpaper-custom" "mismatch:$wp_bad old=$old_wpfile dialog=$(wait_dialog 'Choose your own image' 1 || true)"
+fi
+# The same picker rejects a file that is not an image and shows a clear error.
+good_wp=$(look_get wallpaper_file)
+click_ctl appearance wallpaper_choose || true
+bad_dialog_ok=0
+if dialog_choose_file "Choose your own image" "/tmp/vanta-cc-bad.png" ""; then
+  ew=$(wait_dialog "Could not use that image" 150) || true
+  sleep 0.4
+  req_shot cc-wallpaper-custom-error >/dev/null 2>&1 || true
+  if [ -n "$ew" ]; then
+    asrun /usr/bin/timeout 10 xdotool key Return >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 50 ]; do
+      asrun /usr/bin/timeout 5 xdotool search --onlyvisible --name "Could not use that image" >/dev/null 2>&1 || { bad_dialog_ok=1; break; }
+      sleep 0.1
+      i=$((i + 1))
+    done
+  fi
+fi
+sleep 0.3
+if [ "$bad_dialog_ok" = 1 ] && [ "$(look_get wallpaper_file)" = "$good_wp" ]; then
+  pass "control-centre-wallpaper-custom-bad" "picked a non-image file with a .png name through the same chooser: it was rejected with a Could not use that image dialog, wallpaper stayed $(basename "$good_wp") (screenshot cc-wallpaper-custom-error.png)"
+else
+  fail "control-centre-wallpaper-custom-bad" "dialog_ok=$bad_dialog_ok saved=$(look_get wallpaper_file) want=$good_wp"
+fi
+
 # Wallpaper preset.
 req_shot cc-wallpaper-before >/dev/null 2>&1 || true
 click_ctl appearance wallpaper_vanta-cyber || true
@@ -417,20 +555,31 @@ case "$fk" in
   *) fail "control-centre-font-size" "kdeglobals font='$fk' conf=$(look_get font_size)" ;;
 esac
 
-# Font family.
+# Full font picker (all installed fonts, searchable).
 oldfam=$(look_get font_family)
+font_count=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | wc -l)
+target="DejaVu Sans"
+if [ "$oldfam" = "$target" ]; then
+  target=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | grep -vx "$target" | head -n 1)
+fi
+[ -n "$target" ] || target="$oldfam"
 req_shot cc-font-family-before >/dev/null 2>&1 || true
-click_ctl appearance font_next || true
-newfam=$oldfam
-i=0; while [ "$i" -lt 150 ]; do newfam=$(look_get font_family); [ "$newfam" != "$oldfam" ] && break; sleep 0.1; i=$((i + 1)); done
+font_pick_ok=0
+if click_ctl appearance font_choose; then
+  if pick_font "$target" "cc-font-picker-dialog"; then font_pick_ok=1; fi
+fi
+newfam=$(look_get font_family)
 fk=$(cfg "$LIVE_HOME/.config/kdeglobals" General font)
+sleep 0.4
 req_shot cc-font-family-after >/dev/null 2>&1 || true
-case "$fk" in
-  "$newfam",*) if [ -n "$newfam" ] && [ "$newfam" != "$oldfam" ]; then
-      pass "control-centre-font-family" "clicked next font: '$oldfam' -> '$newfam', kdeglobals font='$fk' (screenshots cc-font-family-before/after)"
-    else fail "control-centre-font-family" "font did not change from '$oldfam' font='$fk'"; fi ;;
-  *) fail "control-centre-font-family" "font='$fk' wanted family '$newfam'" ;;
-esac
+if [ "$font_pick_ok" = 1 ] && [ "$newfam" = "$target" ] && [ "$newfam" != "$oldfam" ]; then
+  case "$fk" in
+    "$newfam",*) pass "control-centre-font-family" "clicked Choose font, typed '$target' in the full picker ($font_count installed fonts listed) and pressed Enter: '$oldfam' -> '$newfam', kdeglobals font='$fk' (screenshots cc-font-picker-dialog.png and cc-font-family-before/after)" ;;
+    *) fail "control-centre-font-family" "font='$fk' wanted family '$newfam'" ;;
+  esac
+else
+  fail "control-centre-font-family" "pick_ok=$font_pick_ok old='$oldfam' new='$newfam' want='$target' fonts=$font_count font='$fk'"
+fi
 
 # ---------- Desktop page ----------
 goto_page desktop || fail "control-centre-nav-desktop" "could not switch to Desktop page"
@@ -646,7 +795,12 @@ goto_page appearance || true
 sleep 0.3
 click_wait appearance font_large || true
 wait_val font_size large 200 || true
-click_wait appearance font_next || true
+picked_target="DejaVu Sans"
+if [ "$(look_get font_family)" = "$picked_target" ]; then
+  picked_target=$(asrun /usr/local/bin/vanta-look font-list 2>/dev/null | grep -vx "$picked_target" | head -n 1)
+fi
+click_ctl appearance font_choose || true
+pick_font "$picked_target" "" || true
 picked_font=$(look_get font_family)
 goto_page desktop || true
 sleep 0.3

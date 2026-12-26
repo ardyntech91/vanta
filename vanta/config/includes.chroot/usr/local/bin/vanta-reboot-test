@@ -654,21 +654,22 @@ panel-side)
   else
     fail "reboot-panel-side-screenshot" "host did not save the side panel screenshot"
   fi
-  look_set accent cyan
+  out=$(look_set wallpaper_preset vanta-amethyst 2>&1)
+  info "reboot-wallpaper-set" "rc=$? out=$(echo "$out" | tr '\n' ' ')"
+  sleep 2
+  out=$(look_set accent_custom '#FF8800' 2>&1)
+  info "reboot-accent-set" "rc=$? out=$(echo "$out" | tr '\n' ' ')"
   sleep 1
   ( asrun /usr/local/bin/vanta-apps >/tmp/vanta-reboot-apps-before.log 2>&1 & )
   vaw=$(wait_window 'Vanta Apps' '' 25 160)
   sleep 2
   if [ -n "$vaw" ] && req_shot reboot-accent-before; then
-    pass "reboot-accent-before-screenshot" "Vanta Apps window with cyan accent before restart; host saved req-reboot-accent-before.png"
+    pass "reboot-accent-before-screenshot" "Vanta Apps window with custom orange accent #FF8800 before restart; host saved req-reboot-accent-before.png"
   else
     fail "reboot-accent-before-screenshot" "Vanta Apps window before reboot=${vaw:-missing}"
   fi
   pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-apps' >/dev/null 2>&1 || true
   sleep 1
-  out=$(look_set wallpaper_preset vanta-amethyst 2>&1)
-  info "reboot-wallpaper-set" "rc=$? out=$(echo "$out" | tr '\n' ' ')"
-  sleep 2
   if req_shot reboot-wallpaper-before; then
     pass "reboot-wallpaper-before-screenshot" "desktop with saved wallpaper preset vanta-amethyst before restart; host saved req-reboot-wallpaper-before.png"
   else
@@ -688,10 +689,22 @@ panel-side)
 look)
   acc=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)
   selc=$(cfg "$LIVE_HOME/.config/kdeglobals" "Colors:Selection" BackgroundNormal)
-  if [ "$acc" = "34,211,238" ] && [ "$selc" = "34,211,238" ] && [ "$(look_get accent)" = cyan ]; then
-    pass "reboot-accent" "after reboot AccentColor=$acc Selection=$selc and look.conf accent=cyan"
+  if [ "$acc" = "255,136,0" ] && [ "$selc" = "255,136,0" ] && [ "$(look_get accent)" = custom ] && [ "$(look_get accent_custom)" = '#FF8800' ]; then
+    pass "reboot-accent" "after reboot custom accent #FF8800 is live: AccentColor=$acc Selection=$selc and look.conf accent=custom"
   else
-    fail "reboot-accent" "AccentColor='$acc' Selection='$selc' conf='$(look_get accent)'"
+    fail "reboot-accent" "AccentColor='$acc' Selection='$selc' conf='$(look_get accent)/$(look_get accent_custom)'"
+  fi
+  scheme=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)
+  scheme_hash=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorSchemeHash)
+  scheme_file="$LIVE_HOME/.local/share/color-schemes/VantaCustom.colors"
+  scheme_name_in=$(cfg "$scheme_file" General ColorScheme)
+  scheme_sel=$(cfg "$scheme_file" "Colors:Selection" BackgroundNormal)
+  want_hash=""
+  [ -f "$scheme_file" ] && want_hash=$(sha1sum "$scheme_file" 2>/dev/null | awk '{print $1}')
+  if [ "$scheme" = "VantaCustom" ] && [ "$scheme_name_in" = "VantaCustom" ] && [ "$scheme_sel" = "255,136,0" ] && [ -n "$want_hash" ] && [ "$scheme_hash" = "$want_hash" ]; then
+    pass "reboot-accent-scheme-name" "after reboot ColorScheme=VantaCustom persisted; user scheme file VantaCustom.colors has ColorScheme=VantaCustom and Selection BackgroundNormal=$scheme_sel; ColorSchemeHash matches the file"
+  else
+    fail "reboot-accent-scheme-name" "ColorScheme='$scheme' file_scheme='$scheme_name_in' file_selection='$scheme_sel' hash='$scheme_hash' want='$want_hash' file=$([ -f "$scheme_file" ] && echo yes || echo no)"
   fi
   wpfile=$(look_get wallpaper_file)
   wppreset=$(look_get wallpaper_preset)
@@ -725,7 +738,7 @@ look)
   vaw=$(wait_window 'Vanta Apps' '' 25 160)
   sleep 2
   if [ -n "$vaw" ] && req_shot reboot-accent; then
-    pass "reboot-accent-screenshot" "Vanta Apps opened with the saved cyan accent; host saved req-reboot-accent.png"
+    pass "reboot-accent-screenshot" "Vanta Apps opened with the saved custom orange accent; host saved req-reboot-accent.png"
   else
     fail "reboot-accent-screenshot" "Vanta Apps window=${vaw:-missing}"
   fi

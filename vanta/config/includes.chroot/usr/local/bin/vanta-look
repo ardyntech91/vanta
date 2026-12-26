@@ -46,6 +46,8 @@ SOUND_LOG = CONFIG_DIR / "look-sound.log"
 RESTORE_LOG = CONFIG_DIR / "look-restore.log"
 PANEL_WID_FILE = CONFIG_DIR / "panel-window-id"
 WALLPAPER_DIR = HOME / ".local" / "share" / "vanta" / "wallpapers"
+USER_SCHEME_DIR = HOME / ".local" / "share" / "color-schemes"
+CUSTOM_SCHEME = "VantaCustom"
 BG = Path("/usr/share/backgrounds/vanta")
 SYSTEM_HELPER = "/usr/local/bin/vanta-look-system"
 
@@ -340,6 +342,60 @@ def accent_hex(cfg):
     return ACCENTS.get(name, ACCENTS["violet"])
 
 
+def _base_scheme_name(cfg):
+    """Pick the Vanta scheme file a custom accent is based on."""
+    known = [p[2] for p in PRESETS]
+    cur = scheme_in_file()
+    if cur in known:
+        return cur
+    preset = cfg.get("wallpaper_preset", "")
+    for pid, _name, scheme, _wall in PRESETS:
+        if pid == preset:
+            return scheme
+    return "VantaDark"
+
+
+def _write_accent_scheme(base_scheme, scheme_name, rgb, dark):
+    """Write a real KDE colour scheme file that matches the live accent.
+
+    KDE stops keeping a scheme name when AccentColor differs from the named
+    scheme. A named user scheme with the same values keeps ColorScheme and
+    ColorSchemeHash stable across a reboot.
+    """
+    src = Path("/usr/share/color-schemes") / ("%s.colors" % base_scheme)
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    if not src.is_file():
+        raise RuntimeError("The colour scheme file is missing: %s" % src)
+    cp.read(str(src))
+
+    def put(section, key, value):
+        if not cp.has_section(section):
+            cp.add_section(section)
+        cp.set(section, key, value)
+
+    put("Colors:Selection", "BackgroundNormal", rgb)
+    put("Colors:Selection", "BackgroundAlternate", dark)
+    put("Colors:Window", "ForegroundActive", rgb)
+    put("Colors:View", "ForegroundActive", rgb)
+    put("General", "ColorScheme", scheme_name)
+    put("General", "Name", "Vanta Custom" if scheme_name == CUSTOM_SCHEME else scheme_name_old_name(base_scheme))
+    USER_SCHEME_DIR.mkdir(parents=True, exist_ok=True)
+    dest = USER_SCHEME_DIR / ("%s.colors" % scheme_name)
+    tmp = dest.with_suffix(".tmp")
+    with open(tmp, "w") as f:
+        cp.write(f, space_around_delimiters=False)
+    os.replace(tmp, dest)
+    return dest
+
+
+def scheme_name_old_name(base_scheme):
+    for _pid, name, scheme, _wall in PRESETS:
+        if scheme == base_scheme:
+            return name
+    return "Vanta Dark"
+
+
 def apply_accent(cfg):
     name = cfg.get("accent", "violet")
     if name != "custom":
@@ -350,6 +406,17 @@ def apply_accent(cfg):
     r, g, b = hex_to_rgb(hexv)
     rgb = "%d,%d,%d" % (r, g, b)
     dark = "%d,%d,%d" % (max(0, r - 40), max(0, g - 40), max(0, b - 40))
+    base = _base_scheme_name(cfg)
+    scheme = CUSTOM_SCHEME if name == "custom" else base
+    scheme_path = _write_accent_scheme(base, scheme, rgb, dark)
+    if scheme_in_file() != scheme:
+        set_scheme(scheme)
+    kwrite("kdeglobals", ["General"], ("ColorScheme", scheme))
+    try:
+        digest = hashlib.sha1(scheme_path.read_bytes()).hexdigest()
+        kwrite("kdeglobals", ["General"], ("ColorSchemeHash", digest))
+    except Exception:
+        pass
     kwrite("kdeglobals", ["General"], ("AccentColor", rgb))
     kwrite("kdeglobals", ["General"], ("LastUsedCustomAccentColor", rgb))
     kwrite("kdeglobals", ["General"], ("AccentColorFromWallpaper", "false"))
@@ -1079,18 +1146,19 @@ def gui():
             self.controls["wallpaper_preset"] = self.combo("wallpaper_preset", [p[1] for p in PRESETS],
                                                            next((p[1] for p in PRESETS if p[0] == cfg.get("wallpaper_preset")), "Vanta Dark"))
             self.row(card, "wallpaper_preset", "Vanta wallpapers", self.controls["wallpaper_preset"])
-            wp_btn = Gtk.Button(label="Choose your own image...")
-            wp_btn.get_style_context().add_class("apply")
-            wp_btn.connect("clicked", self.on_choose_image)
-            self.controls["wallpaper_custom"] = wp_btn
-            self.row(card, "wallpaper_custom", "Your own picture", wp_btn)
+            wp_note = Gtk.Label(label="Choose your own picture in Vanta Control Centre (Appearance).", xalign=0)
+            wp_note.get_style_context().add_class("desc")
+            wp_note.set_line_wrap(True)
+            card.pack_start(wp_note, False, False, 2)
 
             card = self.section("Fonts")
             self.controls["font_size"] = self.combo("font_size", ["Small", "Normal", "Large"],
                                                     cfg.get("font_size", "normal").capitalize())
             self.row(card, "font_size", "Text size", self.controls["font_size"])
-            self.controls["font_family"] = self.combo("font_family", font_choices, cfg.get("font_family", default_font()))
-            self.row(card, "font_family", "Font", self.controls["font_family"])
+            fn_note = Gtk.Label(label="Choose any installed font in Vanta Control Centre (Appearance).", xalign=0)
+            fn_note.get_style_context().add_class("desc")
+            fn_note.set_line_wrap(True)
+            card.pack_start(fn_note, False, False, 2)
 
             card = self.section("Login screen and boot")
             self.controls["branding"] = self.switch("branding", cfg.get("branding", "on"))
@@ -1131,7 +1199,7 @@ def gui():
                 return
             if key == "preset":
                 return
-            if key in ("animation_speed", "panel_position", "font_size", "accent", "wallpaper_preset", "branding_style", "font_family"):
+            if key in ("animation_speed", "panel_position", "font_size", "accent", "wallpaper_preset", "branding_style"):
                 if key == "sound_event":
                     return
                 mapv = {
@@ -1141,7 +1209,6 @@ def gui():
                     "accent": text.lower(),
                     "wallpaper_preset": next((p[0] for p in PRESETS if p[1] == text), text.lower()),
                     "branding_style": "plain-dark" if text == "Plain dark" else "vanta",
-                    "font_family": text,
                 }[key]
                 self.apply_key(key, mapv)
 
@@ -1442,7 +1509,7 @@ def control_centre():
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
     gi.require_version("GdkPixbuf", "2.0")
-    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango
 
     LAYOUT_FILE = Path("/tmp/vanta-control-centre-layout.tsv")
     PAGE_INFO = {
@@ -1722,7 +1789,7 @@ def control_centre():
             card.pack_start(row, False, False, 0)
             page.pack_start(card, False, False, 0)
 
-            card = self.card("Wallpaper preset", "Pick the Vanta picture for the desktop and lock screen. The custom image picker stays in Vanta Look.")
+            card = self.card("Wallpaper", "Pick a Vanta picture for the desktop and lock screen, or choose your own picture file (PNG, JPEG, WebP or BMP).")
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             row.set_homogeneous(True)
             for pid, name, _scheme, wall_name in PRESETS:
@@ -1747,30 +1814,38 @@ def control_centre():
                 self.reg("wallpaper_" + pid, btn)
                 row.pack_start(btn, True, True, 0)
             card.pack_start(row, False, False, 0)
+            custom_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            self.wallpaper_custom_label = Gtk.Label(label="", xalign=0)
+            self.wallpaper_custom_label.get_style_context().add_class("cc-desc")
+            self.wallpaper_custom_label.set_max_width_chars(44)
+            self.wallpaper_custom_label.set_ellipsize(Pango.EllipsizeMode.END)
+            self.reg("wallpaper_custom_value", self.wallpaper_custom_label)
+            wp_btn = Gtk.Button(label="Choose image...")
+            wp_btn.get_style_context().add_class("cc-primary")
+            wp_btn.set_relief(Gtk.ReliefStyle.NONE)
+            wp_btn.connect("clicked", self.on_choose_wallpaper)
+            self.reg("wallpaper_choose", wp_btn)
+            custom_row.pack_start(self.wallpaper_custom_label, False, False, 0)
+            custom_row.pack_start(wp_btn, False, False, 0)
+            card.pack_start(custom_row, False, False, 0)
             page.pack_start(card, False, False, 0)
 
-            card = self.card("Font", "Text size and font family for KDE windows. Font choices come from fonts installed on this computer.")
+            card = self.card("Font", "Text size and full font family for KDE windows. Choose font lists every font installed on this computer.")
             self.row(card, "Text size", self.choice_row("font_size", [
                 ("small", "Small", "font_small"), ("normal", "Normal", "font_normal"), ("large", "Large", "font_large")]))
-            fam = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
-            prev = Gtk.Button(label="‹")
-            prev.get_style_context().add_class("cc-step")
-            prev.set_relief(Gtk.ReliefStyle.NONE)
-            prev.connect("clicked", self.on_font_cycle, -1)
-            self.reg("font_prev", prev)
+            fam = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             self.font_family_label = Gtk.Label(label="")
             self.font_family_label.get_style_context().add_class("cc-value")
             self.font_family_label.set_width_chars(24)
             self.font_family_label.set_xalign(0)
             self.reg("font_family_value", self.font_family_label)
-            nxt = Gtk.Button(label="›")
-            nxt.get_style_context().add_class("cc-step")
-            nxt.set_relief(Gtk.ReliefStyle.NONE)
-            nxt.connect("clicked", self.on_font_cycle, 1)
-            self.reg("font_next", nxt)
-            fam.pack_start(prev, False, False, 0)
+            font_btn = Gtk.Button(label="Choose font...")
+            font_btn.get_style_context().add_class("cc-primary")
+            font_btn.set_relief(Gtk.ReliefStyle.NONE)
+            font_btn.connect("clicked", self.on_choose_font)
+            self.reg("font_choose", font_btn)
             fam.pack_start(self.font_family_label, False, False, 0)
-            fam.pack_start(nxt, False, False, 0)
+            fam.pack_start(font_btn, False, False, 0)
             self.row(card, "Font family", fam)
             page.pack_start(card, False, False, 0)
             return page
@@ -1975,6 +2050,119 @@ def control_centre():
             hexv = "#%02X%02X%02X" % (int(round(rgba.red * 255)), int(round(rgba.green * 255)), int(round(rgba.blue * 255)))
             self.apply_key("accent_custom", hexv, "custom accent")
 
+        def show_error(self, title, text):
+            msg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                                    buttons=Gtk.ButtonsType.OK, text=title)
+            msg.set_title(title)
+            msg.format_secondary_text(text)
+            msg.run()
+            msg.destroy()
+
+        def on_choose_wallpaper(self, btn):
+            if self.loading:
+                return
+            dlg = Gtk.FileChooserDialog(title="Choose your own image", transient_for=self,
+                                        action=Gtk.FileChooserAction.OPEN)
+            dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.OK)
+            dlg.set_default_response(Gtk.ResponseType.OK)
+            filt = Gtk.FileFilter()
+            filt.set_name("Pictures (PNG, JPEG, WebP, BMP)")
+            for pat in ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp",
+                        "*.PNG", "*.JPG", "*.JPEG", "*.WEBP", "*.BMP"):
+                filt.add_pattern(pat)
+            dlg.add_filter(filt)
+            path = ""
+            if dlg.run() == Gtk.ResponseType.OK:
+                path = dlg.get_filename() or ""
+            dlg.destroy()
+            if not path:
+                return
+            self._busy("Setting your picture...")
+            try:
+                dest = choose_wallpaper(load_config(), path)
+                self.refresh_ui()
+                self.set_status("Wallpaper set to your picture: %s" % Path(dest).name)
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not use that image: %s" % exc)
+                self.show_error("Could not use that image", str(exc))
+
+        def on_choose_font(self, btn):
+            if self.loading:
+                return
+            fonts = installed_fonts()
+            dlg = Gtk.Dialog(title="Choose font", transient_for=self, modal=True)
+            dlg.set_default_size(420, 460)
+            area = dlg.get_content_area()
+            area.set_spacing(8)
+            area.set_border_width(12)
+            count = Gtk.Label(label="%d installed fonts. Type a name to filter the list." % len(fonts), xalign=0)
+            count.get_style_context().add_class("cc-desc")
+            entry = Gtk.Entry()
+            entry.set_placeholder_text("Type a font name...")
+            listbox = Gtk.ListBox()
+            listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+            row_family = {}
+            for f in fonts:
+                row = Gtk.ListBoxRow()
+                lbl = Gtk.Label(label=f, xalign=0)
+                lbl.set_margin_top(4)
+                lbl.set_margin_bottom(4)
+                lbl.set_margin_start(6)
+                row.add(lbl)
+                listbox.add(row)
+                row_family[row] = f
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_vexpand(True)
+            scroll.set_min_content_height(300)
+            scroll.add(listbox)
+            area.pack_start(count, False, False, 0)
+            area.pack_start(entry, False, False, 0)
+            area.pack_start(scroll, True, True, 0)
+            dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dlg.add_button("Use font", Gtk.ResponseType.OK)
+            dlg.set_default_response(Gtk.ResponseType.OK)
+
+            def filter_rows(*a):
+                q = entry.get_text().strip().lower()
+                first = None
+                exact = None
+                for row, fname in row_family.items():
+                    match = (not q) or (q in fname.lower())
+                    row.set_visible(match)
+                    if match:
+                        if first is None:
+                            first = row
+                        if fname.lower() == q:
+                            exact = row
+                pick = exact or first
+                if pick is not None:
+                    listbox.select_row(pick)
+                else:
+                    listbox.unselect_all()
+
+            entry.connect("changed", filter_rows)
+            entry.connect("activate", lambda *a: dlg.response(Gtk.ResponseType.OK))
+            listbox.connect("row-activated", lambda *a: dlg.response(Gtk.ResponseType.OK))
+            filter_rows()
+            dlg.show_all()
+            entry.grab_focus()
+            resp = dlg.run()
+            row = listbox.get_selected_row()
+            family = row_family.get(row) if row is not None else None
+            q = entry.get_text().strip().lower()
+            if resp == Gtk.ResponseType.OK and not family and q:
+                exact = [f for f in fonts if f.lower() == q]
+                family = exact[0] if exact else next((f for f in fonts if q in f.lower()), None)
+            dlg.destroy()
+            if resp != Gtk.ResponseType.OK or not family:
+                return
+            if family not in installed_fonts():
+                self.show_error("Could not use that font", "The font %s is not installed on this computer." % family)
+                return
+            self.apply_key("font_family", family, "font family")
+
         def on_play(self, btn):
             if self.loading:
                 return
@@ -2035,6 +2223,12 @@ def control_centre():
                 if family not in self.font_choices:
                     self.font_choices.insert(0, family)
                 self.font_family_label.set_text(family)
+                wp_file = cfg.get("wallpaper_file", "")
+                if wp_file:
+                    self.wallpaper_custom_label.set_text("Your picture: %s" % Path(wp_file).name)
+                else:
+                    preset_name = next((p[1] for p in PRESETS if p[0] == cfg.get("wallpaper_preset")), "Vanta Dark")
+                    self.wallpaper_custom_label.set_text("Using Vanta preset: %s" % preset_name)
                 rgba = Gdk.RGBA()
                 rgba.parse(accent_hex(cfg))
                 self.color_btn.set_rgba(rgba)

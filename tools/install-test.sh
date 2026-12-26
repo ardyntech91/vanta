@@ -395,9 +395,10 @@ for f in req-desktop.png req-look.png req-lock.png req-login.png req-winapp-npp.
   req-cc-theme-midnight-before.png req-cc-theme-midnight-after.png \
   req-cc-theme-violet-before.png req-cc-theme-violet-after.png \
   req-cc-accent-before.png req-cc-accent-after.png \
+  req-cc-picker-wallpaper-dialog.png req-cc-wallpaper-custom-before.png req-cc-wallpaper-custom-after.png req-cc-wallpaper-custom-error.png \
   req-cc-wallpaper-before.png req-cc-wallpaper-after.png \
   req-cc-font-size-before.png req-cc-font-size-after.png \
-  req-cc-font-family-before.png req-cc-font-family-after.png \
+  req-cc-font-picker-dialog.png req-cc-font-family-before.png req-cc-font-family-after.png \
   req-cc-animation-before.png req-cc-animation-after.png \
   req-cc-corner-radius-before.png req-cc-corner-radius-after.png \
   req-cc-panel-side-before.png req-cc-panel-side-after.png \
@@ -433,7 +434,8 @@ for c in look-descriptions look-sound-off look-sound-play look-animation look-co
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Look setting check: $c"; exit 1; }
 done
 for c in control-centre-menu control-centre-open control-centre-theme-cyan control-centre-theme-midnight \
-  control-centre-theme-violet control-centre-accent control-centre-wallpaper control-centre-font-size \
+  control-centre-theme-violet control-centre-accent control-centre-wallpaper control-centre-wallpaper-custom \
+  control-centre-wallpaper-custom-bad control-centre-font-size \
   control-centre-font-family control-centre-animation control-centre-corner-radius control-centre-panel-side \
   control-centre-panel-size control-centre-panel-autohide control-centre-panel-visible \
   control-centre-sound-enabled control-centre-sound-volume control-centre-branding control-centre-reset \
@@ -478,7 +480,7 @@ for c in reboot-setup reboot-sound-config reboot-sound-autostart reboot-sound-sc
   reboot-animation-config reboot-corners-config reboot-corners-live reboot-animation-screenshot reboot-corners-screenshot \
   reboot-animation-off-config reboot-corners-off-config reboot-corners-off-live reboot-corners-off-screenshot \
   reboot-restore-log reboot-panel-top reboot-panel-screenshot reboot-panel-side reboot-panel-side-screenshot \
-  reboot-panel-side-before-screenshot reboot-accent reboot-wallpaper reboot-fonts \
+  reboot-panel-side-before-screenshot reboot-accent reboot-accent-scheme-name reboot-wallpaper reboot-fonts \
   reboot-wallpaper-screenshot reboot-accent-screenshot reboot-fonts-screenshot \
   reboot-animation-before-screenshot reboot-corners-before-screenshot \
   reboot-accent-before-screenshot reboot-wallpaper-before-screenshot reboot-fonts-before-screenshot \
