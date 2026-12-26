@@ -184,7 +184,8 @@ measure_app() {
   add_line "PERF|app_launch_${name}_warm_ms|$warm"
   add_line "PASS|installed-app-launch-${name}|${name}: cold samples:${cold_list} -> median ${cold} ms; warm samples:${warm_list} -> median ${warm} ms"
 }
-ff_cmd='/usr/bin/firefox-esr'
+ff_cmd='/usr/local/bin/vanta-firefox'
+[ -x "$ff_cmd" ] || ff_cmd='/usr/bin/firefox-esr'
 [ -x "$ff_cmd" ] || ff_cmd='firefox'
 measure_app firefox "$ff_cmd about:blank" class 'firefox' 'for w in $(xdotool search --onlyvisible --class firefox 2>/dev/null); do xdotool windowclose "$w" 2>/dev/null || true; done; i=0; while pgrep -x firefox-esr >/dev/null 2>&1 && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done; pkill -x firefox-esr 2>/dev/null || true' '[f]irefox-esr'
 measure_app control_centre '/usr/local/bin/vanta-look control-centre' name 'Vanta Control Centre' "pkill -f '/usr/local/bin/vanta-look control-centre'" 'vanta-look control-centre'
@@ -193,6 +194,42 @@ measure_app spectacle 'spectacle' class 'spectacle' 'pkill -x spectacle' 'specta
 measure_app terminal 'konsole' class 'konsole' 'pkill -x konsole' 'konsole'
 launch_summary="$(grep '^PERF|app_launch_.*_cold_ms|\|^PERF|app_launch_.*_warm_ms|' "$LINES" | tr '\n' ' ')"
 add_line "PASS|installed-app-launches|$launch_summary"
+
+# Piece 28: prove the Firefox launch setup is present and active.
+ff_policy_ok=0
+for pf in /etc/firefox/policies/policies.json /usr/share/firefox-esr/distribution/policies.json; do
+  [ -s "$pf" ] || continue
+  if python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["policies"]; assert p["DisableTelemetry"] is True; assert p["DisableRemoteSettingsAndAcceptSecurityConsequences"] is True; assert p["CaptivePortal"] is False' "$pf" >/dev/null 2>&1; then
+    ff_policy_ok=1
+    break
+  fi
+done
+if [ "$ff_policy_ok" = 1 ]; then
+  add_line "PASS|firefox-policy|Firefox policy file is valid: telemetry, Remote Settings and captive portal are off"
+else
+  add_line "FAIL|firefox-policy|missing or invalid Firefox policy file"
+fi
+ff_profile="$LIVE_HOME/.mozilla/firefox/vanta-profile"
+ff_cache_kb=$(du -sk "$ff_profile/startupCache" 2>/dev/null | awk '{print $1}')
+add_line "PERF|firefox_profile_startupcache_kb|${ff_cache_kb:-0}"
+if [ -s "$ff_profile/prefs.js" ] && [ -s "$ff_profile/user.js" ]; then
+  add_line "PASS|firefox-warm-profile|warm Firefox profile exists with prefs.js and user.js"
+else
+  add_line "FAIL|firefox-warm-profile|warm Firefox profile is missing prefs.js or user.js in $ff_profile"
+fi
+if grep -q '^Exec=/usr/local/bin/vanta-firefox' /usr/share/applications/firefox-esr.desktop 2>/dev/null; then
+  add_line "PASS|firefox-launcher|Firefox menu entry starts /usr/local/bin/vanta-firefox"
+else
+  add_line "FAIL|firefox-launcher|Firefox menu entry does not use /usr/local/bin/vanta-firefox"
+fi
+ff_preload_state=$(systemctl is-active vanta-firefox-preload.service 2>/dev/null | tr -d '\n')
+ff_locked=$(sed -n 's/^locked_bytes=//p' /run/vanta-firefox-preload.status 2>/dev/null | head -n 1)
+add_line "PERF|firefox_preload_locked_bytes|${ff_locked:-0}"
+if [ "$ff_preload_state" = active ] && [ -n "$ff_locked" ] && [ "$ff_locked" -gt 1048576 ] 2>/dev/null; then
+  add_line "PASS|firefox-preload|vanta-firefox-preload.service is active and holds $ff_locked bytes of Firefox files in memory"
+else
+  add_line "FAIL|firefox-preload|service=$ff_preload_state locked=${ff_locked:-0} status=$(tr '\n' ' ' < /run/vanta-firefox-preload.status 2>/dev/null)"
+fi
 
 {
   echo "== Vanta performance diagnostics $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -210,7 +247,7 @@ add_line "PASS|installed-app-launches|$launch_summary"
   echo "== failed units"
   systemctl --failed --no-pager --no-legend 2>&1 || true
   echo "== selected unit states"
-  for u in bluetooth.service cups.service cups-browsed.service avahi-daemon.service avahi-daemon.socket ModemManager.service NetworkManager-wait-online.service packagekit.service power-profiles-daemon.service upower.service; do
+  for u in bluetooth.service cups.service cups-browsed.service avahi-daemon.service avahi-daemon.socket ModemManager.service NetworkManager-wait-online.service packagekit.service power-profiles-daemon.service upower.service vanta-firefox-preload.service; do
     printf '%s enabled=%s active=%s\n' "$u" "$(systemctl is-enabled "$u" 2>&1)" "$(systemctl is-active "$u" 2>&1)"
   done
   echo "== user autostart files"

@@ -2,7 +2,7 @@
 # Permissions for the Vanta first-run welcome and everyday tools.
 set -e
 
-for f in vanta-welcome vanta-pin-apps vanta-update vanta-update-system vanta-nightlight vanta-nightlight-ui vanta-clipboard-start; do
+for f in vanta-welcome vanta-pin-apps vanta-update vanta-update-system vanta-nightlight vanta-nightlight-ui vanta-clipboard-start vanta-firefox vanta-firefox-setup; do
   if [ -f "/usr/local/bin/$f" ]; then
     chmod 0755 "/usr/local/bin/$f"
   fi
@@ -64,4 +64,132 @@ FFPREFS
   fi
 fi
 
-echo "Vanta: welcome, update, night light and clipboard helper files are ready."
+# ---------- Firefox warm profile, policy and launcher (Piece 28) ----------
+# The policy file sets tuned about:config defaults and turns off telemetry,
+# studies, Remote Settings, captive portal checks and network prediction.
+# Debian reads /etc/firefox/policies/policies.json. The distribution copy also
+# works for browsers that use the installation directory.
+pol_dir=/etc/firefox/policies
+pol_file="$pol_dir/policies.json"
+mkdir -p "$pol_dir"
+cat > "$pol_file" <<'FFPOLICY'
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisableRemoteImprovements": true,
+    "DisableRemoteSettingsAndAcceptSecurityConsequences": true,
+    "DisableSystemAddonUpdate": true,
+    "DisableProfileImport": true,
+    "DisableProfileRefresh": true,
+    "DontCheckDefaultBrowser": true,
+    "CaptivePortal": false,
+    "NetworkPrediction": false,
+    "SkipTermsOfUse": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "UserMessaging": {
+      "WhatsNew": false,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false,
+      "FirefoxLabs": false
+    },
+    "FirefoxHome": {
+      "Search": true,
+      "Weather": false,
+      "TopSites": false,
+      "SponsoredTopSites": false,
+      "Highlights": false,
+      "Pocket": false,
+      "Stories": false,
+      "SponsoredPocket": false,
+      "SponsoredStories": false,
+      "Snippets": false
+    },
+    "Preferences": {
+      "browser.shell.checkDefaultBrowser": {"Value": false, "Status": "locked"},
+      "browser.startup.page": {"Value": 0, "Status": "default", "Type": "number"},
+      "browser.startup.homepage": {"Value": "about:blank", "Status": "default"},
+      "browser.startup.homepage_override.mstone": {"Value": "ignore", "Status": "default"},
+      "browser.newtabpage.enabled": {"Value": false, "Status": "default"},
+      "browser.newtab.preload": {"Value": false, "Status": "default"},
+      "browser.newtabpage.activity-stream.feeds.section.topstories": {"Value": false, "Status": "default"},
+      "browser.newtabpage.activity-stream.feeds.system.topstories": {"Value": false, "Status": "default"},
+      "browser.newtabpage.activity-stream.showSponsored": {"Value": false, "Status": "default"},
+      "browser.newtabpage.activity-stream.showSponsoredTopSites": {"Value": false, "Status": "default"},
+      "browser.sessionstore.resume_from_crash": {"Value": false, "Status": "locked"},
+      "browser.sessionstore.restore_on_demand": {"Value": false, "Status": "default"},
+      "browser.tabs.remote.autostart": {"Value": false, "Status": "default"},
+      "browser.tabs.remote.autostart.2": {"Value": false, "Status": "default"},
+      "browser.urlbar.speculativeConnect.enabled": {"Value": false, "Status": "default"},
+      "browser.urlbar.quicksuggest.enabled": {"Value": false, "Status": "default"},
+      "browser.urlbar.trending.featureGate": {"Value": false, "Status": "default"},
+      "browser.search.update": {"Value": false, "Status": "default"},
+      "browser.search.suggest.enabled": {"Value": false, "Status": "default"},
+      "extensions.update.enabled": {"Value": false, "Status": "default"},
+      "extensions.update.autoUpdateDefault": {"Value": false, "Status": "default"},
+      "extensions.getAddons.cache.enabled": {"Value": false, "Status": "default"},
+      "extensions.pocket.enabled": {"Value": false, "Status": "default"},
+      "network.captive-portal-service.enabled": {"Value": false, "Status": "locked"},
+      "network.connectivity-service.enabled": {"Value": false, "Status": "default"},
+      "network.prefetch-next": {"Value": false, "Status": "default"},
+      "network.dns.disablePrefetch": {"Value": true, "Status": "locked"},
+      "network.dns.disablePrefetchFromHTTPS": {"Value": true, "Status": "default"},
+      "network.predictor.enabled": {"Value": false, "Status": "default"},
+      "network.http.speculative-parallel-limit": {"Value": 0, "Status": "default", "Type": "number"},
+      "datareporting.policy.dataSubmissionEnabled": {"Value": false, "Status": "locked"}
+    }
+  }
+}
+FFPOLICY
+chmod 0644 "$pol_file"
+if [ -d /usr/share/firefox-esr/distribution ]; then
+  cp -f "$pol_file" /usr/share/firefox-esr/distribution/policies.json
+  chmod 0644 /usr/share/firefox-esr/distribution/policies.json
+fi
+
+# The menu entry uses the Vanta launcher with the pre-warmed profile and flags.
+ffdesk=/usr/share/applications/firefox-esr.desktop
+if [ -f "$ffdesk" ] && ! grep -q '^Exec=/usr/local/bin/vanta-firefox' "$ffdesk"; then
+  sed -i 's#^Exec=/usr/lib/firefox-esr/firefox-esr#Exec=/usr/local/bin/vanta-firefox#; s#^Exec=/usr/bin/firefox-esr#Exec=/usr/local/bin/vanta-firefox#; s#^Exec=/usr/bin/firefox #Exec=/usr/local/bin/vanta-firefox #' "$ffdesk"
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+
+# Preload service: keeps the main Firefox files in memory after boot.
+if [ -f /usr/local/lib/vanta/firefox-preload.py ]; then
+  chmod 0755 /usr/local/lib/vanta/firefox-preload.py
+fi
+mkdir -p /etc/systemd/system/multi-user.target.wants
+if [ -f /etc/systemd/system/vanta-firefox-preload.service ]; then
+  ln -sf /etc/systemd/system/vanta-firefox-preload.service \
+    /etc/systemd/system/multi-user.target.wants/vanta-firefox-preload.service
+fi
+
+# Warm profile template. Build it once with a headless page load so the first
+# real start uses ready prefs and startup cache files. If this fails in the
+# build chroot, vanta-firefox-setup creates it on first boot as the user.
+ffprof=/usr/share/vanta/firefox-profile
+mkdir -p "$ffprof"
+if [ -x /usr/bin/firefox-esr ] && [ ! -s "$ffprof/prefs.js" ]; then
+  tmpprof=$(mktemp -d /tmp/vanta-ff-warm.XXXXXX)
+  tmphome=$(mktemp -d /tmp/vanta-ff-home.XXXXXX)
+  tmpshot="$tmpprof.png"
+  if HOME="$tmphome" MOZ_HEADLESS=1 timeout 90 /usr/bin/firefox-esr \
+       --headless --no-remote --new-instance --profile "$tmpprof" \
+       --screenshot "$tmpshot" about:blank >/tmp/vanta-ff-warm.log 2>&1; then
+    cp -a "$tmpprof/." "$ffprof/"
+    rm -f "$ffprof/lock" "$ffprof/.parentlock" "$ffprof/parent.lock" 2>/dev/null || true
+    echo "Vanta: Firefox warm profile template created."
+  else
+    echo "Vanta: note: Firefox warm profile template was not created in the build chroot; first boot will create it."
+  fi
+  rm -rf "$tmpprof" "$tmphome" "$tmpshot" /tmp/vanta-ff-warm.log
+fi
+chmod -R a+rX "$ffprof" 2>/dev/null || true
+
+echo "Vanta: welcome, update, night light, clipboard and Firefox helper files are ready."

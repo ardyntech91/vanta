@@ -41,6 +41,10 @@ while [ "$i" -lt 5 ]; do
   if /usr/local/bin/vanta-look apply vanta-dark 0 >/dev/null 2>&1; then
     /usr/local/bin/vanta-pin-apps >/dev/null 2>&1 || true
     touch "$MARKER"
+    # Prepare the warm Firefox profile on first boot, before the first start.
+    if [ -x /usr/local/bin/vanta-firefox-setup ]; then
+      /usr/local/bin/vanta-firefox-setup >/dev/null 2>&1 || true
+    fi
     # Show the welcome window on a normal first login. The QEMU test VM has
     # the host share mounted at /mnt/vanta-host, so it skips the window and
     # tests it directly through the desktop regression test instead.

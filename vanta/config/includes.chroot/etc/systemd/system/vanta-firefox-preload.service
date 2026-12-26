@@ -1,0 +1,15 @@
+[Unit]
+Description=Vanta Firefox library warmup and memory lock
+ConditionPathExists=/usr/lib/firefox-esr/libxul.so
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/vanta/firefox-preload.py 20
+Restart=on-failure
+RestartSec=5
+LimitMEMLOCK=infinity
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

@@ -106,7 +106,7 @@ These scripts expect KVM for normal speed. Without `/dev/kvm` they fall back to 
 - `reg-everyday-tools`: Dolphin, Spectacle and its region picker, Qlipper (running, one delayed start), media keys, Bluetooth/Wi-Fi panels, battery, brightness and Night Light on/off and schedule are present. The schedule check also reads the live KWin Night Light state (mode `Times`, target 3800 K) and opens the Night Light Schedule window.
 - `reg-updater`: Vanta Update checks the Debian repositories and simulates the upgrade as the desktop user through its sudoers helper.
 
-`vanta-selftest` also checks `first-run-pins` (Firefox, Files and Terminal are pinned to the taskbar on first login) and saves the desktop, application menu, Vanta Welcome and Vanta Control Centre screenshots used above. `vanta-perf-test` records three cold and three warm launch samples for Firefox, Vanta Control Centre, Dolphin, Spectacle and the terminal, and reports the median.
+`vanta-selftest` also checks `first-run-pins` (Firefox, Files and Terminal are pinned to the taskbar on first login) and saves the desktop, application menu, Vanta Welcome and Vanta Control Centre screenshots used above. `vanta-perf-test` records three cold and three warm launch samples for Firefox, Vanta Control Centre, Dolphin, Spectacle and the terminal, and reports the median. Firefox starts through `/usr/local/bin/vanta-firefox` with a warm profile prepared on first boot, a policy file with tuned prefs, and the `vanta-firefox-preload` service that keeps the main Firefox files in memory.
 
 ## Cut a release
 
@@ -136,6 +136,7 @@ For a lost asset or a bad release, follow [docs/RELEASE-RECOVERY.md](docs/RELEAS
 | Read this | Why |
 |---|---|
 | [docs/SELF-TEST.md](docs/SELF-TEST.md) | The automatic tests: how Vanta boots and what each check does |
+| [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) | Real-PC USB checklist: Wi-Fi, Bluetooth, battery, brightness, Night Light, suspend/resume, audio and boot time |
 | [docs/CONTROL-CENTRE.md](docs/CONTROL-CENTRE.md) | Control Centre controls, pickers and evidence |
 | [docs/DESIGN.md](docs/DESIGN.md) | The Vanta look and how to change each part |
 | [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md) | Windows apps, Wine, Bottles and limits |

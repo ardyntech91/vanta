@@ -1,0 +1,20 @@
+#!/bin/sh
+# Vanta Firefox launcher.
+# Starts Firefox with the pre-warmed Vanta profile and a new process. Remote
+# commands are off, so closing the window exits Firefox cleanly.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+PROFILE="${HOME:-/home/vanta}/.mozilla/firefox/vanta-profile"
+if [ ! -f "$PROFILE/prefs.js" ] || [ ! -f "$PROFILE/user.js" ]; then
+  if [ -x /usr/local/bin/vanta-firefox-setup ]; then
+    /usr/local/bin/vanta-firefox-setup >/dev/null 2>&1 || true
+  fi
+fi
+
+# No crash reporter, telemetry or data reporting from the launcher.
+export MOZ_CRASHREPORTER_DISABLE=1
+export MOZ_TELEMETRY_REPORTING=0
+export MOZ_DATA_REPORTING=0
+
+exec /usr/bin/firefox-esr --no-remote --new-instance --profile "$PROFILE" "$@"

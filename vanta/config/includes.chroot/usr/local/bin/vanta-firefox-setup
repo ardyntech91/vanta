@@ -1,0 +1,30 @@
+#!/bin/sh
+# Prepare the Vanta Firefox profile before the first browser start.
+# First use the pre-extracted warm profile template made at build time. If the
+# template has no prefs.js (for example when the build chroot could not run
+# Firefox), create the profile with one quick headless page load as this user.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+HOME="${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}"
+PROFILE="$HOME/.mozilla/firefox/vanta-profile"
+TEMPLATE=/usr/share/vanta/firefox-profile
+
+mkdir -p "$HOME/.mozilla/firefox"
+if [ ! -f "$PROFILE/prefs.js" ] && [ -f "$TEMPLATE/prefs.js" ]; then
+  mkdir -p "$PROFILE"
+  cp -a "$TEMPLATE/." "$PROFILE/"
+fi
+if [ -f "$TEMPLATE/user.js" ]; then
+  mkdir -p "$PROFILE"
+  cp -f "$TEMPLATE/user.js" "$PROFILE/user.js"
+fi
+if [ ! -f "$PROFILE/prefs.js" ] && [ -x /usr/bin/firefox-esr ]; then
+  tmp_shot=$(mktemp /tmp/vanta-ff-warm.XXXXXX.png)
+  timeout 45 /usr/bin/firefox-esr --headless --no-remote --new-instance \
+    --profile "$PROFILE" --screenshot "$tmp_shot" about:blank >/dev/null 2>&1 || true
+  rm -f "$tmp_shot"
+fi
+rm -f "$PROFILE/lock" "$PROFILE/.parentlock" "$PROFILE/parent.lock" 2>/dev/null || true
+touch "$PROFILE/.vanta-warm" 2>/dev/null || true
+exit 0
