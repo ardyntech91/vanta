@@ -14,7 +14,7 @@ jobs:
       - name: Apply the piece 26 patch
         run: |
           set -eu
-          cat .piece26.c* | sed '/^B64$/d' | tr -d '\r\n ' | base64 -d | xz -dc > /tmp/piece26.patch
+          cat .piece26.c* | sed '/^B64$/d' | tr -d '[:space:]' | base64 -d | xz -dc > /tmp/piece26.patch
           wc -c /tmp/piece26.patch
           git apply --index /tmp/piece26.patch
           git rm -q .piece26.c*
