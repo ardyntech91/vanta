@@ -75,10 +75,10 @@ Then read `install-test/second/share/report.txt` (`PERF|` and
 One sample per firmware and per build. QEMU/KVM timing moves by about
 ±0.5–1 s between runs, so changes smaller than that are noise.
 
-Baseline run: GitHub Actions run **51241038889** (commit `591e914`, before
-the performance changes). Final run: GitHub Actions run **51258117104**
-(commit `88d7909`, after all changes). Both runs are full suite runs: build,
-live boot BIOS and UEFI, install test BIOS and UEFI.
+Piece 24 baseline run: GitHub Actions run **51241038889** (commit `591e914`,
+before the performance changes). Final run: GitHub Actions run **51258117104**
+(commit `88d7909`, after the Piece 24 changes). Both runs are full suite runs:
+build, live boot BIOS and UEFI, install test BIOS and UEFI.
 
 | Measurement | BIOS before | BIOS after | UEFI before | UEFI after |
 |---|---|---|---|---|
@@ -104,6 +104,45 @@ not on Plasma's critical path.
 
 The exact command lines used for the final run, checksums and test counts are
 in [SELF-TEST.md](SELF-TEST.md) and the release notes for `v1.0-test`.
+
+### Piece 26 follow-up (welcome, everyday tools and faster feel)
+
+Before: run **51944787427** (commit `385bbd8`), first installed boot.
+After: run **51955221113** (commit `76c0abe`), first installed boot, UEFI job
+green with `DONE|pass=164 fail=0` and reboot `DONE|pass=52 fail=0`.
+The BIOS job in that run had a reboot-phase autologin retry problem; the
+test script was fixed in `c05702d` and a new full run followed. The boot and
+idle numbers below are from the first installed boot before any test work.
+
+| Measurement | BIOS before | BIOS after | UEFI before | UEFI after |
+|---|---|---|---|---|
+| Cold boot, GRUB menu to desktop | 13.2 s | 16.1 s | 13.1 s | 15.2 s |
+| Kernel start to plasma desktop | 8.2 s | 11.10 s | 8.10 s | 10.24 s |
+| Idle RAM used (60 s after desktop) | 1040 MB | 1057 MB | 1109 MB | 1106 MB |
+| Idle RAM available | not recorded | 2864 MB | 2806 MB | 2809 MB |
+| Control Centre window from menu click | not recorded | 3195 ms (reopen after boot) | 658 ms | 990 ms |
+
+Boot in this shared runner moved up by 2–3 s in the Piece 26 run. Idle RAM
+stayed the same (1106 MB vs 1109 MB on UEFI). The new tools add small login
+autostart work (clipboard history) and several installed Plasma packages;
+QEMU/KVM timing also moves by about ±1 s between runs. The boot number did
+not improve in this sample.
+
+App launch measurements are new in Piece 26 (`vanta-perf-test` runs each app
+twice, cold then warm, and records the first visible window). There was no
+earlier app-launch sample, so this is a first measurement, not a before/after
+gain:
+
+| App launch, UEFI after | Cold | Warm |
+|---|---|---|
+| Vanta Control Centre | 1081 ms | 861 ms |
+| Dolphin file manager | 515 ms | 516 ms |
+| Spectacle screenshot tool | 750 ms | 609 ms |
+
+BIOS in the same run measured Control Centre 1104/697 ms, Dolphin 602/476 ms
+and Spectacle 1313/536 ms. `vanta-look` now turns the KWin blur effect off
+when it applies animation settings; the render work is lower, but no frame
+time was measured in this run.
 
 ## What changed (installed system only)
 
@@ -152,6 +191,7 @@ These are still included and running where needed:
   will differ; the relative RAM saving should hold.
 - `systemd-analyze` says "Bootup is not yet finished" during the test because
   the test service itself is still running; only `blame` is useful there.
-- Only the idle desktop with nothing open is measured. App launch times,
-  resume from suspend and real Wi-Fi/Bluetooth/printing hardware are not
-  measured here.
+- Only the idle desktop with nothing open is measured for boot and RAM. App
+  launch times are a first sample (Control Centre, Dolphin, Spectacle); resume
+  from suspend and real Wi-Fi/Bluetooth/printing hardware are not measured
+  here.
