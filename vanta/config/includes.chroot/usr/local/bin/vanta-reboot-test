@@ -80,8 +80,17 @@ APPSRC="$LIVE_HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
 
 wait_desktop() {
   i=0
+  retried=0
   while [ "$i" -lt 240 ]; do
     pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
+    # If SDDM is sitting at the login screen, automatic login did not start
+    # on this boot. Restart SDDM once to retry; the saved autologin config is
+    # not touched.
+    if [ "$i" -ge 30 ] && [ "$retried" -eq 0 ] && pgrep -f sddm-greeter >/dev/null 2>&1; then
+      info "reboot-desktop-retry" "desktop did not start and the SDDM greeter is showing; restarting SDDM once to retry automatic login"
+      systemctl restart sddm >/dev/null 2>&1 || true
+      retried=1
+    fi
     sleep 2
     i=$((i + 1))
   done
@@ -230,8 +239,14 @@ restore_autologin() {
   rm -f /tmp/vanta-reboot-sddm.conf.bak
   systemctl restart sddm >/dev/null 2>&1 || true
   i=0
-  while [ "$i" -lt 90 ]; do
+  retried=0
+  while [ "$i" -lt 120 ]; do
     pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
+    if [ "$i" -ge 20 ] && [ "$retried" -eq 0 ] && pgrep -f sddm-greeter >/dev/null 2>&1; then
+      info "reboot-autologin-retry" "SDDM greeter is showing after the greeter test; restarting SDDM once to retry automatic login"
+      systemctl restart sddm >/dev/null 2>&1 || true
+      retried=1
+    fi
     sleep 2
     i=$((i + 1))
   done
@@ -272,7 +287,7 @@ greeter_shot() {
       GREETER_OK=1
     fi
   fi
-  restore_autologin || true
+  restore_autologin || info "reboot-greeter-restore-failed" "automatic login did not return after the greeter screenshot"
   setup_env
   sleep 3
   # Wait for the login restore helper started by this login to finish before

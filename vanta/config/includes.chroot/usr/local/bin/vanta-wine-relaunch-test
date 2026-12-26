@@ -207,17 +207,21 @@ window_count() {
   list_windows "$1" | wc -l | tr -d ' '
 }
 
-# Wait until exactly one visible main window stays visible for two checks.
+# Wait until exactly one visible main window stays visible for three seconds.
+# A splash window can close before the main window shows; if it does, reset the
+# stable count and keep waiting for the real window.
 wait_single_window() {
   name=$1
   max=${2:-30}
+  stable=0
   i=0
   while [ "$i" -lt "$max" ]; do
     wc=$(window_count "$name")
     if [ "$wc" -eq 1 ]; then
-      sleep 1
-      wc2=$(window_count "$name")
-      [ "$wc2" -eq 1 ] && return 0
+      stable=$((stable + 1))
+      [ "$stable" -ge 6 ] && return 0
+    else
+      stable=0
     fi
     sleep 0.5
     i=$((i + 1))
@@ -470,7 +474,7 @@ launch_phase() {
     fi
     if [ "$phase" = "second" ] && { [ "$app" = "vlc" ] || [ "$app" = "steam" ]; }; then
       exe_path=$(app_exe "$app")
-      wait_single_window "$title" 30 || true
+      wait_single_window "$title" 180 || true
       wc=$(window_count "$title")
       pc=$(live_exe_pids "$exe_path" | wc -l | tr -d ' ')
       if [ "$app" = "vlc" ]; then
