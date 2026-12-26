@@ -1,0 +1,23 @@
+name: Apply piece 27 fix 2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the Night Light notify and Firefox startup fix
+        run: |
+          set -euo pipefail
+          echo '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' | base64 -d | gunzip > /tmp/fix2.patch
+          git apply /tmp/fix2.patch
+          git rm -q .github/workflows/apply-fix2.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vanta/config/hooks/normal/0800-vanta-everyday.hook.chroot vanta/config/includes.chroot/usr/local/bin/vanta-nightlight vanta/config/includes.chroot/usr/local/bin/vanta-perf-test
+          git commit -m "fix: apply Night Light config notify and Firefox startup prefs"
+          git push origin HEAD:main
