@@ -17,7 +17,7 @@ same QEMU virtual machine as the install test (`tools/install-test.sh`):
   menu, starts the installed system and automatically logs in to the Plasma
   desktop.
 
-Two numbers are recorded for each firmware:
+The main numbers recorded for each firmware are:
 
 1. **Cold boot from the GRUB menu to the Vanta desktop.**
    `vanta-perf-test` runs before any other test window opens. It polls for
@@ -48,6 +48,13 @@ PERF|first_look_applied_s|<seconds of uptime when the first-login look was appli
 PASS|installed-boot-time|...
 PASS|installed-idle-ram|...
 ```
+
+From Piece 27, three extra clean cold boots per firmware (`perf-boot-1`,
+`perf-boot-2`, `perf-boot-3`) record `PERF|boot_<n>_grub_to_desktop_s|` in
+`reboot-report.txt`. Five everyday apps (Firefox, Vanta Control Centre,
+Dolphin, Spectacle and the terminal) are each launched three times after a
+page-cache drop (cold) and three times warm; `vanta-perf-test` writes each
+sample and the median (`PERF|app_launch_<name>_cold_ms|` and `_warm_ms|`).
 
 The install test fails if the `PERF|boot_grub_to_desktop_s|` or
 `PERF|idle_ram_used_mb|` line is missing. The diagnostics file contains
@@ -144,6 +151,55 @@ and Spectacle 1313/536 ms. `vanta-look` now turns the KWin blur effect off
 when it applies animation settings; the render work is lower, but no frame
 time was measured in this run.
 
+### Piece 27 follow-up (boot regression, launch samples and everyday tools)
+
+Before commit: `a466b66` (Piece 26 follow-up). After: GitHub Actions run
+**51990106016** (commit `2f12d3c`). Both install jobs passed:
+`DONE|pass=172 fail=0` for the installed report and `DONE|pass=55 fail=0`
+for the reboot report, on BIOS and UEFI.
+
+The boot fix removes the second Qlipper login start (the package autostart is
+hidden and `vanta-clipboard-start` starts one delayed `qlipper` after the
+desktop is up). `vanta-look` caches the installed font list
+(`~/.cache/vanta/fonts.txt`, 7-day age) instead of running `fc-list` on every
+call, and Firefox gets startup preferences plus a normal window close.
+
+Three cold boot samples per firmware, measured in separate installed-disk
+boots (`boot_grub_to_desktop_s`):
+
+| Firmware | Before samples (run ids) | Before median | After samples (perf-boot 1–3) | After median | Change |
+|---|---|---|---|---|---|
+| BIOS | 13.2 s (51967054877), 13.9 s (51980903869), 16.1 s (51955221113, commit `76c0abe`; reboot phase failed but the first boot is valid) | **13.9 s** | 11.6, 11.6, 11.8 s | **11.6 s** | −2.3 s (−17%) |
+| UEFI | 15.3 s (51967054877), 15.3 s (51978120728), 13.0 s (51980903869) | **15.3 s** | 11.9, 11.8, 13.9 s | **11.9 s** | −3.4 s (−22%) |
+
+First installed boot in the after run: BIOS **13.1 s** (kernel 8.14 s, idle
+RAM 1060 MB) and UEFI **12.8 s** (kernel 7.77 s, idle RAM 1123 MB). This is
+3.0 s faster than the Piece 26 BIOS boot (16.1 s) and 2.4 s faster than the
+Piece 26 UEFI boot (15.2 s). The three-run medians above are below the Piece
+24 pre-regression values (13.3 s BIOS, 13.0 s UEFI) on this runner sample.
+
+App launch medians after the fix (three cold and three warm samples per app,
+run 51990106016):
+
+| App | BIOS cold / warm | UEFI cold / warm |
+|---|---|---|
+| Firefox | 1402 / 1139 ms | 1360 / 1033 ms |
+| Vanta Control Centre | 736 / 605 ms | 632 / 542 ms |
+| Dolphin | 564 / 370 ms | 493 / 276 ms |
+| Spectacle | 631 / 535 ms | 803 / 573 ms |
+| Terminal | 409 / 258 ms | 446 / 285 ms |
+
+Before values for the three apps that Piece 26 measured are from run
+**51955221113** (one cold/warm sample, commit `76c0abe`): UEFI Control Centre
+1081/861 ms, Dolphin 515/516 ms, Spectacle 750/609 ms; BIOS Control Centre
+1104/697 ms, Dolphin 602/476 ms, Spectacle 1313/536 ms. Control Centre (the
+slowest UEFI cold app and the slowest warm app in that baseline) is **42%
+faster cold and 37% faster warm on UEFI** (BIOS 33% cold, 13% warm). Firefox and the terminal were added to the
+harness in Piece 27. Firefox's before-prefs sample (run 51981245448) was
+1418/1145 ms on UEFI and 1806/1402 ms on BIOS, so the preferences and clean
+window close cut Firefox by 4%/10% on UEFI and 22%/19% on BIOS. Firefox is
+now the slowest measured app and is still above the one-quarter target.
+
 ## What changed (installed system only)
 
 All of this is applied by `/usr/local/bin/vanta-install-tweaks` while
@@ -192,6 +248,6 @@ These are still included and running where needed:
 - `systemd-analyze` says "Bootup is not yet finished" during the test because
   the test service itself is still running; only `blame` is useful there.
 - Only the idle desktop with nothing open is measured for boot and RAM. App
-  launch times are a first sample (Control Centre, Dolphin, Spectacle); resume
-  from suspend and real Wi-Fi/Bluetooth/printing hardware are not measured
-  here.
+  launch times use three cold and three warm samples for Firefox, Control
+  Centre, Dolphin, Spectacle and the terminal; resume from suspend and real
+  Wi-Fi/Bluetooth/printing hardware are not measured here.

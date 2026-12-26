@@ -9,22 +9,22 @@ The tested ISO is free to download from the `v1.0-test` release. Everything in V
 - **First-run welcome.** On the first login of an installed system, Vanta applies the Vanta Dark theme and wallpaper, pins Firefox, Files, Terminal, Vanta Update and Vanta Control Centre to the taskbar, and opens **Vanta Welcome**: pick a theme and wallpaper and read the keyboard shortcuts sheet.
 - **The Vanta look.** A black base with violet and cyan accents, consistent across the panel, menus, terminal, notifications, lock screen, login screen, boot splash and Vanta app headers. Four presets (Vanta Dark, Vanta Cyber, Vanta Amethyst, Vanta Light), a custom accent colour, wallpaper picker, fonts, panel and sounds all live in **Vanta Control Centre**. The wallpaper, accent, scheme name and all other choices persist across reboot; the QEMU reboot test checks each one.
 - **Speed and feel.** Measured cold boot, idle memory and app launch times (see [docs/PERFORMANCE.md](docs/PERFORMANCE.md)), background blur off and light animations. With blur off, the panel, menus and windows do no blur render work. Unused boot services (CUPS, wait-online, Bluetooth without hardware) are off on the installed system.
-- **Everyday tools.** Dolphin file manager, Spectacle screenshots, Qlipper clipboard history, media keys, Bluetooth and Wi-Fi panels in the system tray, battery and brightness from Power Devil, Vanta Night Light and **Vanta Update** (APT update, check and install through a narrow root helper).
+- **Everyday tools.** Dolphin file manager, Spectacle screenshots and region picker, Qlipper clipboard history, media keys, Bluetooth and Wi-Fi panels in the system tray, battery and brightness from Power Devil, Vanta Night Light with a schedule and **Vanta Update** (APT update, check and install through a narrow root helper).
 - **Windows apps.** Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md).
-- **Installer and tests.** Calamares installs Vanta to the disk in BIOS and UEFI. Every change is proven in QEMU: live boot tests, install tests, reboot persistence tests, a Vanta Update check, a Night Light toggle, the welcome window, the Windows app relaunch test and host security checks.
+- **Installer and tests.** Calamares installs Vanta to the disk in BIOS and UEFI. Every change is proven in QEMU: live boot tests, install tests, reboot persistence tests, a Vanta Update check, Night Light on/off and schedule, the welcome window, the Windows app relaunch test and host security checks.
 - **Site.** Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is not published yet.
 
 ## Screenshots
 
-All screenshots are from the QEMU test runs on the real installed Vanta image.
+All screenshots are from the installed Vanta system in the QEMU test VM (UEFI, 1920x1080). They were captured by `vanta-selftest` in GitHub Actions run **51981245448**.
 
-![Vanta desktop with the black, violet and cyan look](docs/control-centre/req-cc-desktop-before.png)
+![Vanta desktop with the black, violet and cyan look](docs/screenshots/req-desktop.png)
 
-![Vanta Control Centre](docs/control-centre/req-cc-picked.png)
+![Vanta application menu on the desktop](docs/screenshots/req-scene-menu.png)
 
-![Vanta accent after reboot](docs/control-centre/req-reboot-accent.png)
+![Vanta Welcome window with themes, wallpapers, pinned apps and shortcuts](docs/screenshots/req-scene-welcome.png)
 
-![Vanta Apps Windows app installer](docs/vanta-apps-install.png)
+![Vanta Control Centre themes page](docs/screenshots/req-scene-control-centre.png)
 
 ## How to install
 
@@ -46,7 +46,7 @@ Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](d
 | First-run welcome | Implemented and checked by `reg-welcome` in the installed QEMU test. The window is skipped when the test host share is attached and tested directly instead. |
 | Vanta Look | Four presets, a custom accent and a reset. A custom accent keeps the `VantaCustom` scheme name after reboot. |
 | Vanta Control Centre | One window for themes, accent, wallpaper, fonts, panel, sound and branding. The Appearance page has a real image picker and a searchable font picker. |
-| Everyday tools | Dolphin, Spectacle, Qlipper, media keys, Bluetooth/Wi-Fi panels, battery, brightness, Vanta Night Light and Vanta Update. |
+| Everyday tools | Dolphin, Spectacle with region picker, Qlipper, media keys, Bluetooth/Wi-Fi panels, battery, brightness, Vanta Night Light with a schedule and Vanta Update. |
 | Windows apps | Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md). |
 | Installer | The automatic install test installs Vanta to a virtual disk with Calamares in BIOS and UEFI, then runs installed and reboot tests on the disk. |
 | Site | Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is not published yet. |
@@ -58,7 +58,7 @@ Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](d
 2. The `build` job runs `build-iso.sh` inside an official Debian 13 container. `live-build` reads `vanta/auto/config`, installs packages from `vanta/config/package-lists/`, and runs the hooks in `vanta/config/hooks/normal/`. The result is one ISO, split into three parts under GitHub's 2 GiB per-asset limit.
 3. `boot-test` boots the ISO in QEMU twice: legacy BIOS at 1024x768 and UEFI at 1920x1080. Each boot runs `vanta-selftest` inside the live desktop and saves the report and screenshots.
 4. `install-test` boots the ISO with a blank virtual disk. Calamares installs to the disk, then the same disk boots again and runs the installed self-test, performance test, Windows app checks, Vanta Apps checks, Control Centre checks and desktop regression checks.
-5. The reboot phases restart the installed disk and check that every Vanta Look setting stays after reboot, including the accent scheme name.
+5. The reboot phases restart the installed disk and check that every Vanta Look setting stays after reboot, including the accent scheme name. Three of the boots also record the cold boot time for the 3-run performance samples.
 6. `wine-relaunch-test` checks that five Windows apps open again after logout and reboot.
 7. `release` runs only on a manual run with `publish_release` set to true. It uploads the parts and checksums to the `v1.0-test` release only after every test job passes. Push builds never touch release assets.
 
@@ -94,7 +94,7 @@ sudo apt-get install -y qemu-system-x86 qemu-utils netpbm tesseract-ocr ovmf pyt
 
 These scripts expect KVM for normal speed. Without `/dev/kvm` they fall back to slow software emulation. On GitHub the same commands run in `build-iso.yml`.
 
-### Desktop checks added in Piece 25 and Piece 26
+### Desktop checks added in Piece 25, Piece 26 and Piece 27
 
 `vanta-desktop-regression-test` runs in the installed test VM after the Control Centre test. It checks the desktop, then puts the picked look back for the reboot phases:
 
@@ -103,10 +103,10 @@ These scripts expect KVM for normal speed. Without `/dev/kvm` they fall back to 
 - `reg-accent-scheme`: a custom accent writes `VantaCustom.colors`, `ColorScheme=VantaCustom`, the selection colour and the matching hash.
 - `reg-wallpaper`: the Vanta Amethyst preset saves and applies live.
 - `reg-welcome`: Vanta Welcome opens from its menu entry with the theme buttons, wallpaper buttons, pinned apps, keyboard shortcuts sheet and Get started button.
-- `reg-everyday-tools`: Dolphin, Spectacle, Qlipper (running), media keys, Bluetooth/Wi-Fi panels, battery, brightness and Night Light on/off are present.
+- `reg-everyday-tools`: Dolphin, Spectacle and its region picker, Qlipper (running, one delayed start), media keys, Bluetooth/Wi-Fi panels, battery, brightness and Night Light on/off and schedule are present. The schedule check also reads the live KWin Night Light state (mode `Times`, target 3800 K) and opens the Night Light Schedule window.
 - `reg-updater`: Vanta Update checks the Debian repositories and simulates the upgrade as the desktop user through its sudoers helper.
 
-`vanta-selftest` also checks `first-run-pins` (Firefox, Files and Terminal are pinned to the taskbar on first login). `vanta-perf-test` records the cold and warm launch time of Control Centre, Dolphin and Spectacle.
+`vanta-selftest` also checks `first-run-pins` (Firefox, Files and Terminal are pinned to the taskbar on first login) and saves the desktop, application menu, Vanta Welcome and Vanta Control Centre screenshots used above. `vanta-perf-test` records three cold and three warm launch samples for Firefox, Vanta Control Centre, Dolphin, Spectacle and the terminal, and reports the median.
 
 ## Cut a release
 
