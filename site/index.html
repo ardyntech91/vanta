@@ -6,7 +6,55 @@
   <title>Vanta — a dark violet-and-cyan Linux desktop</title>
   <meta name="description" content="Vanta is a dark violet-and-cyan Linux desktop built on Debian 13 and KDE Plasma. Free, open source, no telemetry. Still in testing.">
   <meta name="theme-color" content="#07070d">
+  <meta name="robots" content="index, follow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="canonical" href="https://ardyntech91.github.io/vanta/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vanta">
+  <meta property="og:title" content="Vanta — a dark violet-and-cyan Linux desktop">
+  <meta property="og:description" content="A dark violet-and-cyan Linux desktop built on Debian 13 and KDE Plasma. Free, open source, no telemetry. Still in testing.">
+  <meta property="og:url" content="https://ardyntech91.github.io/vanta/">
+  <meta property="og:image" content="https://ardyntech91.github.io/vanta/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Vanta logo and the words A dark violet-and-cyan Linux desktop on a dark violet background.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Vanta — a dark violet-and-cyan Linux desktop">
+  <meta name="twitter:description" content="A dark violet-and-cyan Linux desktop built on Debian 13 and KDE Plasma. Free, open source, no telemetry. Still in testing.">
+  <meta name="twitter:image" content="https://ardyntech91.github.io/vanta/assets/og-image.png">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
   <link rel="icon" type="image/svg+xml" href="assets/vanta-logo.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://ardyntech91.github.io/vanta/#website",
+        "url": "https://ardyntech91.github.io/vanta/",
+        "name": "Vanta",
+        "description": "Vanta is a dark violet-and-cyan Linux desktop built on Debian 13 and KDE Plasma.",
+        "inLanguage": "en"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Vanta",
+        "applicationCategory": "OperatingSystem",
+        "operatingSystem": "Linux (Debian 13, KDE Plasma)",
+        "softwareVersion": "1.0-test",
+        "license": "Free and open source",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "url": "https://ardyntech91.github.io/vanta/",
+        "downloadUrl": "https://github.com/ardyntech91/vanta/releases/tag/v1.0-test",
+        "image": "https://ardyntech91.github.io/vanta/assets/og-image.png",
+        "description": "A custom Linux desktop built on Debian 13 and KDE Plasma with a dark violet-and-cyan look, Vanta presets and a Vanta Control Centre."
+      }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -89,8 +137,9 @@
             <p>The Vanta Look picker changes the colour scheme and wallpaper together. Pick a preset, or reset the panel and colours back to Vanta Dark.</p>
 
             <div class="look-preview" id="lookPreview" data-active="dark">
-              <div class="look-screen" id="lookScreen" role="img" aria-label="Vanta Dark preset preview">
-                <img class="is-on" data-preset="dark" src="assets/wallpapers/vanta-dark.svg" alt="" width="1920" height="1080" loading="lazy">
+              <div class="look-screen" id="lookScreen" role="img" aria-label="Vanta Dark preset preview" aria-busy="true">
+                <span class="look-state" aria-hidden="true">Loading preview…</span>
+                <img class="is-on" data-preset="dark" src="assets/wallpapers/vanta-dark.svg" alt="" width="1920" height="1080" loading="lazy" decoding="async">
                 <img data-preset="cyber" src="assets/wallpapers/vanta-cyber.svg" alt="" width="1920" height="1080" loading="lazy">
                 <img data-preset="amethyst" src="assets/wallpapers/vanta-amethyst.svg" alt="" width="1920" height="1080" loading="lazy">
                 <img data-preset="light" src="assets/wallpapers/vanta-light.svg" alt="" width="1920" height="1080" loading="lazy">
@@ -283,7 +332,7 @@
           </div>
 
           <div class="artifact" id="files">
-            <div class="artifact-head"><span class="pulse"></span> Release files · v1.0-test</div>
+            <div class="artifact-head"><span class="pulse" aria-hidden="true"></span> Release files · v1.0-test</div>
             <span class="stamp" aria-hidden="true">Unsigned<br>test build</span>
             <div class="rel-list">
               <a class="rel-row" href="https://github.com/ardyntech91/vanta/releases/download/v1.0-test/vanta-iso.part1" target="_blank" rel="noopener"><span class="ext iso">PART 1</span><span class="rel-name">vanta-iso.part1<small>about 1.5 GB</small></span><span class="rel-go" aria-hidden="true">↓</span></a>
@@ -362,6 +411,8 @@
       <div class="foot-links">
         <a href="https://github.com/ardyntech91/vanta" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/ardyntech91/vanta/actions" target="_blank" rel="noopener">Actions</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
         <a href="#top">Back to top ↑</a>
       </div>
     </div>
@@ -391,6 +442,39 @@
           });
         });
       }
+
+      // Show a clear state while the preview images load, and if one fails.
+      var lookScreen = document.getElementById('lookScreen');
+      if (lookScreen) {
+        var state = lookScreen.querySelector('.look-state');
+        var lookImgs = Array.prototype.slice.call(lookScreen.querySelectorAll('img[data-preset]'));
+        var pending = lookImgs.length;
+        var failed = 0;
+        var done = function () {
+          pending -= 1;
+          if (pending > 0) return;
+          lookScreen.setAttribute('aria-busy', 'false');
+          if (failed >= lookImgs.length && state) {
+            lookScreen.classList.add('look-error');
+            state.textContent = 'Preview unavailable';
+          } else {
+            lookScreen.classList.add('is-ready');
+          }
+        };
+        lookImgs.forEach(function (img) {
+          if (img.complete) { done(); return; }
+          img.addEventListener('load', done);
+          img.addEventListener('error', function () { failed += 1; done(); });
+        });
+      }
+      // Tell screen readers that external links open a new tab.
+      Array.prototype.slice.call(document.querySelectorAll('a[target="_blank"]')).forEach(function (a) {
+        if (a.querySelector('.sr-only')) return;
+        var note = document.createElement('span');
+        note.className = 'sr-only';
+        note.textContent = ' (opens in new tab)';
+        a.appendChild(note);
+      });
 
       var items = Array.prototype.slice.call(document.querySelectorAll('.rv'));
       var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
