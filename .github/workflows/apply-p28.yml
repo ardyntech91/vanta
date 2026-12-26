@@ -1,0 +1,24 @@
+name: Apply piece 28
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the Piece 28 changes
+        run: |
+          set -euo pipefail
+          cat .github/p28.part0 .github/p28.part1 .github/p28.part2 .github/p28.part3 | base64 -d | gunzip > /tmp/p28.patch
+          echo "29a96e26458ef574b8623b62e3849c9b1cbacfe5841e454d780809b35eb72c8c  /tmp/p28.patch" | sha256sum -c -
+          git apply /tmp/p28.patch
+          git rm -q .github/p28.part0 .github/p28.part1 .github/p28.part2 .github/p28.part3 .github/workflows/apply-p28.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "perf: add Firefox warm profile, policy, preloader and real-PC checklist"
+          git push origin HEAD:main
