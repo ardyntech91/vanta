@@ -10,15 +10,16 @@ The menu entry is `/usr/share/applications/vanta-control-centre.desktop`, the co
 
 ## Controls
 
-| Control | Where | What applies live | Live timing (run 51821579409) | Holds after reboot |
+| Control | Where | What applies live | Live timing (run 51910172534) | Holds after reboot |
 |---|---|---|---|---|
-| Theme presets: Violet, Cyan, Midnight | Themes | Sets accent, wallpaper preset, animation speed, corner radius and side, panel size/floating/auto-hide, font size, sound volume and branding together | Cyan 2938 ms, Midnight 2936 ms, Violet 2936 ms (UEFI: 2603 / 2612 / 2807 ms) | Yes. The test picks Cyan, changes other controls, reboots and checks the desktop and `look.conf` |
-| Accent colour: Violet, Cyan, Emerald, Amber, Rose, custom colour | Appearance | `kdeglobals` `AccentColor`, selection and foreground-active colours; KDE is notified | 300 ms (accent swatch to live KDE state; UEFI 254 ms) | Yes |
+| Theme presets: Violet, Cyan, Midnight | Themes | Sets accent, wallpaper preset, animation speed, corner radius and side, panel size/floating/auto-hide, font size, sound volume and branding together | Cyan 3644 ms, Midnight 3253 ms, Violet 3151 ms (UEFI: 3019 / 2819 / 2813 ms) | Yes. The test picks Cyan, changes other controls, reboots and checks the desktop and `look.conf` |
+| Accent colour: Violet, Cyan, Emerald, Amber, Rose, custom colour | Appearance | Writes a named user colour scheme file in `~/.local/share/color-schemes/` (`VantaCustom` for a custom colour, or the base scheme name), sets `ColorScheme`, its `ColorSchemeHash`, selection and foreground-active colours in `kdeglobals`, and notifies KDE | 308 ms (accent swatch to live KDE state; UEFI 272 ms) | Yes. The name, RGB values, scheme file and hash all stay after reboot |
 | Wallpaper preset: Vanta Dark, Cyber, Amethyst, Light | Appearance | Desktop and lock screen wallpaper; preset marker | Immediate | Yes |
-| Font: Small, Normal, Large and installed font family | Appearance | `kdeglobals` font keys for KDE windows | Immediate | Yes. Reboot test checks large `DejaVu Sans` |
+| Own wallpaper picture | Appearance → **Choose image…** | Opens a file chooser; the picked PNG or JPEG is checked, copied and set on the desktop and lock screen. Bad files show a clear error and leave the wallpaper unchanged. The card shows **Using Vanta preset** or **Your picture** | Immediate | The backend restores the same picture at login; the reboot test checks the wallpaper presets |
+| Font: Small, Normal, Large and installed font family | Appearance → **Choose font…** | Opens a font picker with every installed font and a search box; the chosen family is saved and applied to `kdeglobals` font keys | Immediate | Yes. Reboot test checks large `DejaVu Sans` |
 | Animation speed: Off, Fast, Normal, Relaxed | Desktop | `kdeglobals` `AnimationDurationFactor`; KDE and KWin reconfigure | Immediate | Yes |
 | Window corner radius 0–32 px and rounded corners on/off | Desktop | `kwinrc` Rounded Corners effect keys; KWin reconfigure and effect load/unload | Immediate (visible on windows that redraw or open) | Yes |
-| Panel side: Top, Bottom, Left, Right | Desktop | Plasma panel through the PlasmaShell D-Bus script API | 737 ms (side click to live panel state; UEFI 409 ms) | Yes |
+| Panel side: Top, Bottom, Left, Right | Desktop | Plasma panel through the PlasmaShell D-Bus script API | 788 ms (side click to live panel state; UEFI 483 ms) | Yes |
 | Panel thickness 28–96 px | Desktop | Same panel API and `plasmashellrc` persistence keys | About 500 ms per step | Yes |
 | Panel auto-hide on/off | Desktop | Same panel API (`hiding`) and `plasmashellrc` | About 500 ms | Yes |
 | Show panel on/off | Desktop | Hides or shows the panel window with `xdotool windowunmap` / `windowmap` and saves `panel_visible` | Under 1 s | Yes. Login restore hides the panel again when `panel_visible=off` |
@@ -43,19 +44,35 @@ The active theme is highlighted when the current settings match it. If you chang
 
 `/usr/local/bin/vanta-control-centre-test` runs on the installed system only, after the Windows app test. It resets to the defaults, then drives the real window from the menu entry with `xdotool` clicks. The window writes the mapped click centres of its visible controls to `/tmp/vanta-control-centre-layout.tsv`, so the test clicks the real widgets; it does not call the backend directly for the changes.
 
-The test checks 20 items and writes PASS / FAIL / INFO lines to `report.txt`:
+The test checks 22 items and writes PASS / FAIL / INFO lines to `report.txt`:
 
-`control-centre-menu`, `-open`, `-theme-cyan`, `-theme-midnight`, `-theme-violet`, `-accent`, `-wallpaper`, `-font-size`, `-font-family`, `-animation`, `-corner-radius`, `-panel-side`, `-panel-size`, `-panel-autohide`, `-panel-visible`, `-sound-enabled`, `-sound-volume`, `-branding`, `-reset`, `-picked`.
+`control-centre-menu`, `-open`, `-theme-cyan`, `-theme-midnight`, `-theme-violet`, `-accent`, `-wallpaper`, `-wallpaper-custom`, `-wallpaper-custom-bad`, `-font-size`, `-font-family`, `-animation`, `-corner-radius`, `-panel-side`, `-panel-size`, `-panel-autohide`, `-panel-visible`, `-sound-enabled`, `-sound-volume`, `-branding`, `-reset`, `-picked`.
 
-The installed report in run 51821579409 passed 153 checks with 0 failures, including all 20 Control Centre checks. It also writes the timings:
+The installed report in run 51910172534 passed 155 checks with 0 failures, including all 22 Control Centre checks. It also writes the timings:
 
-- Opening from the menu entry (window visible): **1054 ms on BIOS and 640 ms on UEFI** (target under 3000 ms; no terminal window). Reopening the same window after a reboot took 1095 ms on BIOS and 1071 ms on UEFI.
-- Theme clicks: Cyan 2938 ms, Midnight 2936 ms, Violet 2936 ms (UEFI: 2603 / 2612 / 2807 ms) (click to saved and applied).
-- Accent swatch click to live KDE accent: 300 ms on BIOS, 254 ms on UEFI.
-- Panel side click to live Plasma state: 737 ms on BIOS, 409 ms on UEFI.
+- Opening from the menu entry (window visible): **979 ms on BIOS and 675 ms on UEFI** (target under 3000 ms; no terminal window). Reopening the same window after a reboot took 2196 ms on BIOS and 1032 ms on UEFI.
+- Theme clicks: Cyan 3644 ms, Midnight 3253 ms, Violet 3151 ms (UEFI: 3019 / 2819 / 2813 ms) (click to saved and applied).
+- Accent swatch click to live KDE accent: 308 ms on BIOS, 272 ms on UEFI.
+- Panel side click to live Plasma state: 788 ms on BIOS, 483 ms on UEFI.
 - Other controls: the window changes and the KDE/system state updates before the next check; timings are saved in `report.txt` as `INFO|control-centre-timing-*` lines.
 
-The test takes before and after screenshots for every control and theme preset. All 41 screenshots are in this folder with the `req-cc-` prefix. It also writes `control-centre-picked.txt` for the reboot phase.
+The test takes before and after screenshots for every control and theme preset, plus the wallpaper file chooser, the custom wallpaper result and error, and the font picker dialog. All 46 screenshots are in this folder with the `req-cc-` prefix. It also writes `control-centre-picked.txt` for the reboot phase.
+
+### The new pickers
+
+The wallpaper card has a **Choose image…** button. It opens a GTK file chooser titled **Choose your own image**. The test types a real PNG path into the chooser, checks the desktop wallpaper changed to the copied user picture, then types a text file path and checks the error dialog **Could not use that image** appears and the wallpaper does not change.
+
+![Wallpaper image chooser in the Control Centre](control-centre/req-cc-picker-wallpaper-dialog.png)
+
+![Custom wallpaper applied from the Control Centre](control-centre/req-cc-wallpaper-custom-after.png)
+
+![Error dialog for a bad wallpaper image](control-centre/req-cc-wallpaper-custom-error.png)
+
+The font card has a **Choose font…** button. It opens a GTK dialog titled **Choose font** with a search box and a list of every installed font family. The test types `DejaVu Sans` into the search box, activates the match, and checks the font family label and `kdeglobals` changed to `DejaVu Sans`.
+
+![Font picker dialog in the Control Centre](control-centre/req-cc-font-picker-dialog.png)
+
+The old Vanta Look window still opens and works for presets, sound, animation, corners, panel, accent, wallpaper presets, text size, branding and reset. Its old custom image button and font-family list are replaced by short notes that point to **Vanta Control Centre → Appearance**.
 
 ### Reboot proof
 
@@ -68,7 +85,9 @@ The first reboot phase is `control-centre`. It boots the installed disk, lets th
 - The test reopens the Control Centre from its menu entry, clicks **Show panel**, sees the panel window shown, then clicks **Reset to defaults** and checks every default is back.
 - The remaining reboot phases (sound, animation and corners, panel, panel side, look, branding, reset) still pass.
 
-Reboot report in run 51821579409: **51 checks, 0 failures, 27 `req-reboot-*.png` screenshots.**
+The `look` reboot phase also sets a custom accent colour `#FF8800` before the restart and checks after reboot that the accent is still custom, the RGB values are `255,136,0`, `look.conf` still has `accent=custom` and `accent_custom=#FF8800`, and the colour scheme name is still `VantaCustom`. The new check `reboot-accent-scheme-name` requires `ColorScheme=VantaCustom` in `kdeglobals`, a user scheme file `VantaCustom.colors` with `ColorScheme=VantaCustom` and selection `255,136,0`, and a `ColorSchemeHash` equal to the SHA-1 of that file. This is on top of the 8 look controls that already survive a reboot: accent, wallpaper, font, animation, corners, panel, sound and branding.
+
+Reboot report in run 51910172534: **52 checks, 0 failures, 27 `req-reboot-*.png` screenshots.** The reboot phases wait up to 8 minutes for the desktop, and the final Reset check retries once if Plasma is still busy right after login; the final state is checked again.
 
 After reboot desktop (Cyan wallpaper, panel hidden):
 
@@ -93,8 +112,9 @@ Reset to defaults clicked in the reopened window:
 | Themes page | `req-cc-themes-before.png` | `req-cc-theme-cyan-after.png`, `req-cc-theme-midnight-after.png`, `req-cc-theme-violet-after.png` |
 | Accent colour | `req-cc-accent-before.png` | `req-cc-accent-after.png` |
 | Wallpaper preset | `req-cc-wallpaper-before.png` | `req-cc-wallpaper-after.png` |
+| Wallpaper image picker | `req-cc-picker-wallpaper-dialog.png`, `req-cc-wallpaper-custom-before.png` | `req-cc-wallpaper-custom-after.png`, `req-cc-wallpaper-custom-error.png` |
 | Font size | `req-cc-font-size-before.png` | `req-cc-font-size-after.png` |
-| Font family | `req-cc-font-family-before.png` | `req-cc-font-family-after.png` |
+| Font family | `req-cc-font-picker-dialog.png` (font picker), `req-cc-font-family-before.png` | `req-cc-font-family-after.png` |
 | Animation speed | `req-cc-animation-before.png` | `req-cc-animation-after.png` |
 | Corner radius | `req-cc-corner-radius-before.png` | `req-cc-corner-radius-after.png` |
 | Panel side | `req-cc-panel-side-before.png` | `req-cc-panel-side-after.png` |
@@ -111,11 +131,12 @@ All image files are in [`docs/control-centre/`](control-centre/). The full CI ru
 
 ## Things to know
 
-- **Custom wallpaper image:** choosing your own image stays in Vanta Look. The Control Centre has the four Vanta wallpaper presets.
-- **Font family:** the arrows cycle through installed fonts, starting with Noto Sans, DejaVu Sans and Liberation Sans. The full font picker stays in Vanta Look.
+- **Old Vanta Look window:** it still opens and its remaining controls still work. The full wallpaper image picker and full font picker now live in **Vanta Control Centre → Appearance**; the old window has short notes that say where to find them.
+- **Custom wallpaper image:** **Choose image…** accepts PNG and JPEG files, copies the picture into the user's Vanta folder and sets it on the desktop and lock screen. A bad file shows **Could not use that image** and leaves the current wallpaper alone.
+- **Font picker:** **Choose font…** lists every installed font family from `fc-list` and filters as you type. Pick a row or press Enter to apply it.
 - **Corner radius:** KWin draws rounded corners on windows that open or redraw after the change. The corners switch and radius are saved and applied live.
 - **Panel visibility:** hiding the panel unmaps the Plasma panel window on the X11 Vanta session. The login restore hook maps or unmaps it again after reboot. If the panel is hidden, the application menu shortcut Alt+Space still opens the menu.
 - **Branding:** turning branding off or on takes a few seconds because the boot splash is written and the initramfs is rebuilt. The login screen uses the new theme at the next logout or reboot.
-- **Colour scheme name after reboot:** when a custom accent is active, KDE can save the colour scheme as a custom scheme with an empty `ColorScheme` name. The accent RGB, wallpaper, motion, corners, font, panel, sound and branding still hold; the reboot check verifies those live values and accepts the custom scheme name.
+- **Colour scheme name after reboot:** the accent writer now creates a real user colour scheme file in `~/.local/share/color-schemes/` (`VantaCustom.colors` for a custom colour, or `VantaCyber.colors`, `VantaDark.colors`, `VantaAmethyst.colors`, `VantaLight.colors` for a preset accent) and writes the matching `ColorScheme` and `ColorSchemeHash` into `kdeglobals`. KDE finds the named scheme at startup, so the scheme name no longer empties after reboot.
 - **VM only:** all proof here comes from the QEMU virtual machine (BIOS 1024x768 and UEFI 1920x1080 installed-system runs). Real hardware, real graphics cards and real audio speakers are still untested.
 - **Screenshots in the docs:** the embedded screenshots are from the 1024x768 BIOS run; UEFI runs the same checks at 1920x1080.

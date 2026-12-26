@@ -146,7 +146,7 @@ KDE is the most customisable mainstream desktop. Almost all of this works today,
 1. **More lock screen layout changes:** Vanta now sets the lock screen wallpaper, logo, clock and accent. A completely different lock screen layout needs QML work on the security screen, so keep changes small.
 2. **Window shapes:** rounded corners use the third-party KDE Rounded Corners KWin effect (downloaded at build time from SourceForge, SHA-256 checked in `0700-vanta-look.hook.chroot`). Arbitrary window shapes still need window-manager code and can break apps. Do not promise them.
 3. **Sounds and animations:** Vanta now has four synthesised system sounds with a volume control and preview, and KDE animation speed control with a preview. A free/open sound pack with more sounds and per-event KDE sound mapping is a later addition.
-4. **One Vanta control centre:** Vanta Look is now the settings app for presets, sounds, animation, corners, panel, accent, wallpaper, fonts, login/boot and reset. A full visual colour editor for every KDE colour role, and editing boot menu (GRUB) themes from the window, are still later work.
+4. **One Vanta control centre:** Vanta Control Centre is now the one window for presets, appearance, desktop and system settings, including the custom wallpaper image and full font pickers. The older Vanta Look window still opens and works for its remaining controls. A full visual colour editor for every KDE colour role, and editing boot menu (GRUB) themes from the window, are still later work.
 
 ## What has been seen on a real screen so far
 
