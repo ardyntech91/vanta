@@ -1,6 +1,7 @@
 [Unit]
 Description=Vanta Firefox library warmup and memory lock
 ConditionPathExists=/usr/lib/firefox-esr/libxul.so
+ConditionPathExists=!/run/live/medium
 After=local-fs.target
 
 [Service]
