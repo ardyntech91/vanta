@@ -63,7 +63,7 @@ PY
 
 # ---------- KDE Rounded Corners effect (third-party, GPL) ----------
 URL="https://sourceforge.net/projects/kde-rounded-corners/files/nightly/debian13/kwin4_effect_shapecorners_debian13.deb/download"
-SHA="77d1bb30f540137498f8682415bee247591ed3792c5cf61a33f6c9260ff42dfe"
+SHA="4421e685a76013e3ca5101f25ac744c1a2c3e01ac1ecb93a46c0e95796d75ef9"
 TMP="/tmp/kwin-rounded-corners.deb"
 if curl -fsSL --retry 3 --retry-delay 3 --max-time 150 -o "$TMP" "$URL" \
    && echo "$SHA  $TMP" | sha256sum -c -; then
