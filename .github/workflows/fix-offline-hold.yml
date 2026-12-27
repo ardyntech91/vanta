@@ -1,0 +1,79 @@
+name: Hold route off for offline test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the offline test fix
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('vanta/config/includes.chroot/usr/local/bin/vanta-apps-test')
+          s = p.read_text()
+          a = s.index('rm -f /tmp/vanta-offline-route.log\n')
+          b = s.index('rm -f /tmp/vanta-apps-result /tmp/vanta-apps-offline.log\n')
+          new = '''rm -f /tmp/vanta-offline-route.log
+          route_line=$(ip route show default 2>/dev/null | head -n 1)
+          gw=$(echo "$route_line" | awk '{print $3}')
+          dev=$(echo "$route_line" | awk '{print $5}')
+          net_off=0
+          hold=/tmp/vanta-offline-hold
+          hold_pid=
+          rm -f "$hold"
+          # A single route delete is not enough: NetworkManager can put the default
+          # route back while the app is still trying to download, and then the install
+          # succeeds. Keep the default route off until the app gives its error.
+          if [ -n "$gw" ] && [ -n "$dev" ]; then
+            touch "$hold"
+            (
+              while [ -e "$hold" ]; do
+                ip route del default >>/tmp/vanta-offline-route.log 2>&1 || true
+                sleep 0.2
+              done
+            ) &
+            hold_pid=$!
+            hi=0
+            while [ "$hi" -lt 50 ] && [ -n "$(ip route show default 2>/dev/null | head -n 1)" ]; do
+              sleep 0.2
+              hi=$((hi + 1))
+            done
+            if [ -z "$(ip route show default 2>/dev/null | head -n 1)" ]; then
+              net_off=1
+            fi
+          fi
+          '''
+          s = s[:a] + new + s[b:]
+          a = s.index('t1=$(date +%s)\n')
+          b = s.index('sleep 1\nVA_RES=$(head -n 1 /tmp/vanta-apps-result')
+          new = '''t1=$(date +%s)
+          if [ -n "$hold_pid" ]; then
+            rm -f "$hold"
+            wait "$hold_pid" 2>/dev/null || true
+          fi
+          if [ "$net_off" = 1 ]; then
+            ip route replace default via "$gw" dev "$dev" >>/tmp/vanta-offline-route.log 2>&1 || true
+          fi
+          '''
+          s = s[:a] + new + s[b:]
+          s = s.replace('network off (NetworkManager networking off); clear error', 'network off (default route held off); clear error')
+          p.write_text(s)
+          p = Path('docs/SELF-TEST.md')
+          s = p.read_text()
+          old = 'the offline error (NetworkManager networking is turned off, then back on), and creating a bottle in Bottles with 7-Zip in it; 31 checks and 20 screenshots)'
+          new = 'the offline error (the default route is held off, then put back), and creating a bottle in Bottles with 7-Zip in it; 31 checks and 20 screenshots)'
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-apps-test
+          git rm -q .github/workflows/fix-offline-hold.yml
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "test: hold the default route off during the offline error check"
+          git push origin HEAD:main
