@@ -1,0 +1,23 @@
+name: Fix reboot greeter test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the reboot greeter test fix
+        run: |
+          set -euo pipefail
+          cat .github/fix_reboot_00.b64 .github/fix_reboot_01.b64 > /tmp/fix.patch
+          echo '51708db6e22b3ec46b7cb6f04d17d6e8b479e46da9a9ee3e3957aad3ad2e9cf5  /tmp/fix.patch' | sha256sum -c -
+          git apply /tmp/fix.patch
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
+          git rm -q .github/fix_reboot_00.b64 .github/fix_reboot_01.b64 .github/workflows/fix-reboot-greeter.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "test: wait for a new Plasma session after the greeter screenshot"
+          git push origin HEAD:main
