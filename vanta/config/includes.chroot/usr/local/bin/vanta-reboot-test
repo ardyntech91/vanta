@@ -234,14 +234,33 @@ is_effect_loaded() {
 }
 
 restore_autologin() {
+  old_pid=${1:-}
   rm -f "$SDDM_TEST"
   [ -f /tmp/vanta-reboot-sddm.conf.bak ] && cp /tmp/vanta-reboot-sddm.conf.bak /etc/sddm.conf
   rm -f /tmp/vanta-reboot-sddm.conf.bak
   systemctl restart sddm >/dev/null 2>&1 || true
   i=0
   retried=0
+  new_pid=""
   while [ "$i" -lt 120 ]; do
-    pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
+    new_pid=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+    # Wait for a NEW plasmashell process: the old one can still be alive for
+    # a moment while SDDM stops the old session, and the X server is not ready.
+    if [ -n "$new_pid" ] && { [ -z "$old_pid" ] || [ "$new_pid" != "$old_pid" ]; }; then
+      setup_env
+      # Wait for the new Plasma session to answer on its scripting API.
+      j=0
+      while [ "$j" -lt 45 ]; do
+        state=$(asrun /usr/local/bin/vanta-look panel-state 2>/dev/null)
+        case "$state" in
+          VANTA_PANEL\|unknown*) ;;
+          VANTA_PANEL\|*) return 0 ;;
+        esac
+        sleep 1
+        j=$((j + 1))
+      done
+      return 0
+    fi
     if [ "$i" -ge 20 ] && [ "$retried" -eq 0 ] && pgrep -f sddm-greeter >/dev/null 2>&1; then
       info "reboot-autologin-retry" "SDDM greeter is showing after the greeter test; restarting SDDM once to retry automatic login"
       systemctl restart sddm >/dev/null 2>&1 || true
@@ -266,6 +285,18 @@ greeter_shot() {
     sed -i 's/^User=.*/User=/' /etc/sddm.conf
   fi
   printf '[Autologin]\nUser=\nRelogin=false\n' > "$SDDM_TEST"
+  # End the old desktop session before showing the greeter. If the old session
+  # is still alive when automatic login starts again, startplasma can attach
+  # to the old user manager and start KWin without a new plasmashell.
+  old_plasma=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
+  loginctl terminate-user "$LIVE_USER" >/dev/null 2>&1 || true
+  i=0
+  while [ "$i" -lt 30 ] && pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1; do
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 2
+  rm -f "$LIVE_HOME/.config/vanta/look-restore.log"
   systemctl restart sddm >/dev/null 2>&1 || true
   i=0
   GREETER=0
@@ -287,11 +318,19 @@ greeter_shot() {
       GREETER_OK=1
     fi
   fi
-  restore_autologin || info "reboot-greeter-restore-failed" "automatic login did not return after the greeter screenshot"
+  restore_autologin "$old_plasma" || info "reboot-greeter-restore-failed" "automatic login did not return after the greeter screenshot"
   setup_env
-  sleep 3
-  # Wait for the login restore helper started by this login to finish before
-  # the next setting is changed.
+  bid=$(cur_bootid)
+  # Wait for the login restore helper started by this new login to run and
+  # finish before the next setting is changed.
+  i=0
+  while [ "$i" -lt 80 ]; do
+    if grep -q "restore-start boot=$bid\|restore-ok boot=$bid" "$LIVE_HOME/.config/vanta/look-restore.log" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
   i=0
   while [ "$i" -lt 80 ]; do
     if ! pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look restore' >/dev/null 2>&1; then
