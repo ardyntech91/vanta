@@ -1,0 +1,28 @@
+name: Fix offline apps test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the offline test fix
+        run: |
+          set -euo pipefail
+          base64 -d > /tmp/p.gz <<'B64'
+          H4sICGmTMGsCA29mZmxpbmUucGF0Y2gAvVZtc+M0EP6eX7GY0DTjKrZbkgZu0jmGl09wH+DgCy8d1ZIdTRXJSHJyhfDfWUl2XnocbekdmfHYllfP7j77rDZMVBUQUgsHNFtT5WhWalWJOhOqlC3jdlIujdYua63JpC6pzG6EiqaENo0ljlsHN8/YPBCK8Tcwr86LeZVPJvO8KD4tLqHI88vpdEAIeVZsgzRNnxffy5dAphfzs0tI/e08B1wxunX8WgrFF8NT0cR3sEu9AcYr2koH51cZ4+tMtVLCFpacMiAKivEA6g1u4uVSQzLcAyVoRTe3MPqzMUI5GF78NUJjxHiU9TRYK+6udVUt8gERFfzsPSbDepPAr3By0r8jJC68ALfkapB+DK9bo/zOjTa3QtWAAPgNfdVLeBWXv6OK1tyA1YBisY7e2WBWaeNhYLPUknssT9kEvuKSuwCl5F0w6FmJROFXex+6aZ3HvqHlLcKJDg63YilAWHQqkEln7jyu08D0RklN2RlQxUIuwVoojA4NbVuWnDM7GaTIRKlXK29G1qBWpRRwUJzzq5OiJwMAjaPFPUKurjK3ajp14IIvAgnZTKSu74HArhBFfNUCSxKeQmpYiWSoRQLECyU/qs4T5RQqyXQEB7CS8waK/hX9Dk9PtYAUTcdxlWnF/VMlBqm/glCSYRdxAgs4Duhf5QOBsV3IjMtdxI9nDI4ZgxBb6Lvpxdkc+242Oytmvu/27HXkFXv2PgJi4cBlaGHDrY8lchRTB1cgKYxiuOknFpvmbQKKXX4E9skZ3kha7rW8FrSjBynpiXlE1rDdwi8e+QCbMvZecJ1peSfjx2se/kHy6qkevZQAHjp1uoU//qPQ9xEfCP1/9vyB9NB17AdTBLIUrp44+OmL6++//gFbYZfpu7rngJhx7MvZNMzD+QxvuMCl5REdq9DNqgjv51SNRAH5HUa/4cKP377eVlTI7cgX5N22X+pWMlDa7Q56+EYYXuk3D2zEIa946TjzQyJOBMcNSvuBfa+0W3rlb6jthwhno6Nj7u1TIooKj1hXAAGXj8fhVPosPzxAABpqLSQHxPbl4sZok0DSdV6YNKfHs9LwlV5zNn4BpeTUQNiCER55tZ/D7k/CPrcSRyphI6SaVBdknESNPS2Ye1P6eCq+l6AwpKgf//PSeCi4MCb6QuBe2ljOFkeeISp3Meocj5JuqvwNQx8N/PMKAAA=
+          B64
+          echo '0923def9da334c6e3ff430f0719c650b2de0c9800022746411d8b9db5a864922  /tmp/p.gz' | sha256sum -c -
+          gzip -dc /tmp/p.gz > /tmp/p.patch
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          sh -n vanta/config/includes.chroot/usr/local/bin/vanta-apps-test
+          git rm -q .github/workflows/fix-offline-test.yml
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "test: keep networking off during the offline error check"
+          git push origin HEAD:main
