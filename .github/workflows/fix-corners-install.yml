@@ -1,0 +1,69 @@
+name: Fix Rounded Corners install
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the Rounded Corners fix
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('vanta/config/hooks/normal/0700-vanta-look.hook.chroot')
+          s = p.read_text()
+          i = s.index('# ---------- KDE Rounded Corners effect')
+          new = '''# ---------- KDE Rounded Corners effect (third-party, GPL) ----------
+          URL="https://sourceforge.net/projects/kde-rounded-corners/files/nightly/debian13/kwin4_effect_shapecorners_debian13.deb/download"
+          SHA="acd617cdf4326505da4d22ec0bd2900b4b3d76568d4d32722036ff6e6f877113"
+          TMP="/tmp/kwin-rounded-corners.deb"
+          PLUGIN="/usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/kwin4_effect_shapecorners.so"
+          if ! curl -fsSL --retry 3 --retry-delay 3 --max-time 150 -o "$TMP" "$URL"; then
+            echo "Vanta: error: could not download the Rounded Corners effect"
+            exit 1
+          fi
+          if echo "$SHA  $TMP" | sha256sum -c - >/dev/null 2>&1; then
+            echo "Vanta: Rounded Corners package matches the pinned checksum"
+          else
+            # SourceForge rebuilds this nightly file. Check that the new file is a
+            # real package for this effect before we use it.
+            echo "Vanta: note: Rounded Corners nightly changed; checking the new package"
+            if ! dpkg-deb -f "$TMP" Package 2>/dev/null | grep -qx 'kwin4_effect_shapecorners' \\
+               || ! dpkg-deb -c "$TMP" 2>/dev/null | grep -q 'kwin4_effect_shapecorners.so'; then
+              echo "Vanta: error: the Rounded Corners download is not the expected package"
+              rm -f "$TMP"
+              exit 1
+            fi
+          fi
+          if ! dpkg -i "$TMP" >/tmp/rc-install.log 2>&1; then
+            echo "Vanta: error: Rounded Corners dpkg failed: $(tail -n 3 /tmp/rc-install.log | tr '\\n' ' ')"
+            rm -f "$TMP"
+            exit 1
+          fi
+          if [ ! -s "$PLUGIN" ]; then
+            echo "Vanta: error: Rounded Corners plugin is missing after install"
+            rm -f "$TMP"
+            exit 1
+          fi
+          echo "Vanta: KDE Rounded Corners effect installed"
+          rm -f "$TMP"
+          '''
+          p.write_text(s[:i] + new)
+          p = Path('docs/DESIGN.md')
+          s = p.read_text()
+          old = '2. **Window shapes:** rounded corners use the third-party KDE Rounded Corners KWin effect (downloaded at build time from SourceForge, SHA-256 checked in `0700-vanta-look.hook.chroot`). Arbitrary window shapes still need window-manager code and can break apps. Do not promise them.'
+          new = '2. **Window shapes:** rounded corners use the third-party KDE Rounded Corners KWin effect (downloaded at build time from SourceForge, SHA-256 checked in `0700-vanta-look.hook.chroot`; if the nightly file changes, the build checks the package name and plugin file before install, and the build fails if the plugin is missing). Arbitrary window shapes still need window-manager code and can break apps. Do not promise them.'
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          sh -n vanta/config/hooks/normal/0700-vanta-look.hook.chroot
+          git rm -q .github/workflows/fix-corners-install.yml
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "build: always install and verify Rounded Corners, accept a changed nightly package"
+          git push origin HEAD:main
