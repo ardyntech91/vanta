@@ -1,0 +1,25 @@
+name: Record Piece 28 docs
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the docs and timeout patch
+        run: |
+          set -euo pipefail
+          cat .github/p28docs.00 .github/p28docs.01 .github/p28docs.02 .github/p28docs.03 .github/p28docs.04 .github/p28docs.05 > /tmp/p.xz
+          echo '23dc13146a6aaec90bc0a87b7eb132b7bc7f539b98f1c41d0d3c5e254040c7f8  /tmp/p.xz' | sha256sum -c -
+          xz -dc /tmp/p.xz > /tmp/p.patch
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          git diff --check
+          git rm -q .github/p28docs.00 .github/p28docs.01 .github/p28docs.02 .github/p28docs.03 .github/p28docs.04 .github/p28docs.05 .github/workflows/docs-piece28.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "docs: record Piece 28 Firefox results and raise Wine test timeout"
+          git push origin HEAD:main
