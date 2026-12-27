@@ -200,6 +200,81 @@ harness in Piece 27. Firefox's before-prefs sample (run 51981245448) was
 window close cut Firefox by 4%/10% on UEFI and 22%/19% on BIOS. Firefox is
 now the slowest measured app and is still above the one-quarter target.
 
+### Piece 28 follow-up (Firefox launch, warm profile and policy)
+
+Before: GitHub Actions run **51990106016** (commit `2f12d3c`, Piece 27).
+After: run **52038168271** (commit `40d6580`). Both install jobs passed
+`DONE|pass=175 fail=0` and both reboot reports passed `DONE|pass=55 fail=0`.
+The Wine relaunch job in that run reached its old 40-minute install limit
+before it could start its checks; the limit is now 60 minutes and the job
+limit is 120 minutes.
+
+Firefox now starts through `/usr/local/bin/vanta-firefox` with
+`--no-remote --new-instance --profile ~/.mozilla/firefox/vanta-profile`.
+`/usr/local/bin/vanta-firefox-setup` copies a build-time warm profile to the
+user on first boot. A policy file in `/etc/firefox/policies/policies.json`
+and `/usr/share/firefox-esr/distribution/policies.json` turns off telemetry,
+Remote Settings and captive portal checks, and `user.js` sets the tuned
+preferences. The installed test now checks `firefox-policy`,
+`firefox-warm-profile` (`startupcache_kb=456`) and `firefox-launcher`.
+
+Firefox launch median (three cold and three warm samples per app; same
+harness and QEMU settings as Piece 27):
+
+| App launch median | BIOS before | BIOS after | Change | UEFI before | UEFI after | Change |
+|---|---|---|---|---|---|---|
+| Firefox cold | 1402 ms | 1307 ms | −6.8% | 1360 ms | 1466 ms | +7.8% (slower) |
+| Firefox warm | 1139 ms | 915 ms | −19.7% | 1033 ms | 1079 ms | +4.5% (slower) |
+
+The target was a 25% cut. The best measured result is **19.7% faster on
+BIOS warm launch**. BIOS cold fell 6.8%. On UEFI both samples were slower
+than Piece 27. The target is **not met** in QEMU.
+
+Other apps in the same after run:
+
+| App launch, BIOS after | Cold | Warm | UEFI after cold / warm |
+|---|---|---|---|
+| Vanta Control Centre | 700 ms | 556 ms | 833 / 617 ms |
+| Dolphin file manager | 471 ms | 381 ms | 505 / 402 ms |
+| Spectacle screenshot tool | 574 ms | 456 ms | 664 / 479 ms |
+| Terminal | 366 ms | 265 ms | 515 / 373 ms |
+
+Piece 27 values were BIOS 736/605 (Control Centre), 564/370 (Dolphin),
+631/535 (Spectacle) and 409/258 ms (terminal); UEFI 632/542, 493/276,
+803/573 and 446/285 ms. On UEFI, Control Centre, Dolphin and the terminal
+were also slower than Piece 27, while Spectacle was faster. On BIOS, most
+other apps were slightly faster too. So the UEFI run looks like a slower
+runner sample, not a Firefox-only slowdown, and this run cannot show a
+Firefox gain on UEFI. In QEMU most of the launch time is process start,
+X11 window creation and Gecko start; the files are already in the page
+cache even for the "cold" sample. The warm profile and policy remove startup
+work, but they do not remove that fixed cost.
+
+First installed boot and idle RAM:
+
+| Measurement | BIOS before | BIOS after | UEFI before | UEFI after |
+|---|---|---|---|---|
+| Cold boot, GRUB menu to desktop | 13.1 s | 13.0 s | 12.8 s | 13.9 s |
+| Kernel start to plasma desktop | 8.14 s | 8.03 s | 7.77 s | 8.88 s |
+| Idle RAM used (60 s after desktop) | 1060 MB | 1046 MB | 1123 MB | 1125 MB |
+| Reboot samples (perf-boot 1–3) | 11.6, 11.6, 11.8 s | 11.6, 11.6, 11.6 s | 11.9, 11.8, 13.9 s | 14.2, 12.0, 14.2 s |
+| Reboot median | **11.6 s** | **11.6 s** | **11.9 s** | **14.2 s** |
+
+BIOS boot stayed the same. UEFI first boot was 1.1 s slower and the UEFI
+reboot median moved up by 2.3 s, in the same run where most UEFI app launches
+were slower. Idle RAM is back at the Piece 27 baseline (within 2 MB), as
+expected after the preload service was removed.
+
+The library preload service was tested and removed. It mapped and locked
+the main Firefox files (`mmap` + `mlock`), held 297,409,933 bytes (about
+284 MiB) and raised idle RAM by about 300 MB (run 52013470829: 1349 MB BIOS,
+1425 MB UEFI). In that run BIOS Firefox measured 1227 ms cold and 832 ms
+warm, and every other BIOS app was also faster, while every UEFI app was
+slower than Piece 27. It gave no clear speed gain. The live ISO runs with
+the service also showed Wine loader crashes, and the Wine relaunch test
+failed with preload active. The service, its script and its performance
+check are gone from the final image.
+
 ## What changed (installed system only)
 
 All of this is applied by `/usr/local/bin/vanta-install-tweaks` while

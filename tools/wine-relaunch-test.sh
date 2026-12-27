@@ -24,6 +24,11 @@ set -u
 ISO=${1:?usage: wine-relaunch-test.sh <iso> <outdir> [timeout seconds]}
 OUT=${2:?usage: wine-relaunch-test.sh <iso> <outdir> [timeout seconds]}
 TIMEOUT=${3:-2400}
+# The shared runner can take more than 40 minutes for the install phase.
+# Keep at least 50 minutes for install so a slow runner does not cut it short.
+if [ "$TIMEOUT" -lt 3000 ]; then
+  TIMEOUT=3000
+fi
 FW=${VANTA_FIRMWARE:-bios}
 VID=${VANTA_VIDEO:-std}
 
