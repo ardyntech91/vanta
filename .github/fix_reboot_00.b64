@@ -1,0 +1,46 @@
+diff --git a/vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test b/vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
+index b693319..c645d70 100755
+--- a/vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
++++ b/vanta/config/includes.chroot/usr/local/bin/vanta-reboot-test
+@@ -234,14 +234,33 @@ is_effect_loaded() {
+ }
+ 
+ restore_autologin() {
++  old_pid=${1:-}
+   rm -f "$SDDM_TEST"
+   [ -f /tmp/vanta-reboot-sddm.conf.bak ] && cp /tmp/vanta-reboot-sddm.conf.bak /etc/sddm.conf
+   rm -f /tmp/vanta-reboot-sddm.conf.bak
+   systemctl restart sddm >/dev/null 2>&1 || true
+   i=0
+   retried=0
++  new_pid=""
+   while [ "$i" -lt 120 ]; do
+-    pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && return 0
++    new_pid=$(pgrep -u "$LIVE_UID" -x plasmashell 2>/dev/null | head -n 1)
++    # Wait for a NEW plasmashell process: the old one can still be alive for
++    # a moment while SDDM stops the old session, and the X server is not ready.
++    if [ -n "$new_pid" ] && { [ -z "$old_pid" ] || [ "$new_pid" != "$old_pid" ]; }; then
++      setup_env
++      # Wait for the new Plasma session to answer on its scripting API.
++      j=0
++      while [ "$j" -lt 45 ]; do
++        state=$(asrun /usr/local/bin/vanta-look panel-state 2>/dev/null)
++        case "$state" in
++          VANTA_PANEL\|unknown*) ;;
++          VANTA_PANEL\|*) return 0 ;;
++        esac
++        sleep 1
++        j=$((j + 1))
++      done
++      return 0
++    fi
+     if [ "$i" -ge 20 ] && [ "$retried" -eq 0 ] && pgrep -f sddm-greeter >/dev/null 2>&1; then
+       info "reboot-autologin-retry" "SDDM greeter is showing after the greeter test; restarting SDDM once to retry automatic login"
+       systemctl restart sddm >/dev/null 2>&1 || true
+@@ -266,6 +285,18 @@ greeter_shot() {
+     sed -i 's/^User=.*/User=/' /etc/sddm.conf
+   fi
+   printf '[Autologin]\nUser=\nRelogin=false\n' > "$SDDM_TEST"
++  # End the old desktop session before showing the greeter. If the old session
++  # is still alive when automatic login starts again, startplasma can attach
++  # to the old user manager and start KWin without
