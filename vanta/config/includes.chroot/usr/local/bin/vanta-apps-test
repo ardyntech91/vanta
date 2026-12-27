@@ -538,21 +538,27 @@ route_line=$(ip route show default 2>/dev/null | head -n 1)
 gw=$(echo "$route_line" | awk '{print $3}')
 dev=$(echo "$route_line" | awk '{print $5}')
 net_off=0
-# Turn networking off through NetworkManager so it stays off for the whole
-# test. Deleting only the default route lets NetworkManager put it back while
-# the app is still trying to download, and then the install succeeds.
-if command -v nmcli >/dev/null 2>&1; then
-  if nmcli networking off >>/tmp/vanta-offline-route.log 2>&1; then
-    net_off=1
-    oi=0
-    while [ "$oi" -lt 20 ] && [ -n "$(ip route show default 2>/dev/null | head -n 1)" ]; do
-      sleep 1
-      oi=$((oi + 1))
+hold=/tmp/vanta-offline-hold
+hold_pid=
+rm -f "$hold"
+# A single route delete is not enough: NetworkManager can put the default
+# route back while the app is still trying to download, and then the install
+# succeeds. Keep the default route off until the app gives its error.
+if [ -n "$gw" ] && [ -n "$dev" ]; then
+  touch "$hold"
+  (
+    while [ -e "$hold" ]; do
+      ip route del default >>/tmp/vanta-offline-route.log 2>&1 || true
+      sleep 0.2
     done
-  fi
-fi
-if [ "$net_off" = 0 ] && [ -n "$gw" ] && [ -n "$dev" ]; then
-  if ip route del default >>/tmp/vanta-offline-route.log 2>&1; then
+  ) &
+  hold_pid=$!
+  hi=0
+  while [ "$hi" -lt 50 ] && [ -n "$(ip route show default 2>/dev/null | head -n 1)" ]; do
+    sleep 0.2
+    hi=$((hi + 1))
+  done
+  if [ -z "$(ip route show default 2>/dev/null | head -n 1)" ]; then
     net_off=1
   fi
 fi
@@ -565,17 +571,12 @@ while [ "$i" -lt 120 ] && [ ! -s /tmp/vanta-apps-result ]; do
   i=$((i + 1))
 done
 t1=$(date +%s)
+if [ -n "$hold_pid" ]; then
+  rm -f "$hold"
+  wait "$hold_pid" 2>/dev/null || true
+fi
 if [ "$net_off" = 1 ]; then
-  if command -v nmcli >/dev/null 2>&1; then
-    nmcli networking on >>/tmp/vanta-offline-route.log 2>&1 || true
-  fi
-  if [ -n "$gw" ] && [ -n "$dev" ] && [ -z "$(ip route show default 2>/dev/null | head -n 1)" ]; then
-    sleep 1
-  fi
-  if [ -n "$gw" ] && [ -n "$dev" ] && [ -z "$(ip route show default 2>/dev/null | head -n 1)" ]; then
-    ip route replace default via "$gw" dev "$dev" >>/tmp/vanta-offline-route.log 2>&1 || \
-      ip route add default via "$gw" dev "$dev" >>/tmp/vanta-offline-route.log 2>&1 || true
-  fi
+  ip route replace default via "$gw" dev "$dev" >>/tmp/vanta-offline-route.log 2>&1 || true
 fi
 sleep 1
 VA_RES=$(head -n 1 /tmp/vanta-apps-result 2>/dev/null)
@@ -586,7 +587,7 @@ else
 fi
 if echo "$VA_RES" | grep -q '^RESULT|fail|' && echo "$VA_RES" | grep -q 'Could not download Firefox' && echo "$VA_RES" | grep -q 'connected to the internet' && echo "$VA_RES" | grep -q 'Nothing was installed'; then
   if [ "$net_off" = 1 ] && [ $((t1 - t0)) -lt 90 ]; then
-    pass "vanta-apps-offline-error" "network off (NetworkManager networking off); clear error in $((t1 - t0))s: $(echo "$VA_RES" | cut -d'|' -f3-)"
+    pass "vanta-apps-offline-error" "network off (default route held off); clear error in $((t1 - t0))s: $(echo "$VA_RES" | cut -d'|' -f3-)"
   else
     fail "vanta-apps-offline-error" "net_off=$net_off elapsed=$((t1 - t0))s result='$VA_RES'"
   fi
