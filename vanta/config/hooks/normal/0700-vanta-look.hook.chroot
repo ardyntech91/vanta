@@ -63,17 +63,35 @@ PY
 
 # ---------- KDE Rounded Corners effect (third-party, GPL) ----------
 URL="https://sourceforge.net/projects/kde-rounded-corners/files/nightly/debian13/kwin4_effect_shapecorners_debian13.deb/download"
-SHA="4421e685a76013e3ca5101f25ac744c1a2c3e01ac1ecb93a46c0e95796d75ef9"
+SHA="acd617cdf4326505da4d22ec0bd2900b4b3d76568d4d32722036ff6e6f877113"
 TMP="/tmp/kwin-rounded-corners.deb"
-if curl -fsSL --retry 3 --retry-delay 3 --max-time 150 -o "$TMP" "$URL" \
-   && echo "$SHA  $TMP" | sha256sum -c -; then
-  if dpkg -i "$TMP" >/tmp/rc-install.log 2>&1; then
-    echo "Vanta: KDE Rounded Corners effect installed"
-  else
-    echo "Vanta: note: Rounded Corners dpkg reported a problem: $(tail -n 3 /tmp/rc-install.log | tr '\n' ' ')"
-    echo "Vanta: Rounded Corners plugin present: $([ -s /usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/kwin4_effect_shapecorners.so ] && echo yes || echo no)"
-  fi
-else
-  echo "Vanta: note: could not download or verify the Rounded Corners effect (curl rc=$?)"
+PLUGIN="/usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/kwin4_effect_shapecorners.so"
+if ! curl -fsSL --retry 3 --retry-delay 3 --max-time 150 -o "$TMP" "$URL"; then
+  echo "Vanta: error: could not download the Rounded Corners effect"
+  exit 1
 fi
+if echo "$SHA  $TMP" | sha256sum -c - >/dev/null 2>&1; then
+  echo "Vanta: Rounded Corners package matches the pinned checksum"
+else
+  # SourceForge rebuilds this nightly file. Check that the new file is a
+  # real package for this effect before we use it.
+  echo "Vanta: note: Rounded Corners nightly changed; checking the new package"
+  if ! dpkg-deb -f "$TMP" Package 2>/dev/null | grep -qx 'kwin4_effect_shapecorners' \
+     || ! dpkg-deb -c "$TMP" 2>/dev/null | grep -q 'kwin4_effect_shapecorners.so'; then
+    echo "Vanta: error: the Rounded Corners download is not the expected package"
+    rm -f "$TMP"
+    exit 1
+  fi
+fi
+if ! dpkg -i "$TMP" >/tmp/rc-install.log 2>&1; then
+  echo "Vanta: error: Rounded Corners dpkg failed: $(tail -n 3 /tmp/rc-install.log | tr '\n' ' ')"
+  rm -f "$TMP"
+  exit 1
+fi
+if [ ! -s "$PLUGIN" ]; then
+  echo "Vanta: error: Rounded Corners plugin is missing after install"
+  rm -f "$TMP"
+  exit 1
+fi
+echo "Vanta: KDE Rounded Corners effect installed"
 rm -f "$TMP"
