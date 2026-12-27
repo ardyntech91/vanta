@@ -206,8 +206,8 @@ Before: GitHub Actions run **51990106016** (commit `2f12d3c`, Piece 27).
 After: run **52038168271** (commit `40d6580`). Both install jobs passed
 `DONE|pass=175 fail=0` and both reboot reports passed `DONE|pass=55 fail=0`.
 The Wine relaunch job in that run reached its old 40-minute install limit
-before it could start its checks; the limit is now 60 minutes and the job
-limit is 120 minutes.
+before it could start its checks; the script now raises the install limit to
+at least 50 minutes (3000 seconds) and the job limit is 90 minutes.
 
 Firefox now starts through `/usr/local/bin/vanta-firefox` with
 `--no-remote --new-instance --profile ~/.mozilla/firefox/vanta-profile`.
