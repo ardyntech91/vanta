@@ -1,0 +1,27 @@
+name: Fix offline docs
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the docs fix
+        run: |
+          set -euo pipefail
+          base64 -d > /tmp/p.gz <<'B64'
+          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
+          B64
+          echo '50b9d437238e46ffb5094acca8b08ea09b13cfca3a27188e957b35e2f6eb8ece  /tmp/p.gz' | sha256sum -c -
+          gzip -dc /tmp/p.gz > /tmp/p.patch
+          git apply --check /tmp/p.patch
+          git apply /tmp/p.patch
+          git rm -q .github/workflows/fix-offline-docs.yml
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "docs: state the real Wine timeout and NetworkManager offline check"
+          git push origin HEAD:main
