@@ -1,0 +1,49 @@
+name: Deploy site to GitHub Pages
+
+# Publishes the static site in site/ to GitHub Pages on each push that touches
+# the site. No secrets are needed: Pages uses the built-in token and OIDC.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run site tests
+        run: python3 site/tests/site_test.py
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site folder
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
