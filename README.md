@@ -12,7 +12,7 @@ The tested ISO is free to download from the `v1.0-test` release. Everything in V
 - **Everyday tools.** Dolphin file manager, Spectacle screenshots and region picker, Qlipper clipboard history, media keys, Bluetooth and Wi-Fi panels in the system tray, battery and brightness from Power Devil, Vanta Night Light with a schedule and **Vanta Update** (APT update, check and install through a narrow root helper).
 - **Windows apps.** Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md).
 - **Installer and tests.** Calamares installs Vanta to the disk in BIOS and UEFI. Every change is proven in QEMU: live boot tests, install tests, reboot persistence tests, a Vanta Update check, Night Light on/off and schedule, the welcome window, the Windows app relaunch test and host security checks.
-- **Site.** Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is not published yet.
+- **Site.** Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is live at https://ardyntech91.github.io/vanta/. The `Deploy site to GitHub Pages` workflow publishes `site/` on each push to `main` that changes `site/`. GitHub Pages ignores `site/_headers`, so the caching and Content Security Policy in it apply only on a host that reads that file (Netlify or Cloudflare Pages).
 
 ## Screenshots
 
@@ -49,7 +49,7 @@ Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](d
 | Everyday tools | Dolphin, Spectacle with region picker, Qlipper, media keys, Bluetooth/Wi-Fi panels, battery, brightness, Vanta Night Light with a schedule and Vanta Update. |
 | Windows apps | Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md). |
 | Installer | The automatic install test installs Vanta to a virtual disk with Calamares in BIOS and UEFI, then runs installed and reboot tests on the disk. |
-| Site | Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is not published yet. |
+| Site | Static site in `site/`, with SEO files, privacy and terms pages, 404 and 500 pages, and local tests. It is live at https://ardyntech91.github.io/vanta/. |
 | Not tested yet | VirtualBox itself, real PC hardware, an install to a real disk, real Wi-Fi/Bluetooth/battery hardware, media keys on a real keyboard, and sound on real speakers or headphones. |
 
 ## How the build works
