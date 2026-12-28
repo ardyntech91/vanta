@@ -128,7 +128,7 @@ For a lost asset or a bad release, follow [docs/RELEASE-RECOVERY.md](docs/RELEAS
 | `vanta/config/hooks/normal/` | Build hooks: Bottles, 32-bit Wine, Calamares branding, themes, Vanta Look hook |
 | `tools/` | Host test scripts (`boot-test.sh`, `install-test.sh`, `wine-relaunch-test.sh`), smoke checks, secret scan, dependency audit and release recovery |
 | `site/` | Static site, assets, `site/tests/site_test.py` and `site/tests/check-live-links.py` |
-| `.github/workflows/` | `build-iso.yml`, `ci.yml`, `alert-on-failure.yml`, `uptime.yml`, `demo-video.yml`, `save-winapp-screenshots.yml` |
+| `.github/workflows/` | `build-iso.yml`, `ci.yml`, `alert-on-failure.yml`, `uptime.yml`, `demo-video.yml`, `save-winapp-screenshots.yml`, `pages.yml` |
 | `docs/` | Build, design, test, Windows apps, Control Centre, operations, security, recovery and needs-Tarik notes |
 
 ## Start here
