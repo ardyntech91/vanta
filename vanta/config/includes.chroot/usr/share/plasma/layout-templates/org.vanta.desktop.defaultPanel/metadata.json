@@ -12,5 +12,9 @@
         "License": "GPL-2.0+",
         "Name": "Vanta Panel",
         "Version": "1.0"
-    }
+    },
+    "X-Plasma-ContainmentCategories": [
+        "panel"
+    ],
+    "X-Plasma-Shell": "org.kde.plasma.desktop"
 }

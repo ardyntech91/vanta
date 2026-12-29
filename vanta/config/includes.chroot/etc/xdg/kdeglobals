@@ -1,15 +1,12 @@
 # Vanta: system-wide KDE settings.
+#
 # The Vanta Dark global theme package (org.vanta.dark.desktop) contains the
-# Vanta startup splash screen. KDE reads the splash theme name from here, so
-# every user sees the Vanta splash while the desktop loads.
+# Vanta startup splash screen, and /etc/xdg/ksplashrc tells KDE to use it.
+#
+# Do NOT set [KDE] LookAndFeelPackage here. Plasma then uses the Vanta theme
+# as the base for a brand-new user and its layout script builds the panel;
+# on the live ISO that left the desktop with no panel at all. Vanta keeps
+# KDE's standard default global theme (the Debian one) so a new user gets the
+# normal panel, and sets the colours, wallpaper and splash separately.
 # (The desktop colours and wallpaper are set per user by vanta-first-run and
 # Vanta Look, so a user can change anything in System Settings and keep it.)
-[KDE]
-# Make Vanta the default global theme for new users. Plasma writes the
-# Look-and-Feel defaults to ~/.config/kdedefaults on first login (splash theme,
-# colour scheme, icons); without this the Debian default theme is used and its
-# ksplashrc overrides the Vanta splash below.
-LookAndFeelPackage=org.vanta.dark.desktop
-
-[KSplash]
-Theme=org.vanta.dark.desktop

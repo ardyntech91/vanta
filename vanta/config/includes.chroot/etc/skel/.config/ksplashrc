@@ -1,0 +1,6 @@
+# Vanta: the Vanta startup splash for a new user. This file wins over the
+# default theme written to ~/.config/kdedefaults at first login. System
+# Settings -> Splash Screen still lets the user change it.
+[KSplash]
+Engine=KSplashQML
+Theme=org.vanta.dark.desktop

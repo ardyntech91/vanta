@@ -1555,6 +1555,14 @@ def control_centre():
     gi.require_version("GdkPixbuf", "2.0")
     from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango
 
+    def set_vanta_window_icon(window):
+        # Without this a GTK window on X11 has no _NET_WM_ICON, and KWin
+        # shows a "missing image" icon in the title bar.
+        try:
+            window.set_icon_from_file("/usr/share/pixmaps/vanta-logo.png")
+        except Exception:
+            pass
+
     LAYOUT_FILE = Path("/tmp/vanta-control-centre-layout.tsv")
     PAGE_INFO = {
         "themes": ("Themes", "One-click looks for the whole desktop."),

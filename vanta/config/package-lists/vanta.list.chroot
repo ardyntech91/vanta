@@ -70,3 +70,6 @@ x11-xserver-utils
 # on the lock screen (wakes the password box, like a real user would) and by
 # the install test to drive the installer.
 xdotool
+
+# xprop: the self-test reads _NET_WM_ICON from Vanta windows (window icon).
+x11-utils

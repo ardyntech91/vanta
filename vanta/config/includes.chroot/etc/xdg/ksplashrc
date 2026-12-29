@@ -1,0 +1,6 @@
+# Vanta: use the Vanta startup splash from the org.vanta.dark.desktop theme
+# package for every user. A user who picks another splash in System Settings
+# writes ~/.config/ksplashrc, which overrides this file.
+[KSplash]
+Engine=KSplashQML
+Theme=org.vanta.dark.desktop

@@ -213,7 +213,9 @@ wait_window() {
 icon_check() {
   id=$1
   name=$2
-  if xprop -id "$id" _NET_WM_ICON 2>/dev/null | grep -q '_NET_WM_ICON(CARDINAL)'; then
+  if ! command -v xprop >/dev/null 2>&1; then
+    fail "window-icon-$name" "xprop is missing (package x11-utils); cannot read _NET_WM_ICON"
+  elif xprop -id "$id" _NET_WM_ICON 2>/dev/null | grep -q '_NET_WM_ICON(CARDINAL)'; then
     pass "window-icon-$name" "window $name has _NET_WM_ICON (Vanta logo in the title bar)"
   else
     fail "window-icon-$name" "window $name ($id) has no _NET_WM_ICON; KWin shows a broken image icon in the title bar on X11"
@@ -426,13 +428,24 @@ else
   fail "splash-files" "startup splash files missing in $SPLASHDIR"
 fi
 
-ksp=$(cfg /etc/xdg/kdeglobals KSplash Theme)
-laf=$(cfg /etc/xdg/kdeglobals KDE LookAndFeelPackage)
+ksp=$(cfg /etc/xdg/ksplashrc KSplash Theme)
+skel_ksp=$(cfg /etc/skel/.config/ksplashrc KSplash Theme)
+user_ksp=$(cfg "$LIVE_HOME/.config/ksplashrc" KSplash Theme)
 lafdef=$(cfg /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/defaults KSplash Theme)
-if [ "$ksp" = "org.vanta.dark.desktop" ] && [ "$laf" = "org.vanta.dark.desktop" ] && [ "$lafdef" = "org.vanta.dark.desktop" ]; then
-  pass "splash-config" "system kdeglobals sets KSplash Theme=org.vanta.dark.desktop and LookAndFeelPackage=org.vanta.dark.desktop (so the Vanta splash is the default, not Plasma's own)"
+lafpkg=$(cfg /etc/xdg/kdeglobals KDE LookAndFeelPackage)
+if [ "$ksp" = "org.vanta.dark.desktop" ] && [ "$skel_ksp" = "org.vanta.dark.desktop" ] && [ "$user_ksp" = "org.vanta.dark.desktop" ] && [ "$lafdef" = "org.vanta.dark.desktop" ] && [ -z "$lafpkg" ]; then
+  pass "splash-config" "/etc/xdg/ksplashrc and /etc/skel/.config/ksplashrc set KSplash Theme=org.vanta.dark.desktop (Vanta splash for every user, not Plasma's own); system kdeglobals keeps KDE's default global theme so the panel is created"
 else
-  fail "splash-config" "KSplash Theme='${ksp:-missing}' LookAndFeelPackage='${laf:-missing}' vanta-theme splash default='${lafdef:-missing}'"
+  fail "splash-config" "system ksplashrc Theme='${ksp:-missing}' skel ksplashrc='${skel_ksp:-missing}' user ksplashrc='${user_ksp:-missing}' vanta-theme splash default='${lafdef:-missing}' LookAndFeelPackage='${lafpkg:-none}'"
+fi
+
+# The Vanta Panel layout template must be a valid Plasma layout template,
+# or applying the Vanta global theme gives no panel.
+LTPL=/usr/share/plasma/layout-templates/org.vanta.desktop.defaultPanel
+if [ -s "$LTPL/contents/layout.js" ] && grep -q '"X-Plasma-Shell"[[:space:]]*:[[:space:]]*"org.kde.plasma.desktop"' "$LTPL/metadata.json" && grep -q '"X-Plasma-ContainmentCategories"' "$LTPL/metadata.json" && grep -q '"panel"' "$LTPL/metadata.json"; then
+  pass "look-template" "Vanta Panel layout template has layout.js, X-Plasma-Shell and X-Plasma-ContainmentCategories=panel"
+else
+  fail "look-template" "Vanta Panel layout template is incomplete in $LTPL"
 fi
 
 # Firefox must not ask "Open previous windows and tabs?" after a warm restart.
