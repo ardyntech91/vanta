@@ -533,9 +533,14 @@ New screenshots:
   then restarts SDDM. It logged back in and all apps launched afterwards.
 - Only Wine apps installed by Vanta Apps were tested. Apps installed inside
   Bottles have their own bottle settings and were not part of this test.
-- Run 51769995019 passed the `wine-relaunch-test` job with 32 first-phase
-  checks and 6 after-reboot checks, 0 failures. The boot tests and the two
-  install-system self-tests are separate jobs in the same workflow.
+- Run 52590523426 passed the `wine-relaunch-test` job on the second try:
+  37 first-phase checks and 6 after-reboot checks, 0 failures. On the first
+  try the Windows Firefox crashed in its first start: the "Firefox Crash
+  Reporter" window opened and `firefox.exe` was still running 25 s after the
+  window close, so `wine-relaunch-firefox-first-close` failed. The same test
+  passed on run 52577755643. So this Wine crash is rare, but it is not fixed.
+  The boot tests and the two install-system self-tests are separate jobs in
+  the same workflow.
 
 ## Limits of the test
 
