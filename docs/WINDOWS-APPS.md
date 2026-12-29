@@ -81,6 +81,19 @@ test artifact.
   program arguments, and sends keys with `xdotool` in the X11 session. It does
   not click through the installers' graphical wizard.
 
+### Piece 29: a new app window now comes to the front
+
+In the Piece 29 live VM runs (BIOS 1024x768 and UEFI 1920x1080), 7-Zip from
+the application menu and Notepad from Vanta Windows Apps opened **behind**
+the window that had focus (KWin blocks focus stealing for new Wine windows).
+The window was there, but the user could not see it. `vanta-windows-apps`
+now starts a small background helper (`focus_app_window`) when it runs an
+app: it waits for the app's first visible main window (up to 20 s), then asks
+the window manager to raise and focus it with `xdotool windowraise` and
+`xdotool windowactivate`. The relaunch test checks this with
+`wine-focus-<app>`: the window of the first launch must be the active window
+without help from the test. That check runs in QEMU X11 only so far.
+
 ## Vanta Apps window (no terminal needed)
 
 The installed system has a **Vanta Apps** window. Open the application menu and

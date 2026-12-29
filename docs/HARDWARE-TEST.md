@@ -21,6 +21,12 @@ the result on the same line. Start with the top lines, then test the hardware.
 | Keyboard and media keys | Test the Super key (app menu), volume keys and play/pause key. | Keys work yes/no, wrong or missing key names. |
 | Night Light after suspend | Turn Night Light on, suspend for 10 seconds, wake, and look at the screen. | Warm colour returns yes/no, Night Light toggle state correct yes/no. |
 | Shutdown and reboot | Shut down fully from the menu, then boot the same USB stick again. | Clean shutdown yes/no, boots again yes/no, any error message. |
+| User name and face | On the live desktop open the application menu and look at the user name and picture. Then log out and look at the logout dialog. | Shows "Vanta User" and the Vanta V logo yes/no. |
+| Taskbar pins | On the live desktop look at the taskbar. | Five pinned apps (Firefox, Files, Terminal, Vanta Update, Vanta Control Centre) yes/no, any white page icon. |
+| Installed login (no automatic login) | Install Vanta, reboot, pick your user on the Vanta login screen, type your password and log in. Look at the startup splash and run `loginctl show-session $(loginctl | awk '/vanta/{print $1; exit}') -p Type`. | Vanta splash yes/no (not "Plasma made by KDE"), `Type=` line (want `x11`), any window that opened by itself. |
+| Windows app window focus | Open 7-Zip or Notepad++ from the application menu. | New window comes to the front yes/no. |
+| Firefox warm restart | Open Firefox, close the window, open Firefox again. | Any "Open previous windows and tabs?" infobar yes/no. |
+| Boot screens on real firmware | Watch the GRUB menu to the desktop splash in UEFI mode and in Legacy/BIOS mode. | Any text box or black screen between the menu and the splash, how long it shows. |
 | Notes | Add anything else that failed, with the time and the app name. | Short description, screenshot or log path if possible. |
 
 Send the filled table to Tarik or open a GitHub issue with the build ID and the
