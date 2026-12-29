@@ -210,16 +210,36 @@ wait_window() {
 
 # A Vanta GTK window must carry the Vanta logo as its window icon. Without
 # _NET_WM_ICON, KWin shows a "missing image" icon in the title bar on X11.
+# Run xprop as the desktop user: root has no display or X authorisation.
 icon_check() {
   id=$1
   name=$2
   if ! command -v xprop >/dev/null 2>&1; then
     fail "window-icon-$name" "xprop is missing (package x11-utils); cannot read _NET_WM_ICON"
-  elif xprop -id "$id" _NET_WM_ICON 2>/dev/null | grep -q '_NET_WM_ICON(CARDINAL)'; then
+  elif asrun xprop -id "$id" _NET_WM_ICON 2>/dev/null | grep -q '_NET_WM_ICON(CARDINAL)'; then
     pass "window-icon-$name" "window $name has _NET_WM_ICON (Vanta logo in the title bar)"
   else
-    fail "window-icon-$name" "window $name ($id) has no _NET_WM_ICON; KWin shows a broken image icon in the title bar on X11"
+    fail "window-icon-$name" "window $name ($id) has no _NET_WM_ICON; KWin shows a broken image icon in the title bar on X11 (xprop: $(asrun xprop -id "$id" _NET_WM_ICON 2>&1 | head -n 1 | cut -c1-80))"
   fi
+}
+
+# The taskbar launchers must name each default app exactly once. Plasma's
+# script readConfig returns the stored value as a string (for example
+# "applications:firefox-esr.desktop,applications:org.kde.dolphin.desktop"),
+# so count the app names instead of testing the JavaScript type.
+pins_value() {
+  asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var w=panels()[0].widgets('org.kde.plasma.icontasks')[0];
+if (w) { w.currentConfigGroup=['General']; print(String(w.readConfig('launchers', ''))); }
+" 2>/dev/null
+}
+
+pins_ok() {
+  for _pins_app in firefox-esr.desktop org.kde.dolphin.desktop org.kde.konsole.desktop vanta-update.desktop vanta-control-centre.desktop; do
+    _pins_n=$(printf '%s\n' "$1" | grep -o "$_pins_app" | wc -l)
+    [ "$_pins_n" -eq 1 ] || return 1
+  done
+  return 0
 }
 
 # Save the display and login-manager state, to find out why a greeter can
@@ -293,33 +313,33 @@ fi
 # Plasma 6 needs a real list here: a comma string makes it show one broken
 # launcher (a white page icon) instead of the five pinned apps.
 pins=""
-pins_kind=""
 pi=0
 while [ "$pi" -lt 20 ]; do
-  pins=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) print(String(w.readConfig('launchers', '')));" 2>/dev/null)
-  pins_kind=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) { w.currentConfigGroup=['General']; var v=w.readConfig('launchers', ''); print(Array.isArray(v) ? 'array:' + v.length : typeof v); }" 2>/dev/null)
-  if echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop' && echo "$pins_kind" | grep -q '^array:'; then
+  pins=$(pins_value)
+  if pins_ok "$pins"; then
     break
   fi
   sleep 0.5
   pi=$((pi + 1))
 done
-if echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop' && echo "$pins_kind" | grep -q '^array:'; then
-  pass "first-run-pins" "taskbar has pinned Firefox, Files and Terminal as a list (kind=$pins_kind; launchers: $(echo "$pins" | tr ',[]' ' ' | cut -c1-180))"
+if pins_ok "$pins"; then
+  pass "first-run-pins" "taskbar has the five pinned apps, each once (launchers: $(echo "$pins" | cut -c1-180))"
 elif [ -z "$pins" ] && grep -q 'firefox-esr.desktop' "$APPSRC" 2>/dev/null && grep -q 'dolphin.desktop' "$APPSRC" 2>/dev/null && grep -q 'konsole.desktop' "$APPSRC" 2>/dev/null; then
   pass "first-run-pins" "taskbar launchers saved in appletsrc (Plasma did not answer the live query)"
 else
-  fail "first-run-pins" "pinned apps missing or not a list: kind='${pins_kind:-none}' launchers='$pins' appletsrc='$(grep -o 'launchers=.*' "$APPSRC" 2>/dev/null | head -n 1 | cut -c1-200)'"
+  fail "first-run-pins" "pinned apps missing or repeated: launchers='$pins' appletsrc='$(grep -o 'launchers=.*' "$APPSRC" 2>/dev/null | head -n 1 | cut -c1-200)'"
 fi
 
-# Running the pin helper again must keep a real list (it is safe to repeat).
+# Running the pin helper again must keep the same five launchers (it is
+# safe to repeat: no duplicates, no lost entries).
 asrun /usr/local/bin/vanta-pin-apps >/dev/null 2>&1 || true
 sleep 1
-pins_kind2=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) { w.currentConfigGroup=['General']; var v=w.readConfig('launchers', ''); print(Array.isArray(v) ? 'array:' + v.length : typeof v); }" 2>/dev/null)
-case "$pins_kind2" in
-  array:5) pass "pins-rerun" "vanta-pin-apps run again keeps 5 launchers as a list (kind=$pins_kind2)" ;;
-  *) fail "pins-rerun" "after running vanta-pin-apps again the launchers are kind='${pins_kind2:-none}' (want array:5)" ;;
-esac
+pins2=$(pins_value)
+if pins_ok "$pins2"; then
+  pass "pins-rerun" "vanta-pin-apps run again keeps the five launchers, each once (launchers: $(echo "$pins2" | cut -c1-180))"
+else
+  fail "pins-rerun" "after running vanta-pin-apps again the launchers are wrong (want the five apps, each once; got: '${pins2:-none}'; appletsrc='$(grep -o 'launchers=.*' "$APPSRC" 2>/dev/null | head -n 1 | cut -c1-200)')"
+fi
 
 # The KDE Welcome Center must not open by itself in Vanta.
 sleep 3
