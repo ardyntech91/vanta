@@ -390,6 +390,23 @@ wait_app_exit() {
   return 1
 }
 
+# Is the active X window the app window itself, or one of its own windows
+# (same process or same WM_CLASS)? VLC, for example, focuses a companion
+# window next to its main window, so a strict window id compare fails.
+focus_on_app() {
+  _f_act=$1
+  _f_main=$2
+  [ -n "$_f_act" ] || return 1
+  [ "$_f_act" = "$_f_main" ] && return 0
+  _f_ap=$(asrun xdotool getwindowpid "$_f_act" 2>/dev/null | head -n 1)
+  _f_mp=$(asrun xdotool getwindowpid "$_f_main" 2>/dev/null | head -n 1)
+  [ -n "$_f_ap" ] && [ "$_f_ap" = "$_f_mp" ] && return 0
+  _f_ac=$(asrun xprop -id "$_f_act" WM_CLASS 2>/dev/null | sed -n 's/^WM_CLASS(STRING) = //p')
+  _f_mc=$(asrun xprop -id "$_f_main" WM_CLASS 2>/dev/null | sed -n 's/^WM_CLASS(STRING) = //p')
+  [ -n "$_f_ac" ] && [ "$_f_ac" = "$_f_mc" ] && return 0
+  return 1
+}
+
 launch_phase() {
   app=$1
   pat=$2
@@ -456,12 +473,12 @@ launch_phase() {
       fact=""
       while [ "$fi_" -lt 16 ]; do
         fact=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
-        if [ "$fact" = "$wid" ]; then foc=1; break; fi
+        if focus_on_app "$fact" "$wid"; then foc=1; break; fi
         sleep 0.5
         fi_=$((fi_ + 1))
       done
       if [ "$foc" = 1 ]; then
-        pass "wine-focus-$app" "$app window took focus by itself after launch (active window id $wid)"
+        pass "wine-focus-$app" "$app window took focus by itself after launch (window id $wid, active window id ${fact:-$wid})"
       else
         fail "wine-focus-$app" "$app window did not take focus after launch: active='${fact:-none}' want=$wid"
       fi
@@ -524,7 +541,11 @@ launch_phase() {
       ok=0
       t3=$(now_ms)
       i=0
-      while [ "$i" -lt 20 ]; do
+      # Steam restarts its background client after a menu click while it is
+      # minimized; that can take half a minute on a busy machine.
+      tries=20
+      [ "$app" = steam ] && tries=60
+      while [ "$i" -lt "$tries" ]; do
         wc2=$(window_count "$title")
         if [ "$wc2" -eq 1 ]; then
           sleep 1
@@ -538,6 +559,7 @@ launch_phase() {
         sleep 0.5
         i=$((i + 1))
       done
+      [ "$ok" = 1 ] || t3=$(now_ms)
       osec=$(ms_diff "$t2" "$t3")
       wc2=$(window_count "$title")
       active=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)

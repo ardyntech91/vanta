@@ -91,8 +91,12 @@ now starts a small background helper (`focus_app_window`) when it runs an
 app: it waits for the app's first visible main window (up to 20 s), then asks
 the window manager to raise and focus it with `xdotool windowraise` and
 `xdotool windowactivate`. The relaunch test checks this with
-`wine-focus-<app>`: the window of the first launch must be the active window
-without help from the test. That check runs in QEMU X11 only so far.
+`wine-focus-<app>`: the window of the first launch (or a companion window of
+the same app: same process or same WM_CLASS, as VLC opens next to its main
+window) must be the active window without help from the test. That check runs
+in QEMU X11 only so far. The open-click check waits longer for Steam (up to
+about 40 s), because Steam restarts its background client after a menu click
+while it is minimized.
 
 ## Vanta Apps window (no terminal needed)
 
