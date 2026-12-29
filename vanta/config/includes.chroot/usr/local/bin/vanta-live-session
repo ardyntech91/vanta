@@ -6,6 +6,16 @@
 # The script does nothing in an installed system (no /etc/sddm.conf there).
 CONF=/etc/sddm.conf
 [ -f "$CONF" ] || exit 0
+
+# live-config creates the live user with the full name "Debian Live user".
+# That name shows in the application menu, lock screen and logout dialog.
+if getent passwd vanta >/dev/null 2>&1; then
+  case "$(getent passwd vanta | cut -d: -f5)" in
+    "Vanta User"*) : ;;
+    *) usermod -c "Vanta User" vanta >/dev/null 2>&1 || true ;;
+  esac
+fi
+
 if grep -q '^Session=' "$CONF"; then
   sed -i 's/^Session=.*/Session=plasmax11.desktop/' "$CONF"
 fi

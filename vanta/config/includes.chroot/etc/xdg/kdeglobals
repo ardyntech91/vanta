@@ -4,5 +4,12 @@
 # every user sees the Vanta splash while the desktop loads.
 # (The desktop colours and wallpaper are set per user by vanta-first-run and
 # Vanta Look, so a user can change anything in System Settings and keep it.)
+[KDE]
+# Make Vanta the default global theme for new users. Plasma writes the
+# Look-and-Feel defaults to ~/.config/kdedefaults on first login (splash theme,
+# colour scheme, icons); without this the Debian default theme is used and its
+# ksplashrc overrides the Vanta splash below.
+LookAndFeelPackage=org.vanta.dark.desktop
+
 [KSplash]
 Theme=org.vanta.dark.desktop

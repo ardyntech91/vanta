@@ -993,12 +993,21 @@ def gui():
     gi.require_version("Gdk", "3.0")
     from gi.repository import Gtk, Gdk, GLib
 
+    def set_vanta_window_icon(window):
+        # Without this a GTK window on X11 has no _NET_WM_ICON, and KWin
+        # shows a "missing image" icon in the title bar.
+        try:
+            window.set_icon_from_file("/usr/share/pixmaps/vanta-logo.png")
+        except Exception:
+            pass
+
     cfg = load_config()
     font_choices = installed_fonts()
 
     class LookWindow(Gtk.Window):
         def __init__(self):
             super().__init__(title="Vanta Look")
+            set_vanta_window_icon(self)
             self.set_default_size(820, 660)
             self.set_position(Gtk.WindowPosition.CENTER)
             self.get_style_context().add_class("vanta-look")
@@ -1557,6 +1566,7 @@ def control_centre():
     class ControlCentre(Gtk.Window):
         def __init__(self):
             super().__init__(title="Vanta Control Centre")
+            set_vanta_window_icon(self)
             self.set_default_size(940, 660)
             self.set_size_request(940, 660)
             self.set_position(Gtk.WindowPosition.CENTER)

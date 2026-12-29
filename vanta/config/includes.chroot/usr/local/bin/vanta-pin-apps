@@ -32,7 +32,10 @@ panels().forEach(function(p) {
     for (var j = 0; j < want.length; j++) {
       if (list.indexOf(want[j]) === -1) { list.push(want[j]); added++; }
     }
-    w.writeConfig('launchers', list.join(','));
+    // Write a real list (JavaScript array), not a comma string. Plasma 6
+    // reads the value as a list: a string makes it show one broken launcher
+    // (a white page icon) instead of the pinned apps.
+    w.writeConfig('launchers', list);
     w.reloadConfig();
   });
 });

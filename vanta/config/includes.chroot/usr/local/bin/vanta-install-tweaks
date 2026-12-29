@@ -53,6 +53,18 @@ if [ -f /etc/sddm.conf ]; then
   echo "Vanta: SDDM autologin session set to plasmax11.desktop"
 fi
 
+# SDDM lists Wayland sessions before X11 sessions and, with no saved state,
+# preselects Wayland for a normal (non-automatic) login. Save the X11 session
+# as the last session so the login screen starts with X11, as zz-vanta.conf
+# says. The user can still choose Wayland in another desktop session.
+SDDM_STATE=/var/lib/sddm/state.conf
+mkdir -p /var/lib/sddm
+if [ ! -f "$SDDM_STATE" ] || ! grep -q '^Session=' "$SDDM_STATE"; then
+  printf '[Last]\nSession=/usr/share/xsessions/plasmax11.desktop\n' > "$SDDM_STATE"
+  chmod 0644 "$SDDM_STATE"
+  echo "Vanta: SDDM default login session set to plasmax11.desktop"
+fi
+
 # ---------- Performance pass (installed system only) ----------
 # These changes keep every program installed and keep networking, audio,
 # power management, updates and Vanta Look. They only stop work at boot and

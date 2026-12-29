@@ -442,6 +442,12 @@ def run_gui(auto_install=None, test_choose=None, stage_dir=None, result_file=Non
     class VantaAppsWindow(Gtk.Window):
         def __init__(self):
             super().__init__(title="Vanta Apps")
+            try:
+                # Window icon for the title bar on X11 (KWin shows a broken
+                # image icon when a GTK window has no _NET_WM_ICON).
+                self.set_icon_from_file("/usr/share/pixmaps/vanta-logo.png")
+            except Exception:
+                pass
             self.set_default_size(820, 720)
             self.set_border_width(18)
             self.get_style_context().add_class("vanta-apps")

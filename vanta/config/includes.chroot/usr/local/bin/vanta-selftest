@@ -88,6 +88,22 @@ LIVE_HOME=$(getent passwd "$LIVE_USER" | cut -d: -f6)
 LIVE_UID=$(id -u "$LIVE_USER")
 info "user" "$LIVE_USER uid=$LIVE_UID home=$LIVE_HOME"
 
+# The application menu, lock screen and logout dialog show the full name and
+# the face image of the user. The live ISO used to show "Debian Live user"
+# and the Debian swirl for every user.
+gecos=$(getent passwd "$LIVE_USER" | cut -d: -f5)
+case "$gecos" in
+  "Vanta User"*)
+    pass "user-name" "user full name is 'Vanta User'" ;;
+  *)
+    fail "user-name" "user full name is '${gecos:-empty}' (want 'Vanta User')" ;;
+esac
+if [ -s /usr/share/pixmaps/vanta-logo.png ] && cmp -s "$LIVE_HOME/.face" /usr/share/pixmaps/vanta-logo.png; then
+  pass "user-face" "user face image ~/.face is the Vanta logo, not the Debian swirl"
+else
+  fail "user-face" "~/.face does not match /usr/share/pixmaps/vanta-logo.png (face bytes=$(wc -c < "$LIVE_HOME/.face" 2>/dev/null || echo 0), logo bytes=$(wc -c < /usr/share/pixmaps/vanta-logo.png 2>/dev/null || echo 0))"
+fi
+
 i=0
 while [ "$i" -lt 72 ]; do
   pgrep -u "$LIVE_UID" -x plasmashell >/dev/null 2>&1 && break
@@ -192,6 +208,18 @@ wait_window() {
   return 1
 }
 
+# A Vanta GTK window must carry the Vanta logo as its window icon. Without
+# _NET_WM_ICON, KWin shows a "missing image" icon in the title bar on X11.
+icon_check() {
+  id=$1
+  name=$2
+  if xprop -id "$id" _NET_WM_ICON 2>/dev/null | grep -q '_NET_WM_ICON(CARDINAL)'; then
+    pass "window-icon-$name" "window $name has _NET_WM_ICON (Vanta logo in the title bar)"
+  else
+    fail "window-icon-$name" "window $name ($id) has no _NET_WM_ICON; KWin shows a broken image icon in the title bar on X11"
+  fi
+}
+
 # Save the display and login-manager state, to find out why a greeter can
 # appear on the screen while the desktop is still running.
 dump_debug() {
@@ -260,23 +288,36 @@ else
 fi
 
 # Default apps pinned to the taskbar on first login.
+# Plasma 6 needs a real list here: a comma string makes it show one broken
+# launcher (a white page icon) instead of the five pinned apps.
 pins=""
+pins_kind=""
 pi=0
 while [ "$pi" -lt 20 ]; do
   pins=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) print(String(w.readConfig('launchers', '')));" 2>/dev/null)
-  if { echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop'; } || \
-     { grep -q 'firefox-esr.desktop' "$APPSRC" 2>/dev/null && grep -q 'dolphin.desktop' "$APPSRC" 2>/dev/null && grep -q 'konsole.desktop' "$APPSRC" 2>/dev/null; }; then
+  pins_kind=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) { w.currentConfigGroup=['General']; var v=w.readConfig('launchers', ''); print(Array.isArray(v) ? 'array:' + v.length : typeof v); }" 2>/dev/null)
+  if echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop' && echo "$pins_kind" | grep -q '^array:'; then
     break
   fi
   sleep 0.5
   pi=$((pi + 1))
 done
-if { echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop'; } || \
-   { grep -q 'firefox-esr.desktop' "$APPSRC" 2>/dev/null && grep -q 'dolphin.desktop' "$APPSRC" 2>/dev/null && grep -q 'konsole.desktop' "$APPSRC" 2>/dev/null; }; then
-  pass "first-run-pins" "taskbar has pinned Firefox, Files and Terminal (launchers: $(echo "$pins" | tr ',[]' ' ' | cut -c1-180))"
+if echo "$pins" | grep -q 'firefox-esr.desktop' && echo "$pins" | grep -q 'dolphin.desktop' && echo "$pins" | grep -q 'konsole.desktop' && echo "$pins_kind" | grep -q '^array:'; then
+  pass "first-run-pins" "taskbar has pinned Firefox, Files and Terminal as a list (kind=$pins_kind; launchers: $(echo "$pins" | tr ',[]' ' ' | cut -c1-180))"
+elif [ -z "$pins" ] && grep -q 'firefox-esr.desktop' "$APPSRC" 2>/dev/null && grep -q 'dolphin.desktop' "$APPSRC" 2>/dev/null && grep -q 'konsole.desktop' "$APPSRC" 2>/dev/null; then
+  pass "first-run-pins" "taskbar launchers saved in appletsrc (Plasma did not answer the live query)"
 else
-  fail "first-run-pins" "pinned apps missing: launchers='$pins' appletsrc='$(grep -o 'launchers=.*' "$APPSRC" 2>/dev/null | head -n 1 | cut -c1-200)'"
+  fail "first-run-pins" "pinned apps missing or not a list: kind='${pins_kind:-none}' launchers='$pins' appletsrc='$(grep -o 'launchers=.*' "$APPSRC" 2>/dev/null | head -n 1 | cut -c1-200)'"
 fi
+
+# Running the pin helper again must keep a real list (it is safe to repeat).
+asrun /usr/local/bin/vanta-pin-apps >/dev/null 2>&1 || true
+sleep 1
+pins_kind2=$(asrun qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var w=panels()[0].widgets('org.kde.plasma.icontasks')[0]; if (w) { w.currentConfigGroup=['General']; var v=w.readConfig('launchers', ''); print(Array.isArray(v) ? 'array:' + v.length : typeof v); }" 2>/dev/null)
+case "$pins_kind2" in
+  array:5) pass "pins-rerun" "vanta-pin-apps run again keeps 5 launchers as a list (kind=$pins_kind2)" ;;
+  *) fail "pins-rerun" "after running vanta-pin-apps again the launchers are kind='${pins_kind2:-none}' (want array:5)" ;;
+esac
 
 # The KDE Welcome Center must not open by itself in Vanta.
 sleep 3
@@ -386,10 +427,42 @@ else
 fi
 
 ksp=$(cfg /etc/xdg/kdeglobals KSplash Theme)
-if [ "$ksp" = "org.vanta.dark.desktop" ]; then
-  pass "splash-config" "system kdeglobals sets KSplash Theme=org.vanta.dark.desktop"
+laf=$(cfg /etc/xdg/kdeglobals KDE LookAndFeelPackage)
+lafdef=$(cfg /usr/share/plasma/look-and-feel/org.vanta.dark.desktop/contents/defaults KSplash Theme)
+if [ "$ksp" = "org.vanta.dark.desktop" ] && [ "$laf" = "org.vanta.dark.desktop" ] && [ "$lafdef" = "org.vanta.dark.desktop" ]; then
+  pass "splash-config" "system kdeglobals sets KSplash Theme=org.vanta.dark.desktop and LookAndFeelPackage=org.vanta.dark.desktop (so the Vanta splash is the default, not Plasma's own)"
 else
-  fail "splash-config" "KSplash Theme='${ksp:-missing}'"
+  fail "splash-config" "KSplash Theme='${ksp:-missing}' LookAndFeelPackage='${laf:-missing}' vanta-theme splash default='${lafdef:-missing}'"
+fi
+
+# Firefox must not ask "Open previous windows and tabs?" after a warm restart.
+ff_missing=""
+ff_seen=0
+for f in /etc/firefox-esr/firefox-esr.js /etc/firefox/policies/policies.json /usr/share/vanta/firefox-profile/user.js "$LIVE_HOME/.mozilla/firefox/vanta-profile/user.js"; do
+  [ -f "$f" ] || continue
+  ff_seen=$((ff_seen + 1))
+  grep -q 'browser.startup.couldRestoreSession.count' "$f" || ff_missing="$ff_missing $f"
+done
+if [ "$ff_seen" -ge 3 ] && [ -z "$ff_missing" ]; then
+  pass "firefox-restore-banner" "Firefox prefs turn off the 'Open previous windows and tabs?' infobar ($ff_seen files checked)"
+else
+  fail "firefox-restore-banner" "browser.startup.couldRestoreSession.count missing in:$ff_missing (files seen: $ff_seen)"
+fi
+
+# The first normal (not automatic) login of an installed system must use
+# Plasma on X11. SDDM preselects Wayland unless the saved session is X11.
+if grep -q 'Session=/usr/share/xsessions/plasmax11.desktop' /usr/local/bin/vanta-install-tweaks 2>/dev/null; then
+  pass "sddm-state-tweak" "vanta-install-tweaks saves the X11 session for SDDM (first manual login uses X11)"
+else
+  fail "sddm-state-tweak" "vanta-install-tweaks does not save the X11 session in /var/lib/sddm/state.conf"
+fi
+if [ "$MODE" != live ]; then
+  ss=$(cfg /var/lib/sddm/state.conf Last Session)
+  case "$ss" in
+    */xsessions/plasmax11.desktop) pass "sddm-default-session" "saved SDDM session is X11 ($ss)" ;;
+    "") fail "sddm-default-session" "no saved SDDM session (/var/lib/sddm/state.conf has no Session=)" ;;
+    *) fail "sddm-default-session" "saved SDDM session is '$ss' (want /usr/share/xsessions/plasmax11.desktop)" ;;
+  esac
 fi
 
 # ---------- Vanta boot menu theme and installed-system checks ----------
@@ -531,6 +604,7 @@ if [ "$DESKTOP" = 1 ]; then
   scw=$(wait_window 'Welcome to Vanta' '' 25)
   if [ -n "$scw" ]; then
     sleep 1.2
+    icon_check "$scw" welcome
     if req_shot scene-welcome; then
       pass "screenshot-welcome-host" "host saved req-scene-welcome.png (welcome window)"
     else
@@ -549,6 +623,7 @@ if [ "$DESKTOP" = 1 ]; then
   scc=$(wait_window 'Vanta Control Centre' '' 25)
   if [ -n "$scc" ]; then
     sleep 1.2
+    icon_check "$scc" control-centre
     if req_shot scene-control-centre; then
       pass "screenshot-control-centre-host" "host saved req-scene-control-centre.png (Control Centre window)"
     else
@@ -565,6 +640,8 @@ if [ "$DESKTOP" = 1 ]; then
   lk_wid=$(wait_window 'Vanta Look' '' 25)
   if [ -n "$lk_wid" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look gui' >/dev/null 2>&1; then
     pass "look-window" "Vanta Look settings window opened (window id $lk_wid)"
+    sleep 1
+    icon_check "$lk_wid" look
   else
     fail "look-window" "Vanta Look window did not open: $(head -n 3 /tmp/vanta-look-gui.log 2>/dev/null | tr '\n' ' ')"
   fi
@@ -608,6 +685,7 @@ if [ "$DESKTOP" = 1 ]; then
   if [ -n "$va_wid" ]; then
     pass "vanta-apps-window" "Vanta Apps window opened from the menu entry (window id $va_wid)"
     sleep 1
+    icon_check "$va_wid" vanta-apps
     if req_shot vanta-apps; then
       pass "vanta-apps-screenshot" "host saved req-vanta-apps.png"
     else

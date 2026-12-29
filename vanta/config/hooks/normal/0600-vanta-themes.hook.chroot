@@ -265,4 +265,15 @@ if ! update-initramfs -u -k all >/tmp/vanta-update-initramfs.log 2>&1; then
   exit 1
 fi
 
+# User face icon: desktop-base installs the Debian swirl in /etc/skel/.face.
+# It shows in the application menu, the lock screen and the logout dialog.
+# Every new user (the live user and installed users) is created from
+# /etc/skel, so put the Vanta logo there instead.
+if [ -s /usr/share/pixmaps/vanta-logo.png ]; then
+  cp -f /usr/share/pixmaps/vanta-logo.png /etc/skel/.face
+  chmod 0644 /etc/skel/.face
+  ln -sf .face /etc/skel/.face.icon
+  echo "Vanta: /etc/skel/.face is the Vanta logo."
+fi
+
 echo "Vanta: login screen, boot splash and lock screen are Vanta."

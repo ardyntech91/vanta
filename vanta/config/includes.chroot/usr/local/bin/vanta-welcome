@@ -60,6 +60,12 @@ button.secondary { background-image: none; background-color: #1B1830; color: #67
 class WelcomeWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title="Welcome to Vanta")
+        try:
+            # Window icon for the title bar on X11 (KWin shows a broken image
+            # icon when a GTK window has no _NET_WM_ICON).
+            self.set_icon_from_file("/usr/share/pixmaps/vanta-logo.png")
+        except Exception:
+            pass
         self.set_default_size(900, 600)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.get_style_context().add_class("vanta-welcome")
