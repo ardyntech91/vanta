@@ -11,6 +11,8 @@ user_pref("browser.tabs.remote.autostart", false);
 user_pref("browser.tabs.remote.autostart.2", false);
 user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("browser.sessionstore.restore_on_demand", false);
+// No "Open previous windows and tabs?" infobar after a warm restart.
+user_pref("browser.startup.couldRestoreSession.count", -1);
 user_pref("browser.startup.page", 0);
 user_pref("browser.startup.homepage", "about:blank");
 user_pref("browser.startup.homepage_override.mstone", "ignore");

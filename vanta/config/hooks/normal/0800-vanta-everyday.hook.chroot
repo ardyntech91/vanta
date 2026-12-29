@@ -43,6 +43,7 @@ pref("browser.newtabpage.enabled", false);
 pref("browser.newtab.preload", false);
 pref("browser.sessionstore.resume_from_crash", false);
 pref("browser.sessionstore.restore_on_demand", false);
+pref("browser.startup.couldRestoreSession.count", -1);
 pref("browser.tabs.remote.autostart", false);
 pref("browser.tabs.remote.autostart.2", false);
 pref("fission.autostart", false);
@@ -116,6 +117,7 @@ cat > "$pol_file" <<'FFPOLICY'
       "browser.startup.homepage_override.mstone": {"Value": "ignore", "Status": "default"},
       "browser.newtabpage.enabled": {"Value": false, "Status": "default"},
       "browser.newtab.preload": {"Value": false, "Status": "default"},
+      "browser.startup.couldRestoreSession.count": {"Value": -1, "Status": "default", "Type": "number"},
       "browser.newtabpage.activity-stream.feeds.section.topstories": {"Value": false, "Status": "default"},
       "browser.newtabpage.activity-stream.feeds.system.topstories": {"Value": false, "Status": "default"},
       "browser.newtabpage.activity-stream.showSponsored": {"Value": false, "Status": "default"},
