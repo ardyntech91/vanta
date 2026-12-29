@@ -447,6 +447,25 @@ launch_phase() {
   fi
   sec=$(ms_diff "$t0" "$t1")
   if [ -n "$wid" ]; then
+    if [ "$phase" = "first" ]; then
+      # The new window must come to the front by itself (vanta-windows-apps
+      # asks the window manager to focus it). Check this before the test
+      # activates the window for the screenshot.
+      foc=0
+      fi_=0
+      fact=""
+      while [ "$fi_" -lt 16 ]; do
+        fact=$(asrun xdotool getactivewindow 2>/dev/null | head -n 1)
+        if [ "$fact" = "$wid" ]; then foc=1; break; fi
+        sleep 0.5
+        fi_=$((fi_ + 1))
+      done
+      if [ "$foc" = 1 ]; then
+        pass "wine-focus-$app" "$app window took focus by itself after launch (active window id $wid)"
+      else
+        fail "wine-focus-$app" "$app window did not take focus after launch: active='${fact:-none}' want=$wid"
+      fi
+    fi
     sleep 3
     asrun xdotool windowactivate --sync "$wid" >/dev/null 2>&1 || true
     sleep 1

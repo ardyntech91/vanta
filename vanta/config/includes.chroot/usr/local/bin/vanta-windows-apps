@@ -115,6 +115,7 @@ open_bottles() {
 
 open_notepad() {
   setup_wine
+  ( focus_app_window notepad.exe >/dev/null 2>&1 & )
   (wine notepad >/dev/null 2>&1 &)
 }
 
@@ -241,6 +242,25 @@ activate_visible_window() {
   return 1
 }
 
+# A new Wine window often opens behind the window that has focus: KWin blocks
+# focus stealing. Wait for the app's first visible main window, then raise it
+# and ask the window manager to focus it. Run this in the background while
+# the app starts.
+focus_app_window() {
+  exe=$1
+  i=0
+  while [ "$i" -lt 40 ]; do
+    for wid in $(app_visible_windows "$exe"); do
+      timeout 2 xdotool windowraise "$wid" >/dev/null 2>&1 || true
+      timeout 2 xdotool windowactivate "$wid" >/dev/null 2>&1 || true
+      return 0
+    done
+    sleep 0.5
+    i=$((i + 1))
+  done
+  return 1
+}
+
 # Restore one minimized or hidden main window of an app that has exactly one
 # process and one window. Returns 1 if it did not become visible.
 restore_app_window() {
@@ -329,6 +349,8 @@ run_app() {
     echo "Vanta Windows Apps: $(exe_base_lc "$win_exe") is in the background; restarting it."
     kill_app_tree "$win_exe"
   fi
+  # Bring the new window to the front as soon as it appears.
+  ( focus_app_window "$win_exe" >/dev/null 2>&1 & )
   wine "$win_exe" "$@"
 }
 
