@@ -209,17 +209,24 @@ wait_window() {
 }
 
 # A Vanta GTK window must carry the Vanta logo as its window icon. Without
-# _NET_WM_ICON, KWin shows a "missing image" icon in the title bar on X11.
-# Run xprop as the desktop user: root has no display or X authorisation.
+# one, KWin shows a "missing image" icon in the title bar on X11. GTK 3 on
+# X11 (set_icon_from_file) sets the WM_HINTS icon pixmap, not _NET_WM_ICON,
+# and KWin draws that pixmap. Accept either property. Run xprop as the
+# desktop user: root has no display or X authorisation.
 icon_check() {
   id=$1
   name=$2
   if ! command -v xprop >/dev/null 2>&1; then
-    fail "window-icon-$name" "xprop is missing (package x11-utils); cannot read _NET_WM_ICON"
-  elif asrun xprop -id "$id" _NET_WM_ICON 2>/dev/null | grep -q '_NET_WM_ICON(CARDINAL)'; then
+    fail "window-icon-$name" "xprop is missing (package x11-utils); cannot read the window icon"
+    return
+  fi
+  prop=$(asrun xprop -id "$id" _NET_WM_ICON WM_HINTS 2>/dev/null)
+  if printf '%s\n' "$prop" | grep -q '_NET_WM_ICON(CARDINAL)'; then
     pass "window-icon-$name" "window $name has _NET_WM_ICON (Vanta logo in the title bar)"
+  elif printf '%s\n' "$prop" | grep -Eq 'bitmap id # to use for icon: 0x[1-9a-fA-F]'; then
+    pass "window-icon-$name" "window $name has the WM_HINTS icon pixmap (Vanta logo in the title bar; GTK 3 on X11 sets WM_HINTS, not _NET_WM_ICON)"
   else
-    fail "window-icon-$name" "window $name ($id) has no _NET_WM_ICON; KWin shows a broken image icon in the title bar on X11 (xprop: $(asrun xprop -id "$id" _NET_WM_ICON 2>&1 | head -n 1 | cut -c1-80))"
+    fail "window-icon-$name" "window $name ($id) has no window icon (_NET_WM_ICON or WM_HINTS icon pixmap); KWin shows a broken image icon in the title bar on X11 (xprop: $(printf '%s' "$prop" | tr '\n' ' ' | cut -c1-100))"
   fi
 }
 
