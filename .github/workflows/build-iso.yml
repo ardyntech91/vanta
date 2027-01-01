@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Attach the tested ISO to the v1.0-test release (overwrites release assets)'
+        description: 'Attach the tested ISO to the Vanta 1.0 release (tag v1.0), update its notes and mark it latest'
         required: false
         type: boolean
         default: false
@@ -576,8 +576,10 @@ jobs:
           echo "The Windows app relaunch test passed."
 
   # Attach the tested ISO parts, checksums and Windows join helper to the
-  # v1.0-test release. This job runs only after the build, both live boot
-  # tests and both install tests pass. Push builds do not touch release assets.
+  # Vanta 1.0 release (tag v1.0). This job runs only after the build, both
+  # live boot tests, both install tests and the Wine relaunch test pass. It
+  # creates the release when it is missing, or updates it, and marks it as the
+  # latest release. Push builds do not touch release assets.
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
     needs: [build, boot-test, install-test, wine-relaunch-test]
@@ -634,12 +636,39 @@ jobs:
           test -s release/live-image-amd64.hybrid.iso.sha256
           echo "Release files are ready."
 
-      - name: Attach the ISO parts and checksums to the v1.0-test release
+      - name: Publish the Vanta 1.0 release with the ISO parts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v1.0
+          RELEASE_NAME: Vanta 1.0
         run: |
-          gh release view v1.0-test --repo "$GITHUB_REPOSITORY"
-          gh release upload v1.0-test \
+          {
+            cat docs/RELEASE-NOTES.md
+            echo
+            echo "## This build"
+            echo
+            echo "- Workflow run: [run $GITHUB_RUN_NUMBER](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Built and tested: $(date -u +%Y-%m-%d)"
+            echo
+            echo "### SHA-256 of this build"
+            echo
+            echo '```'
+            cat release/live-image-amd64.hybrid.iso.sha256
+            cat release/vanta-iso.parts.sha256
+            echo '```'
+          } > release-notes.md
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Update the existing $RELEASE_TAG release and mark it latest."
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_NAME" --notes-file release-notes.md --latest
+          else
+            echo "Create the $RELEASE_TAG release and mark it latest."
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_NAME" --notes-file release-notes.md --latest --target "$GITHUB_SHA"
+          fi
+          echo "== Upload the ISO parts, checksums and join helper:"
+          gh release upload "$RELEASE_TAG" \
             release/vanta-iso.part1 \
             release/vanta-iso.part2 \
             release/vanta-iso.part3 \
@@ -648,5 +677,5 @@ jobs:
             Join-Vanta-ISO.bat \
             --clobber --repo "$GITHUB_REPOSITORY"
           echo "== Release assets after upload:"
-          gh release view v1.0-test --repo "$GITHUB_REPOSITORY" --json assets \
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[] | "\(.name) \(.size) bytes"'
