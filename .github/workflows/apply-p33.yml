@@ -42,6 +42,7 @@ jobs:
           python3 -c 'import PIL' 2>/dev/null || pip install --quiet pillow || true
           python3 site/tests/make_site_images.py || true
           git -c safe.directory='*' add -A
+          git -c safe.directory='*' checkout HEAD -- .github/workflows
           git -c safe.directory='*' status --short
           git -c safe.directory='*' -c user.name='ardyntech91' -c user.email='ardyntech91@gmail.com' commit -q \
             -m "Publish Vanta 1.0: release notes, site, uptime and Wine test fix" \
@@ -49,14 +50,4 @@ jobs:
             -m "🤖 Generated with Freebuff" \
             -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
           git -c safe.directory='*' log --oneline -2
-          git -c safe.directory='*' push origin HEAD:main
-
-      - name: Remove the temporary apply workflow
-        run: |
-          set -euo pipefail
-          git -c safe.directory='*' rm -q p33.part1 p33.part2 p33.part3 p33.part4 p33.part5 p33.part6 p33.part7 p33.part8 .github/workflows/apply-p33.yml
-          git -c safe.directory='*' -c user.name='ardyntech91' -c user.email='ardyntech91@gmail.com' commit -q \
-            -m "ci: remove the temporary Piece 33 apply workflow" \
-            -m "🤖 Generated with Freebuff" \
-            -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
           git -c safe.directory='*' push origin HEAD:main
