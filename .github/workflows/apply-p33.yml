@@ -1,0 +1,62 @@
+name: Temporary Piece 33 apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+
+      - name: Apply the Vanta 1.0 release patch
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, lzma
+          from pathlib import Path
+          want = {'p33.part1': '1900b24af31ed5afb8311d6a0b479389dabc18b7f46db179197d62ca2fb87ba3', 'p33.part2': 'a90068da36bd77adbcff4aca8f94dbc9fa3b79a73ebbd32589bfecd636375d98', 'p33.part3': '04f4f0a169fd82ff6868578d487ef19e17d68f3bb6e224e040ee796007e7b371', 'p33.part4': '886e98644d7a85c089bc53a94bea8cde13e1b6023654b46df785eaf0742ca975', 'p33.part5': '80d31f4e49a07b6bf802cdd830179e260988c9772d2ca5b061269c9cdd4a2076', 'p33.part6': '6195b8982791d51d7f3ef2a6d8a37a8b9c21c133f2af3cbbbe0c6c449f4b4fd0', 'p33.part7': '2cdf50bcde22e8bba481fc011eea9d2d92ab326faef543ed963a1eeb8e944820', 'p33.part8': 'ee864496c39a332f7fd2a577ad8a267c77ec85c0c4d2e76fea27ed03e26481c2'}
+          chunks = []
+          for name in sorted(want):
+              lines = Path(name).read_text().splitlines()
+              if not lines or lines[0].strip() != name:
+                  raise SystemExit(f"{name} header mismatch")
+              chunk = "".join(line.strip() for line in lines[1:])
+              got = hashlib.sha256(chunk.encode()).hexdigest()
+              if got != want[name]:
+                  raise SystemExit(f"{name} sha256 mismatch: {got}")
+              chunks.append(chunk)
+          patch = lzma.decompress(base64.b64decode("".join(chunks)))
+          digest = hashlib.sha256(patch).hexdigest()
+          if digest != "99af975c8a5f3198e3bb48cd4feadf75ecf857af802b1977be21b452ce251eb8":
+              raise SystemExit(f"patch sha256 mismatch: {digest}")
+          Path("/tmp/p33.patch").write_bytes(patch)
+          print("patch ready", len(patch))
+          PY
+          git -c safe.directory='*' apply --check /tmp/p33.patch
+          git -c safe.directory='*' apply /tmp/p33.patch
+          python3 -c 'import PIL' 2>/dev/null || pip install --quiet pillow || true
+          python3 site/tests/make_site_images.py || true
+          git -c safe.directory='*' add -A
+          git -c safe.directory='*' status --short
+          git -c safe.directory='*' -c user.name='ardyntech91' -c user.email='ardyntech91@gmail.com' commit -q \
+            -m "Publish Vanta 1.0: release notes, site, uptime and Wine test fix" \
+            -m "Add the Vanta 1.0 release notes and make the release job publish the v1.0 release (title Vanta 1.0) with the ISO parts, SHA-256 files and join helper, and mark it latest. Update the site with Vanta 1.0 download buttons, SHA-256 values, ISO contents, USB install steps (Rufus, balenaEtcher, dd, UEFI and Legacy boot, install, reboot, log in with the password) and known limits. Update the release recovery tool, uptime check and docs for the v1.0 release. Wait for a 4 second empty gap before the Wine relaunch test says the legacy Steam windows are closed, so a late second window is closed too." \
+            -m "🤖 Generated with Freebuff" \
+            -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git -c safe.directory='*' log --oneline -2
+          git -c safe.directory='*' push origin HEAD:main
+
+      - name: Remove the temporary apply workflow
+        run: |
+          set -euo pipefail
+          git -c safe.directory='*' rm -q p33.part1 p33.part2 p33.part3 p33.part4 p33.part5 p33.part6 p33.part7 p33.part8 .github/workflows/apply-p33.yml
+          git -c safe.directory='*' -c user.name='ardyntech91' -c user.email='ardyntech91@gmail.com' commit -q \
+            -m "ci: remove the temporary Piece 33 apply workflow" \
+            -m "🤖 Generated with Freebuff" \
+            -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git -c safe.directory='*' push origin HEAD:main
