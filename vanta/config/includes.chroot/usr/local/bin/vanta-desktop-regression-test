@@ -297,7 +297,7 @@ if [ -n "$WELCOME_WID" ]; then
   for c in theme_vanta-dark theme_vanta-cyber theme_vanta-amethyst wallpaper_vanta-cyber pin_apps shortcuts_sheet shortcut_super shortcut_terminal welcome_done; do
     grep -q "^$c[[:space:]]" "$WELCOME_LAYOUT" 2>/dev/null || welcome_missing="$welcome_missing $c"
   done
-  if [ -z "$welcome_missing" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1; then
+  if [ -z "$welcome_missing" ] && pgrep -u "$LIVE_UID" -f 'python3 /usr/local/bin/vanta-welcome' >/dev/null 2>&1; then
     pass "reg-welcome" "Vanta Welcome opened from its menu entry in $((tw1 - tw0)) ms with themes, wallpapers, pinned apps, keyboard shortcuts sheet and Get started"
   else
     fail "reg-welcome" "welcome window missing controls:$welcome_missing log=$(head -n 4 /tmp/vanta-reg-welcome.log 2>/dev/null | tr '\n' ' ')"
@@ -309,13 +309,16 @@ fi
 # session restore cannot open two copies.
 ( asrun sh -c "${welcome_exec:-/usr/local/bin/vanta-welcome}" >/tmp/vanta-reg-welcome2.log 2>&1 & )
 sleep 2.5
-nw=$(pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' 2>/dev/null | wc -l)
+# Count only the Python app. The menu entry starts it through "sh -c", and
+# that wrapper shell stays alive and also carries the script path in argv.
+wpat='python3 /usr/local/bin/vanta-welcome'
+nw=$(pgrep -u "$LIVE_UID" -f "$wpat" 2>/dev/null | wc -l)
 # The second start exits before it imports GTK, but a busy VM can be slow:
 # give it up to 15 s to go away before the check fails.
 wi=0
 while [ "${nw:-0}" -gt 1 ] && [ "$wi" -lt 150 ]; do
   sleep 0.1
-  nw=$(pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' 2>/dev/null | wc -l)
+  nw=$(pgrep -u "$LIVE_UID" -f "$wpat" 2>/dev/null | wc -l)
   wi=$((wi + 1))
 done
 wcount=$(asrun xdotool search --onlyvisible --name 'Welcome to Vanta' 2>/dev/null | wc -l)
