@@ -1,0 +1,5 @@
+#!/bin/sh
+# Vanta Control Centre launcher.
+# The separate command name lets KDE session restore open the Control Centre
+# again, and not the Vanta Look window.
+exec /usr/local/bin/vanta-look control-centre "$@"

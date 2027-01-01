@@ -20,11 +20,17 @@ LOG=/tmp/vanta-selftest.log
 HOST_OK=0
 
 mkdir -p "$HOST"
-modprobe 9p 2>/dev/null || true
-modprobe 9pnet_virtio 2>/dev/null || true
-if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
-  HOST_OK=1
-else
+# Only try the QEMU host share when a virtio-9p device exists. Without this
+# guard the failed mount prints "9pnet_virtio: no channels available" on the
+# text console during a normal boot.
+if grep -qx 0x0009 /sys/bus/virtio/devices/*/device 2>/dev/null; then
+  modprobe 9p 2>/dev/null || true
+  modprobe 9pnet_virtio 2>/dev/null || true
+  if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null; then
+    HOST_OK=1
+  fi
+fi
+if [ "$HOST_OK" != 1 ]; then
   # No test host share: this is a normal boot.
   exit 0
 fi

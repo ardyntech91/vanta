@@ -142,6 +142,16 @@ LOOKCONF="$LIVE_HOME/.config/vanta/look.conf"
 REG_BACKUP=/tmp/vanta-desktop-regression-look.conf
 cp -f "$LOOKCONF" "$REG_BACKUP" 2>/dev/null || true
 
+# 0. Session defaults: new users start with an empty session (no window opens
+# by itself) and the skel file gives that setting to every new user.
+SKEL_SM=/etc/skel/.config/ksmserverrc
+mode=$(asrun kreadconfig6 --file ksmserverrc --group General --key loginMode 2>/dev/null)
+if grep -q '^loginMode=emptySession' "$SKEL_SM" 2>/dev/null && [ "$mode" = "emptySession" ]; then
+  pass "reg-empty-session" "/etc/skel/.config/ksmserverrc sets loginMode=emptySession and the desktop user reads loginMode=emptySession"
+else
+  fail "reg-empty-session" "skel=$(sed -n 's/^loginMode=//p' "$SKEL_SM" 2>/dev/null) user='$mode'"
+fi
+
 # 1. App launch and picker controls in the live Control Centre window.
 ENTRY=/usr/share/applications/vanta-control-centre.desktop
 cc_exec=$(sed -n 's/^Exec=//p' "$ENTRY" 2>/dev/null | head -n 1)
@@ -158,6 +168,21 @@ if [ -n "$CC_WID" ] && pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look contro
   pass "reg-app-launch" "Vanta Control Centre opened from its menu entry in $((t1 - t0)) ms (window $CC_WID)"
 else
   fail "reg-app-launch" "window did not open in 15 s: $(head -n 4 /tmp/vanta-reg-cc.log 2>/dev/null | tr '\n' ' ')"
+fi
+# A second start must exit, and the window must carry its own app class so
+# KDE session restore opens Control Centre again (not the Vanta Look window).
+if [ -n "$CC_WID" ]; then
+  ( asrun sh -c "${cc_exec:-/usr/local/bin/vanta-control-centre}" >/tmp/vanta-reg-cc2.log 2>&1 & )
+  sleep 2.5
+  nc=$(pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-look control-centre' 2>/dev/null | wc -l)
+  cc_class=$(asrun xprop -id "$CC_WID" WM_CLASS 2>/dev/null | tr '\n' ' ')
+  if [ "$nc" = 1 ] && echo "$cc_class" | grep -q 'vanta-control-centre'; then
+    pass "reg-control-centre-single" "second Control Centre start exited; one process stays with WM_CLASS $cc_class"
+  else
+    fail "reg-control-centre-single" "processes=$nc class='$cc_class'"
+  fi
+else
+  fail "reg-control-centre-single" "window missing"
 fi
 
 picker_ok=0
@@ -279,6 +304,17 @@ if [ -n "$WELCOME_WID" ]; then
   fi
 else
   fail "reg-welcome" "window did not open in 15 s: $(head -n 4 /tmp/vanta-reg-welcome.log 2>/dev/null | tr '\n' ' ')"
+fi
+# A second start must exit: Vanta windows stay single-instance, so KDE
+# session restore cannot open two copies.
+( asrun sh -c "${welcome_exec:-/usr/local/bin/vanta-welcome}" >/tmp/vanta-reg-welcome2.log 2>&1 & )
+sleep 2.5
+nw=$(pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' 2>/dev/null | wc -l)
+wcount=$(asrun xdotool search --onlyvisible --name 'Welcome to Vanta' 2>/dev/null | wc -l)
+if [ "$nw" = 1 ] && [ "$wcount" = 1 ]; then
+  pass "reg-welcome-single" "second Welcome start exited; one process and one window stay"
+else
+  fail "reg-welcome-single" "processes=$nw windows=$wcount log=$(head -n 3 /tmp/vanta-reg-welcome2.log 2>/dev/null | tr '\n' ' ')"
 fi
 pkill -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' >/dev/null 2>&1 || true
 sleep 0.5

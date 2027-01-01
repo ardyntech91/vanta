@@ -16,6 +16,9 @@ export PATH
 
 HOST=/mnt/vanta-host
 mkdir -p "$HOST"
+# Only try the QEMU host share when a virtio-9p device exists, so a normal
+# boot does not print "9pnet_virtio: no channels available" on the console.
+grep -qx 0x0009 /sys/bus/virtio/devices/*/device 2>/dev/null || exit 0
 modprobe 9p 2>/dev/null || true
 modprobe 9pnet_virtio 2>/dev/null || true
 mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$HOST" 2>/dev/null || exit 0

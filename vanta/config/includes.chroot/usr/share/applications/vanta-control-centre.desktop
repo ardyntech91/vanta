@@ -2,7 +2,8 @@
 Type=Application
 Name=Vanta Control Centre
 Comment=Change Vanta colours, panel, sound, fonts and branding
-Exec=/usr/local/bin/vanta-look control-centre
+Exec=/usr/local/bin/vanta-control-centre
+StartupWMClass=vanta-control-centre
 Icon=/usr/share/pixmaps/vanta-control-centre.svg
 Terminal=false
 StartupNotify=false

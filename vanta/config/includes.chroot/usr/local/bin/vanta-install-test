@@ -27,26 +27,30 @@ serial() {
 serial "BOOT|vanta-install-test started"
 
 mkdir -p "$TMPHOST"
-modprobe 9p 2>/dev/null || true
-modprobe 9pnet_virtio 2>/dev/null || true
 MOUNTED=0
-i=0
-while [ "$i" -lt 30 ]; do
-  if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$TMPHOST" 2>/dev/null; then
-    MOUNTED=1
-    break
-  fi
-  # Mount failed. Only take the share away from the self-test when the host
-  # asked for an install (install-mode exists). On a normal boot-test the
-  # self-test is using the share; never unmount it there.
-  if [ -e /mnt/vanta-host/install-mode ]; then
-    umount /mnt/vanta-host 2>/dev/null || true
-  else
-    sleep 2
-  fi
-  sleep 1
-  i=$((i + 1))
-done
+# Only try the QEMU host share when a virtio-9p device exists, so a normal
+# boot does not print "9pnet_virtio: no channels available" on the console.
+if grep -qx 0x0009 /sys/bus/virtio/devices/*/device 2>/dev/null; then
+  modprobe 9p 2>/dev/null || true
+  modprobe 9pnet_virtio 2>/dev/null || true
+  i=0
+  while [ "$i" -lt 30 ]; do
+    if mount -t 9p -o trans=virtio,version=9p2000.L hostshare "$TMPHOST" 2>/dev/null; then
+      MOUNTED=1
+      break
+    fi
+    # Mount failed. Only take the share away from the self-test when the host
+    # asked for an install (install-mode exists). On a normal boot-test the
+    # self-test is using the share; never unmount it there.
+    if [ -e /mnt/vanta-host/install-mode ]; then
+      umount /mnt/vanta-host 2>/dev/null || true
+    else
+      sleep 2
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+fi
 if [ "$MOUNTED" = 1 ]; then
   HOST=$TMPHOST
 elif [ -e /mnt/vanta-host/install-mode ]; then

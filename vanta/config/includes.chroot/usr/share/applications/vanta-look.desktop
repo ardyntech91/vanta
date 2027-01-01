@@ -6,4 +6,5 @@ Exec=/usr/local/bin/vanta-look gui
 Icon=/usr/share/pixmaps/vanta-logo.svg
 Terminal=false
 StartupNotify=false
+StartupWMClass=vanta-look
 Categories=Settings;DesktopSettings;

@@ -14,7 +14,10 @@ export PATH
 # Mount the test host share early when one exists. A normal boot has no
 # share, so the mount fails quietly and the normal first-login desktop runs.
 mkdir -p /mnt/vanta-host 2>/dev/null || true
-if ! mountpoint -q /mnt/vanta-host 2>/dev/null; then
+# Only try the QEMU host share when a virtio-9p device exists, so a normal
+# boot does not print "9pnet_virtio: no channels available" on the console.
+if ! mountpoint -q /mnt/vanta-host 2>/dev/null && \
+   grep -qx 0x0009 /sys/bus/virtio/devices/*/device 2>/dev/null; then
   modprobe 9p 2>/dev/null || true
   modprobe 9pnet_virtio 2>/dev/null || true
   mount -t 9p -o trans=virtio,version=9p2000.L hostshare /mnt/vanta-host 2>/dev/null || true

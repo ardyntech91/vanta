@@ -987,7 +987,28 @@ def set_key(cfg, key, value):
 
 
 # ---------- GTK window ----------
+def single_instance(kind):
+    """Keep one Vanta window of each kind.
+
+    KDE session restore can start the same GTK app twice (the legacy session
+    command and the desktop file). The lock makes the second start exit.
+    The kernel releases the lock when the process ends.
+    """
+    import fcntl
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    path = os.path.join(runtime, "vanta-%s.lock" % kind)
+    try:
+        handle = open(path, "w")
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return None
+    return handle
+
+
 def gui():
+    lock = single_instance("look-gui")
+    if lock is None:
+        return
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -1549,6 +1570,9 @@ def cc_css(accent):
 
 
 def control_centre():
+    lock = single_instance("look-cc")
+    if lock is None:
+        return
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -2494,6 +2518,13 @@ def main(argv):
         gui()
         return 0
     if cmd == "control-centre":
+        # Own window class and command name, so KDE session restore maps the
+        # Control Centre window to its own menu entry (not Vanta Look).
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import GLib
+        GLib.set_prgname("vanta-control-centre")
+        GLib.set_application_name("Vanta Control Centre")
         control_centre()
         return 0
     if cmd == "panel-window":

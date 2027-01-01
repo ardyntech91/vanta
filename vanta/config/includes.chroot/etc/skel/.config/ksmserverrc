@@ -1,0 +1,5 @@
+# Vanta: start with an empty session at login, so no window opens by itself.
+# KDE session restore can also start Vanta's GTK windows twice. The user can
+# change this in System Settings -> Session -> Desktop Session.
+[General]
+loginMode=emptySession
