@@ -17,8 +17,8 @@ This guide covers the production checklist for the Vanta project and site. It re
 - **Smoke tests** live in `tools/smoke-test.sh`. They check syntax of every shell and Python script and the desktop test contract.
 - **Desktop regression test** lives in `vanta-desktop-regression-test`. It runs in the installed QEMU VM after the Control Centre test and checks app launch, accent scheme, wallpaper and Control Centre pickers. `tools/install-test.sh` gates all four checks.
 - **Alerting for CI failures.** `.github/workflows/alert-on-failure.yml` runs when `CI`, `Build Vanta live ISO` or `Site uptime` finishes with failure. It opens or comments on a GitHub issue with the label `ci-alert`. No paid service is needed; GitHub sends the usual issue notifications.
-- **Uptime monitoring.** `.github/workflows/uptime.yml` runs every 6 hours and by hand. It checks the six `v1.0-test` release assets and reads the first byte of each download link. If the repository variable `VANTA_SITE_URL` is set, it also checks the home page, `robots.txt`, `sitemap.xml`, privacy, terms and the OG image. A failure fails the workflow, which then raises a `ci-alert` issue.
-- **Needs Tarik:** publish the site and set the repository variable `VANTA_SITE_URL` so the site part of uptime runs. Also confirm the alert issue label exists or let the workflow create it (it creates it if missing).
+- **Uptime monitoring.** `.github/workflows/uptime.yml` runs every 6 hours and by hand. It checks the six Vanta 1.0 (`v1.0`) release assets, checks that `v1.0` is the latest release, and reads the first byte of each download link. If the repository variable `VANTA_SITE_URL` is set, it also checks the home page, the download links on the home page, `robots.txt`, `sitemap.xml`, privacy, terms and the OG image. A failure fails the workflow, which then raises a `ci-alert` issue.
+- **Site and uptime:** the site is live and `VANTA_SITE_URL` is set, so the site part of uptime runs. The workflow creates the `ci-alert` label if it is missing.
 
 ## 3. Site reliability and checks
 

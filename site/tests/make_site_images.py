@@ -65,7 +65,7 @@ def make_og() -> None:
         d.rectangle((x, 444, x, 449), fill=c)
     d.text((90, 478), "A dark violet-and-cyan Linux desktop", font=get_font("Archivo.ttf", 38), fill=(201, 201, 220))
     d.text((90, 534), "Debian 13  ·  KDE Plasma  ·  Free and open source", font=get_font("Archivo.ttf", 27), fill=(160, 160, 184))
-    d.text((952, 540), "v1.0-test", font=get_font("ArchivoBlack.ttf", 28), fill=(103, 232, 249))
+    d.text((952, 540), "v1.0", font=get_font("ArchivoBlack.ttf", 28), fill=(103, 232, 249))
     q = im.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG)
     q.save(ROOT / "assets/og-image.png", optimize=True)
 

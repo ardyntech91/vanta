@@ -19,7 +19,7 @@ GitHub Actions builds the ISO from this repository and uploads it as an artifact
    - `live-image-amd64.hybrid.iso.sha256` (a fingerprint to check the file)
 6. GitHub deletes the artifact after 14 days. Download it, then do the test in [TEST-PLAN.md](TEST-PLAN.md).
 
-When all tests in the run pass, the workflow also attaches the three ISO parts, the checksum files and `Join-Vanta-ISO.bat` to the release page: `https://github.com/ardyntech91/vanta/releases/tag/v1.0-test` (under **Assets**). The parts are each about 1.5 GB, under GitHub's 2 GiB per-asset limit. This is the easiest download for Windows users. See [INSTALL-FROM-WINDOWS.md](INSTALL-FROM-WINDOWS.md).
+When all tests in the run pass, the workflow also attaches the three ISO parts, the checksum files and `Join-Vanta-ISO.bat` to the release page: `https://github.com/ardyntech91/vanta/releases/tag/v1.0` (under **Assets**). The parts are each about 1.5 GB, under GitHub's 2 GiB per-asset limit. This is the easiest download for Windows users. See [INSTALL-FROM-WINDOWS.md](INSTALL-FROM-WINDOWS.md).
 
 **If the run turns red:** click the red run, click the job **build**, open the step **Build the ISO in an official Debian 13 container**, and copy the last lines into our chat. The workflow prints the last 120 lines of the live-build log when the build fails.
 
@@ -76,7 +76,7 @@ Send a helper this folder and this file. If they have a Linux computer, Route B 
 6. makes a SHA-256 checksum,
 7. cuts the ISO into three parts, checks that each part is under 2 GiB, and uploads the artifacts `vanta-live-iso`, `vanta-iso-part1`, `part2`, `part3`, `vanta-iso-parts-sha256` and `vanta-iso-sha256`.
 
-**Job `release`:** runs only after `build`, both `boot-test` jobs and both `install-test` jobs pass. It downloads the three parts and the checksum artifacts, then runs `gh release upload v1.0-test ... --clobber` to attach `vanta-iso.part1`, `vanta-iso.part2`, `vanta-iso.part3`, `vanta-iso.parts.sha256`, `live-image-amd64.hybrid.iso.sha256` and `Join-Vanta-ISO.bat` to the `v1.0-test` release. If an upload fails, the job fails and prints the `gh` error.
+**Job `release`:** runs only after `build`, both `boot-test` jobs, both `install-test` jobs and the `wine-relaunch-test` job pass. It builds the release notes from `docs/RELEASE-NOTES.md` plus the run number, commit and SHA-256 values, creates the `v1.0` release (`Vanta 1.0`) if it is missing or updates it, and marks it as the latest release. It downloads the three parts and the checksum artifacts, then runs `gh release upload v1.0 ... --clobber` to attach `vanta-iso.part1`, `vanta-iso.part2`, `vanta-iso.part3`, `vanta-iso.parts.sha256`, `live-image-amd64.hybrid.iso.sha256` and `Join-Vanta-ISO.bat` to the release. If an upload fails, the job fails and prints the `gh` error.
 
 **Job `boot-test`:**
 

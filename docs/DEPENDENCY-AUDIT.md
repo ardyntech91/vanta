@@ -1,6 +1,6 @@
 # Dependency audit
 
-Date: 26 December 2026. Scope: the Vanta repository, the static site in `site/`, the host scripts in `tools/` and the GitHub Actions workflows.
+Date: 1 January 2027. Scope: the Vanta repository, the static site in `site/`, the host scripts in `tools/` and the GitHub Actions workflows.
 
 ## Result
 
@@ -20,7 +20,7 @@ Date: 26 December 2026. Scope: the Vanta repository, the static site in `site/`,
 |---|---|---|
 | Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) | The site uses Archivo, Archivo Black and Barlow Condensed from Google Fonts. This is a runtime browser request, not a build dependency. The privacy policy discloses it. | Self-host the WOFF2 files in `site/assets/fonts/` when a design pass allows, then remove the Google origins from `site/_headers` and `tools/audit-dependencies.sh`. |
 | GitHub Actions pinned by major tag (`actions/checkout@v4`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`) | Standard GitHub actions; tags get patch updates. | Pin each action to a full commit SHA before a public launch if the project wants strict supply-chain pinning. |
-| GitHub release download links, VirtualBox and Rufus links | Normal external destinations for downloads and install guides. | Checked by the uptime workflow for the release assets; external sites are out of project control. |
+| GitHub release download links, VirtualBox, Rufus and balenaEtcher links | Normal external destinations for downloads and USB install guides. | The uptime workflow checks the release assets and the site download links; external sites are out of project control. |
 
 ## How to re-run
 

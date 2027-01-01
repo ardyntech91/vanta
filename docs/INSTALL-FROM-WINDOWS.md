@@ -8,10 +8,10 @@ This guide is for a normal Windows 11 user. It shows how to:
 4. make a Vanta USB stick with Rufus (optional),
 5. start Vanta in VirtualBox.
 
-**Live test only. Do not install Vanta.** In VirtualBox, Vanta runs in a
-window. It cannot touch your real files. Do **not** click the **Install Vanta**
-icon on the Vanta desktop. Do **not** install Vanta to your real PC or to the
-USB stick.
+**Try it in VirtualBox first.** In VirtualBox, Vanta runs in a window and
+cannot touch your real files. You can also write the ISO to a USB stick and
+install Vanta to a real disk (Step 5). The installer erases the chosen disk,
+so back up your files first.
 
 ## What you need
 
@@ -32,7 +32,7 @@ USB stick.
 ## Step 1: Download Vanta from the release page
 
 1. Open the release page in your browser:
-   `https://github.com/ardyntech91/vanta/releases/tag/v1.0-test`
+   `https://github.com/ardyntech91/vanta/releases/tag/v1.0`
 2. Find the **Assets** section. If the list is closed, click **Assets** to open
    it.
 3. Click each of these files to download it:
@@ -159,18 +159,18 @@ You do not need a USB stick for this. VirtualBox reads the ISO file directly.
 13. KDE starts, logs in as user `vanta` by itself, and shows the Vanta desktop
     with the dark Vanta wallpaper and the bottom panel.
 
-### Keep this test live only
+### Shut down the virtual machine
 
-- Do **not** click the **Install Vanta** icon on the desktop.
-- Do **not** run any installer.
 - When you are done, open the application menu (bottom left) → **Shut Down**
   → **Shut Down**. Or close the VM window and click **Power off the machine**
   → **OK**.
+- To install Vanta to a real disk, use the USB stick steps in Step 5.
 
-## Step 5 (optional): Make a Vanta USB stick with Rufus
+## Step 5: Make a Vanta USB stick with Rufus (or balenaEtcher)
 
-Use this if you want to start a real PC from a USB stick. You do not need this
-for VirtualBox.
+Use this to start a real PC from a USB stick and to install Vanta to a real
+disk. For balenaEtcher, select the ISO file, pick the USB stick and click
+**Flash**. You do not need this for VirtualBox.
 
 1. Plug in the USB stick. Make sure it has 8 GB or more.
 2. Save all files you want to keep from the USB stick to another place.
@@ -201,9 +201,9 @@ not start that way. Use Rufus.
 1. Plug the USB stick into the PC.
 2. Turn on the PC. Press the boot menu key many times. The key is often
    `F12`, `F10`, `F11`, `Esc` or `Del`.
-3. Pick the USB stick entry with `UEFI` in its name.
+3. Pick the USB stick entry. On a UEFI PC it has `UEFI` in its name; on a Legacy/BIOS PC pick the plain USB entry.
 4. Pick the first Vanta boot menu entry, or wait 5 seconds.
-5. Keep this live session only. Do **not** click **Install Vanta**.
+5. To install Vanta, click **Install Vanta** on the live desktop and follow the Calamares steps: language, keyboard, disk, user name and password. The installer erases the chosen disk. Then reboot, remove the USB stick, and log in with the password you set.
 
 ### Optional: start the USB stick in VirtualBox
 
@@ -234,8 +234,7 @@ advanced.
    **Controller: IDE**). Click the hard disk icon with the green plus. Click
    **Choose a disk file...**. Pick `vanta-usb.vmdk` on your Desktop. Click
    **Open**, then **OK**.
-8. Click **Start** (green arrow). The USB stick boots Vanta. Keep it live
-   only. Do **not** click **Install Vanta**.
+8. Click **Start** (green arrow). The USB stick boots Vanta inside VirtualBox. Keep this session live only; for a real install, start the PC from the USB stick directly.
 9. When done, shut down Vanta. Remove `vanta-usb.vmdk` from the VM storage
    before you unplug the USB stick.
 
@@ -258,8 +257,8 @@ show the USB stick, then try again.
 
 ## Safety notes
 
-- Download Vanta only from `https://github.com/ardyntech91/vanta/releases/tag/v1.0-test`.
-- Do not install Vanta during this test.
+- Download Vanta only from `https://github.com/ardyntech91/vanta/releases/tag/v1.0`.
+- Back up your files before you install Vanta to a real disk or write a USB stick.
 - Do not share your real folders with the VirtualBox VM.
 - The Vanta ISO is not signed yet. The SHA-256 value only proves that your
   download is complete and matches the checksum file.

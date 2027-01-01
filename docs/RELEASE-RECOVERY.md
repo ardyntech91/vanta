@@ -1,6 +1,6 @@
 # Release backup, recovery and rollback
 
-The `v1.0-test` release is a rolling test release. Its six assets are:
+The Vanta 1.0 release (tag `v1.0`) is the latest release. Its six assets are:
 
 - `vanta-iso.part1`, `vanta-iso.part2`, `vanta-iso.part3`
 - `vanta-iso.parts.sha256`
@@ -9,7 +9,7 @@ The `v1.0-test` release is a rolling test release. Its six assets are:
 
 ## Where the files live
 
-1. **Release page:** https://github.com/ardyntech91/vanta/releases/tag/v1.0-test
+1. **Release page:** https://github.com/ardyntech91/vanta/releases/tag/v1.0
 2. **Workflow artifacts:** each full run uploads `vanta-iso-part1`, `vanta-iso-part2`, `vanta-iso-part3`, `vanta-iso-parts-sha256` and `vanta-iso-sha256`. GitHub keeps them for 14 days.
 3. **Source:** any commit can be rebuilt with `build-iso.sh` on a Debian 13 or Ubuntu 24.04 computer. The ISO is not byte-for-byte guaranteed to match an older build, so record the run id and SHA-256 of every good release in the release notes.
 
@@ -54,9 +54,12 @@ If the problem is in the repository code and not the ISO, revert the bad commit 
 3. It checks that the verification step rejects the bad release before any upload.
 4. It restores from the backup and checks that all parts and the joined ISO match their SHA-256 files.
 
-Drill result on 26 December 2026: passed (`DONE|release-drill pass=2 fail=0`). The live check (`--check`) also passed against `v1.0-test` on the same day: all six assets exist and all six download links answer.
+Drill result on 26 December 2026: passed (`DONE|release-drill pass=2 fail=0`). The live check (`--check`) also passed against the `v1.0` release on 1 January 2027: all six assets exist, `v1.0` is the latest release and all six download links answer.
+
+## Rollback policy
+
+The `v1.0` tag is rolling: a new tested build replaces its six assets with `gh release upload --clobber`. The old `v1.0-test` pre-release is never changed. To roll back a bad build, restore the assets from the last good run with `tools/release-recovery.sh --restore-run <good-run-id>`.
 
 ## What needs Tarik
 
 - A second backup location outside GitHub (for example a local drive or object store) for the current ISO parts and checksums. GitHub is the only copy today.
-- Confirmation that `v1.0-test` can be overwritten on rollback, or a decision to use a new tag for a bad release.

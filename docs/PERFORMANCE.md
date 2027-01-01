@@ -110,7 +110,7 @@ startup plus the fixed 5 s GRUB menu wait; the removed services were mostly
 not on Plasma's critical path.
 
 The exact command lines used for the final run, checksums and test counts are
-in [SELF-TEST.md](SELF-TEST.md) and the release notes for `v1.0-test`.
+in [SELF-TEST.md](SELF-TEST.md) and the release notes for Vanta 1.0 (tag `v1.0`).
 
 ### Piece 26 follow-up (welcome, everyday tools and faster feel)
 

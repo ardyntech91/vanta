@@ -1,7 +1,7 @@
 #!/bin/sh
-# Recover or roll back the Vanta v1.0-test release assets.
+# Recover or roll back the Vanta 1.0 release assets.
 #
-# The release has one rolling tag: v1.0-test. Each passing workflow run keeps
+# The release has one rolling tag: v1.0. Each passing workflow run keeps
 # the ISO parts as workflow artifacts for 14 days. This script re-uploads the
 # parts and checksums from a known-good run, and verifies every checksum
 # before anything is uploaded. It also has a local drill so the restore steps
@@ -18,7 +18,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 REPO=${VANTA_REPO:-ardyntech91/vanta}
-RELEASE=${VANTA_RELEASE:-v1.0-test}
+RELEASE=${VANTA_RELEASE:-v1.0}
 ACTION=${1:-}
 case "$ACTION" in
   --check|--drill) ARG2=${2:-} ;;

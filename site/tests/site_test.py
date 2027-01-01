@@ -286,5 +286,37 @@ if hdr_bad:
 else:
     ok("headers", "_headers sets caching, nosniff, referrer policy and a content security policy")
 
+# 10. Vanta 1.0 release links, download buttons, SHA-256, install steps and limits.
+RELEASE_TAG = "v1.0"
+RELEASE_URL = f"https://github.com/ardyntech91/vanta/releases/tag/{RELEASE_TAG}"
+ASSETS = [
+    "vanta-iso.part1",
+    "vanta-iso.part2",
+    "vanta-iso.part3",
+    "vanta-iso.parts.sha256",
+    "live-image-amd64.hybrid.iso.sha256",
+    "Join-Vanta-ISO.bat",
+]
+rel_bad = []
+if RELEASE_URL not in html:
+    rel_bad.append("release-tag-link")
+for asset in ASSETS:
+    url = f"https://github.com/ardyntech91/vanta/releases/download/{RELEASE_TAG}/{asset}"
+    if url not in html:
+        rel_bad.append(f"download-{asset}")
+if "v1.0-test" in html:
+    rel_bad.append("old-test-release-link")
+low = html.lower()
+for word in ["sha-256", "rufus", "balenaetcher", "dd if=", "uefi", "legacy", "install vanta", "password", "what is in the iso", "known limits", "real laptop"]:
+    if word not in low:
+        rel_bad.append(f"missing-{word.replace(' ', '-')}")
+hashes = re.findall(r"\b[0-9a-f]{64}\b", low)
+if len(set(hashes)) < 4:
+    rel_bad.append(f"sha256-values={len(set(hashes))}")
+if rel_bad:
+    bad("release-install", ",".join(rel_bad[:14]))
+else:
+    ok("release-install", "download buttons point to the Vanta 1.0 release; SHA-256 values, ISO contents, USB steps (Rufus, balenaEtcher, dd, UEFI/Legacy, install, reboot, password) and known limits are on the page")
+
 print(f"DONE|site pass={passes} fail={fails}")
 sys.exit(0 if fails == 0 else 1)

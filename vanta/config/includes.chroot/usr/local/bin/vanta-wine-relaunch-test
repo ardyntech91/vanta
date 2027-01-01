@@ -266,13 +266,26 @@ close_all_windows() {
 # Reproduce the old menu behavior on a second click: vanta-windows-apps used
 # to run plain `wine <exe>` with no check for an already-running app.
 # Records the real outcome before the new launcher handles the click.
+# Close the visible main windows until none are left for 4 seconds in a row.
+# A second process (for example the second Steam instance in the legacy
+# probe) can open its window a moment after the first window closes. A short
+# empty gap is not enough to say that all windows are closed.
 close_visible_main_windows() {
   title=$1
   max=${2:-3}
   CLOSE_TRIES=0
-  while [ "$CLOSE_TRIES" -lt "$max" ]; do
+  empty=0
+  while [ "$empty" -lt 4 ]; do
     cur=$(list_windows "$title" | head -n 1)
-    [ -z "$cur" ] && return 0
+    if [ -z "$cur" ]; then
+      empty=$((empty + 1))
+      sleep 1
+      continue
+    fi
+    if [ "$CLOSE_TRIES" -ge "$max" ]; then
+      return 1
+    fi
+    empty=0
     asrun xdotool windowactivate "$cur" >/dev/null 2>&1 || true
     sleep 1
     asrun xdotool key --clearmodifiers alt+F4 >/dev/null 2>&1 || true
@@ -283,9 +296,7 @@ close_visible_main_windows() {
     sleep 1
     CLOSE_TRIES=$((CLOSE_TRIES + 1))
   done
-  cur=$(list_windows "$title" | head -n 1)
-  [ -z "$cur" ] && return 0
-  return 1
+  return 0
 }
 
 probe_legacy_second() {

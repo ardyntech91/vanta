@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 REPO = os.environ.get("VANTA_REPO", "ardyntech91/vanta")
-RELEASE = os.environ.get("VANTA_RELEASE", "v1.0-test")
+RELEASE = os.environ.get("VANTA_RELEASE", "v1.0")
 SITE = os.environ.get("VANTA_SITE_URL", "").strip()
 TOKEN = (os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
 UA = {"User-Agent": "VantaUptimeCheck/1.0", "Accept": "*/*"}
@@ -84,6 +84,16 @@ def main() -> int:
     except Exception as exc:
         bad("release-assets", f"could not read release {RELEASE}: {exc}")
 
+    try:
+        with fetch(f"https://api.github.com/repos/{REPO}/releases/latest") as r:
+            latest = json.loads(r.read())
+        if latest.get("tag_name") == RELEASE and not latest.get("prerelease") and not latest.get("draft"):
+            ok("release-latest", f"latest release is {RELEASE}: {latest.get('name', '')}")
+        else:
+            bad("release-latest", f"latest release is {latest.get('tag_name')!r} name={latest.get('name')!r} prerelease={latest.get('prerelease')}; want {RELEASE}")
+    except Exception as exc:
+        bad("release-latest", f"could not read the latest release: {exc}")
+
     if not SITE:
         print("INFO|uptime-site|VANTA_SITE_URL is not set; site uptime check skipped. Set repository variable VANTA_SITE_URL to enable it.")
     else:
@@ -107,6 +117,16 @@ def main() -> int:
                     bad(f"site-{name}", f"HTTP {status}, marker={marker!r} at {url}")
             except Exception as exc:
                 bad(f"site-{name}", f"{url}: {exc}")
+        try:
+            with fetch(base) as r:
+                home = r.read(500000).decode("utf-8", "ignore")
+            missing_links = [n for n in ASSETS if f"releases/download/{RELEASE}/{n}" not in home]
+            if missing_links:
+                bad("site-download-links", f"home page does not link to: {', '.join(missing_links)}")
+            else:
+                ok("site-download-links", f"home page links to all {len(ASSETS)} {RELEASE} release files")
+        except Exception as exc:
+            bad("site-download-links", f"{base}: {exc}")
 
     print(f"DONE|uptime pass={passes} fail={fails}")
     return 0 if fails == 0 else 1

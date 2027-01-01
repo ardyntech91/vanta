@@ -2,7 +2,7 @@
 
 Vanta is a small, fast Linux desktop: a black base with violet and cyan accents, built on Debian 13 (trixie) and KDE Plasma. It is made to feel finished from the first boot: one welcome window, an instant dark desktop, the everyday tools already in place and a simple way to install updates.
 
-The tested ISO is free to download from the `v1.0-test` release. Everything in Vanta is free and open-source software from Debian's official repositories or the official project sites. There is no telemetry and no paid service.
+The tested ISO is free to download from the `Vanta 1.0` release (tag `v1.0`). Everything in Vanta is free and open-source software from Debian's official repositories or the official project sites. There is no telemetry and no paid service.
 
 ## What Vanta includes
 
@@ -28,12 +28,12 @@ All screenshots are from the installed Vanta system in the QEMU test VM (UEFI, 1
 
 ## How to install
 
-1. Download the six files from the release page: https://github.com/ardyntech91/vanta/releases/tag/v1.0-test. Keep them in one folder.
+1. Download the six files from the release page: https://github.com/ardyntech91/vanta/releases/tag/v1.0. Keep them in one folder.
 2. On Windows, run `Join-Vanta-ISO.bat` to join `vanta-iso.part1`, `vanta-iso.part2` and `vanta-iso.part3` into one ISO file. On Linux, run `cat vanta-iso.part1 vanta-iso.part2 vanta-iso.part3 > vanta.iso`.
 3. Check the checksums: `sha256sum -c vanta-iso.parts.sha256`, then `sha256sum -c live-image-amd64.hybrid.iso.sha256` (on Windows use `certutil -hashfile <file> SHA256` and compare by eye).
-4. Write the ISO to a USB stick (for example with Rufus on Windows or `dd` on Linux). The automatic QEMU tests cover BIOS and UEFI boot; a real USB boot and a real PC still need a physical test.
-5. Start the PC from the USB stick and choose **Install Vanta**. The Calamares installer sets the language, keyboard, disk, user and password. WARNING: the install test uses the whole disk; back up your data first.
-6. Restart and remove the USB stick. Log in as your user, and Vanta Welcome opens with the theme, wallpaper, apps and shortcuts. Later, open **Vanta Update** from the menu to install updates.
+4. Write the ISO to a USB stick (Rufus or balenaEtcher on Windows, balenaEtcher on macOS or Linux, or `dd` on Linux). The automatic QEMU tests cover BIOS and UEFI boot; a real USB boot and a real PC still need a physical test.
+5. Start the PC from the USB stick in UEFI or Legacy/BIOS mode and choose **Install Vanta**. The Calamares installer sets the language, keyboard, disk, user and password. WARNING: the installer uses the whole selected disk; back up your data first.
+6. Restart and remove the USB stick. Pick your user on the login screen and type the password you set. On the first login Vanta Welcome opens with the theme, wallpaper, apps and shortcuts. Later, open **Vanta Update** from the menu to install updates.
 
 Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](docs/INSTALL-FROM-WINDOWS.md).
 
@@ -60,7 +60,7 @@ Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](d
 4. `install-test` boots the ISO with a blank virtual disk. Calamares installs to the disk, then the same disk boots again and runs the installed self-test, performance test, Windows app checks, Vanta Apps checks, Control Centre checks and desktop regression checks.
 5. The reboot phases restart the installed disk and check that every Vanta Look setting stays after reboot, including the accent scheme name. Three of the boots also record the cold boot time for the 3-run performance samples.
 6. `wine-relaunch-test` checks that five Windows apps open again after logout and reboot.
-7. `release` runs only on a manual run with `publish_release` set to true. It uploads the parts and checksums to the `v1.0-test` release only after every test job passes. Push builds never touch release assets.
+7. `release` runs only on a manual run with `publish_release` set to true. It creates or updates the `Vanta 1.0` release (tag `v1.0`), writes the run and SHA-256 data into the release notes, uploads the parts and checksums and marks it latest, only after every test job passes. Push builds never touch release assets.
 
 The build needs no paid service and no secret beyond the automatic `GITHUB_TOKEN`. Each workflow declares its own top-level `permissions:` block. Only jobs that upload a release or commit a demo file have `contents: write`.
 
@@ -112,9 +112,9 @@ These scripts expect KVM for normal speed. Without `/dev/kvm` they fall back to 
 
 1. Make sure the latest full run on `main` is green: build, both boot tests, both install tests and the Wine relaunch test.
 2. Open **Actions → Build Vanta live ISO → Run workflow**, choose `main`, and set `publish_release` to true. Do not use a push.
-3. The `release` job checks the six files, verifies the part sizes are under 2 GiB, and uploads them to `v1.0-test` with `--clobber`.
+3. The `release` job checks the six files, verifies the part sizes are under 2 GiB, creates or updates the `v1.0` release (title `Vanta 1.0`, latest) with notes from `docs/RELEASE-NOTES.md` plus the run id, commit and SHA-256 values, and uploads the six files with `--clobber`.
 4. Download the six files from the release page once and check `sha256sum -c vanta-iso.parts.sha256`, then join the parts and check `sha256sum -c live-image-amd64.hybrid.iso.sha256`.
-5. Record the run id and the ISO SHA-256 in the release notes and project docs.
+5. The release notes record the run id and the ISO SHA-256 automatically. The site and this README show the same values.
 
 For a lost asset or a bad release, follow [docs/RELEASE-RECOVERY.md](docs/RELEASE-RECOVERY.md). The short form is `tools/release-recovery.sh --restore-run <good-run-id> [--dry-run]`, or upload the same files from the last good run's artifacts within their 14-day retention. After 14 days, rebuild from the known-good commit with `build-iso.sh` and check the checksums before upload.
 

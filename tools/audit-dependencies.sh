@@ -23,13 +23,13 @@ fi
 
 # Runtime third-party requests from the site. Keep this list exact.
 ext=$(grep -rhoE 'https://[a-zA-Z0-9.-]+' site/index.html site/styles.css site/privacy.html site/terms.html 2>/dev/null | sort -u | tr '\n' ' ')
-allowed="https://fonts.googleapis.com https://fonts.gstatic.com https://ardyntech91.github.io https://github.com https://www.virtualbox.org https://rufus.ie https://schema.org "
+allowed="https://fonts.googleapis.com https://fonts.gstatic.com https://ardyntech91.github.io https://github.com https://www.virtualbox.org https://rufus.ie https://etcher.balena.io https://schema.org "
 unexpected=""
 for u in $ext; do
   case " $allowed " in *" $u "*) : ;; *) unexpected="$unexpected $u" ;; esac
 done
 if [ -z "$unexpected" ]; then
-  ok "external" "site external origins are known: Google Fonts (stylesheet), GitHub, VirtualBox, Rufus and the site URL"
+  ok "external" "site external origins are known: Google Fonts (stylesheet), GitHub, VirtualBox, Rufus, balenaEtcher and the site URL"
 else
   bad "external" "unexpected external origin(s):$unexpected"
 fi

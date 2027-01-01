@@ -33,10 +33,11 @@ What cannot be checked in a cloud workspace: graphics drivers, Wi-Fi firmware, s
 
 ## Phase 5: release and safety
 
-- Sign the ISO and publish the SHA-256 checksum with it.
-- Publish a GitHub Release with the tested ISO (the Actions artifacts expire after 14 days).
-- Write a simple "check the checksum" guide for Windows.
-- Publish the exact source (already public on GitHub) with build instructions so anyone can rebuild it.
+- Done: GitHub Release Vanta 1.0 (tag `v1.0`, latest release) carries the tested ISO parts, both SHA-256 files and `Join-Vanta-ISO.bat`.
+- Done: the site has download buttons, SHA-256 values, ISO contents, USB install steps and known limits.
+- Done: simple "check the checksum" guides for Windows and Linux (site, README and `docs/INSTALL-FROM-WINDOWS.md`).
+- Done: the exact source is public on GitHub with build instructions in `docs/BUILD.md`.
+- The ISO is still unsigned; SHA-256 checks are published with it.
 - No telemetry. No closed-source parts. Keep every source listed in `docs/BUILD.md`.
 
 ## Phase 6: later desktop work (needs screen testing)
