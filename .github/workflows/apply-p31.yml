@@ -21,7 +21,7 @@ jobs:
           git config user.name ardyntech91
           git config user.email ardyntech91@gmail.com
           rm -f /tmp/p31.bundle
-          if head -c 14 .p31/part1.b64 | grep -q '^# v2 git bundle'; then
+          if head -c 15 .p31/part1.b64 | grep -q '^# v2 git bundle'; then
             cat .p31/part1.b64 .p31/part2.b64 .p31/part3.b64 .p31/part4.b64 > /tmp/p31.bundle
           else
             for p in part1 part2 part3 part4; do
