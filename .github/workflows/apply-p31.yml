@@ -21,14 +21,13 @@ jobs:
           git config user.name ardyntech91
           git config user.email ardyntech91@gmail.com
           rm -f /tmp/p31.bundle
-          for p in part1 part2 part3 part4; do
-            f=".p31/$p.b64"
-            if LC_ALL=C grep -qE '^[A-Za-z0-9+/=]+$' "$f"; then
-              base64 -d "$f" >> /tmp/p31.bundle
-            else
-              cat "$f" >> /tmp/p31.bundle
-            fi
-          done
+          if head -c 14 .p31/part1.b64 | grep -q '^# v2 git bundle'; then
+            cat .p31/part1.b64 .p31/part2.b64 .p31/part3.b64 .p31/part4.b64 > /tmp/p31.bundle
+          else
+            for p in part1 part2 part3 part4; do
+              base64 -d ".p31/$p.b64" >> /tmp/p31.bundle
+            done
+          fi
           ls -l /tmp/p31.bundle
           git bundle verify /tmp/p31.bundle
           git fetch /tmp/p31.bundle HEAD:refs/remotes/p31/tip
