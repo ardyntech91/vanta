@@ -1,0 +1,27 @@
+name: apply-p30
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decode the bundle and cherry-pick the Piece 30 commit
+        run: |
+          set -euo pipefail
+          cat .p30/a.b64 | base64 -d > /tmp/p30.bundle
+          git bundle verify /tmp/p30.bundle
+          git fetch /tmp/p30.bundle HEAD:refs/heads/p30-apply
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git cherry-pick 35e06c2..p30-apply
+          git rm -rq .p30 .github/workflows/apply-p30.yml
+          git commit -qm 'ci: remove the temporary Piece 30 apply workflow and bundle part'
+          git push origin HEAD:main
