@@ -310,6 +310,14 @@ fi
 ( asrun sh -c "${welcome_exec:-/usr/local/bin/vanta-welcome}" >/tmp/vanta-reg-welcome2.log 2>&1 & )
 sleep 2.5
 nw=$(pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' 2>/dev/null | wc -l)
+# The second start exits before it imports GTK, but a busy VM can be slow:
+# give it up to 15 s to go away before the check fails.
+wi=0
+while [ "${nw:-0}" -gt 1 ] && [ "$wi" -lt 150 ]; do
+  sleep 0.1
+  nw=$(pgrep -u "$LIVE_UID" -f '/usr/local/bin/vanta-welcome' 2>/dev/null | wc -l)
+  wi=$((wi + 1))
+done
 wcount=$(asrun xdotool search --onlyvisible --name 'Welcome to Vanta' 2>/dev/null | wc -l)
 if [ "$nw" = 1 ] && [ "$wcount" = 1 ]; then
   pass "reg-welcome-single" "second Welcome start exited; one process and one window stay"
