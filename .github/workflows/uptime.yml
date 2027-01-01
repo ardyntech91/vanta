@@ -1,7 +1,8 @@
 name: Site uptime
 
-# Checks the download links every 6 hours and by hand. If the repository
-# variable VANTA_SITE_URL is set, it also checks the published site.
+# Checks the Vanta 1.0 download links and the latest release every 6 hours
+# and by hand. If the repository variable VANTA_SITE_URL is set, it also
+# checks the published site and its download links.
 on:
   schedule:
     - cron: "17 */6 * * *"
@@ -22,6 +23,7 @@ jobs:
 
       - name: Check live download links and site
         env:
+          VANTA_RELEASE: v1.0
           VANTA_SITE_URL: ${{ vars.VANTA_SITE_URL }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 site/tests/check-live-links.py

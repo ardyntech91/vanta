@@ -41,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p iso
-          gh release download v1.0-test --repo "$GITHUB_REPOSITORY" -D iso -p 'vanta-iso.part*' -p 'live-image-amd64.hybrid.iso.sha256'
+          gh release download v1.0 --repo "$GITHUB_REPOSITORY" -D iso -p 'vanta-iso.part*' -p 'live-image-amd64.hybrid.iso.sha256'
           cat iso/vanta-iso.part1 iso/vanta-iso.part2 iso/vanta-iso.part3 > iso/live-image-amd64.hybrid.iso
           (cd iso && sha256sum -c live-image-amd64.hybrid.iso.sha256)
           rm -f iso/vanta-iso.part*
