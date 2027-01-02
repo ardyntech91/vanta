@@ -19,6 +19,10 @@ Command line (also used by the Vanta self-test):
   vanta-look play-sound <open|close|error|login>
   vanta-look panel-state
   vanta-look font-list
+  vanta-look looks
+  vanta-look save-look <name>
+  vanta-look apply-look <name>
+  vanta-look remove-look <name>
   vanta-look describe
   vanta-look animation-preview
 """
@@ -26,6 +30,7 @@ import configparser
 import hashlib
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -39,6 +44,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("HOME", str(Path.home())))
 CONFIG_DIR = HOME / ".config" / "vanta"
 LOOK_CONF = CONFIG_DIR / "look.conf"
+LOOKS_CONF = CONFIG_DIR / "looks.conf"
 PRESET_MARKER = HOME / ".config" / "vanta-preset"
 SOUND_DIR = HOME / ".local" / "share" / "vanta" / "sounds"
 SOUND_CACHE = HOME / ".cache" / "vanta" / "sounds"
@@ -1502,18 +1508,145 @@ def apply_theme(cfg, theme_id):
     new["sound_volume"] = theme["sound_volume"]
     new["branding"] = "on"
     new["branding_style"] = "vanta"
-    save_config(new)
-    apply_preset(new, theme["wallpaper"], save=True)
-    apply_accent(new)
-    apply_animation(new)
-    apply_corners(new)
-    rc, out, err = apply_panel(new)
+    apply_look_values(new)
+    return "Theme %s applied and saved." % theme["name"]
+
+
+def apply_look_values(cfg):
+    """Apply every look setting in cfg live and save look.conf.
+
+    One-click themes and saved looks both use this, so they change the same
+    things in the same order: wallpaper, accent, motion, corners, panel,
+    fonts and branding.
+    """
+    save_config(cfg)
+    wpfile = cfg.get("wallpaper_file", "")
+    if wpfile:
+        if not Path(wpfile).is_file():
+            raise ValueError("The wallpaper picture is missing: %s" % wpfile)
+        set_wallpaper(wpfile)
+    else:
+        preset = cfg.get("wallpaper_preset", "")
+        if preset not in PRESET_IDS:
+            raise ValueError("The wallpaper preset is not valid: %s" % preset)
+        apply_preset(cfg, preset, save=True)
+    apply_accent(cfg)
+    apply_animation(cfg)
+    apply_corners(cfg)
+    rc, out, err = apply_panel(cfg)
     if rc != 0:
         raise RuntimeError("Could not change the panel: %s" % (err or out or "Plasma shell did not answer"))
-    apply_fonts(new)
-    apply_branding(new)
-    save_config(new)
-    return "Theme %s applied and saved." % theme["name"]
+    apply_fonts(cfg)
+    apply_branding(cfg)
+    save_config(cfg)
+
+
+# ---------- saved looks ----------
+def clean_look_name(name):
+    name = " ".join(str(name or "").split())
+    if not name:
+        raise ValueError("Type a name for your look first.")
+    if len(name) > 28:
+        raise ValueError("Use a shorter name (28 characters or fewer).")
+    if any(ch in name for ch in "[]\n\r\t"):
+        raise ValueError("A look name cannot contain square brackets or tabs.")
+    low = name.lower()
+    for t in CC_THEMES:
+        if low in (t["id"], t["name"].lower()):
+            raise ValueError("%s is a built-in theme name. Pick another name." % t["name"])
+    return name
+
+
+def look_slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "look"
+
+
+def load_saved_looks():
+    """Return the user's saved looks as (name, settings) pairs in saved order."""
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    try:
+        if LOOKS_CONF.exists():
+            cp.read(str(LOOKS_CONF))
+    except Exception:
+        return []
+    looks = []
+    for sec in cp.sections():
+        try:
+            data = {k: cp.get(sec, k) for k in defaults().keys() if cp.has_option(sec, k)}
+        except Exception:
+            continue
+        looks.append((sec, data))
+    return looks
+
+
+def write_saved_looks(looks):
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    for name, data in looks:
+        cp[name] = {k: str(data.get(k, "")) for k in defaults().keys()}
+    tmp = LOOKS_CONF.with_suffix(".tmp")
+    with open(tmp, "w") as f:
+        cp.write(f)
+    os.replace(tmp, LOOKS_CONF)
+
+
+def save_look(cfg, name):
+    """Save the current look settings under a name in looks.conf."""
+    name = clean_look_name(name)
+    looks = load_saved_looks()
+    existing = next((n for n, _d in looks if n.lower() == name.lower()), None)
+    if existing:
+        name = existing
+    snapshot = {k: str(cfg.get(k, "")) for k in defaults().keys()}
+    kept = [(n, d) for n, d in looks if n != name]
+    kept.append((name, snapshot))
+    write_saved_looks(kept)
+    return ("Updated your saved look: %s" if existing else "Saved your look: %s") % name
+
+
+def saved_look_data(name):
+    want = " ".join(str(name or "").split()).lower()
+    for n, data in load_saved_looks():
+        if n.lower() == want:
+            return n, data
+    raise ValueError("No saved look is called '%s'." % name)
+
+
+def apply_saved_look(cfg, name):
+    """Apply a saved look live and save it as the current look."""
+    real, data = saved_look_data(name)
+    new = dict(cfg)
+    for k in defaults().keys():
+        if k in data:
+            new[k] = data[k]
+    try:
+        apply_look_values(new)
+    except Exception as exc:
+        raise RuntimeError("Could not apply '%s': %s" % (real, exc))
+    return "Applied your look: %s" % real
+
+
+def remove_saved_look(name):
+    real, _data = saved_look_data(name)
+    kept = [(n, d) for n, d in load_saved_looks() if n != real]
+    write_saved_looks(kept)
+    return "Removed your saved look: %s" % real
+
+
+def look_summary(data):
+    accent = data.get("accent", "violet")
+    if accent == "custom":
+        accent = data.get("accent_custom", "#8B5CF6")
+    if data.get("wallpaper_file"):
+        wallpaper = "your picture"
+    else:
+        wallpaper = data.get("wallpaper_preset", "") or "custom"
+    return "%s accent · %s wallpaper · %s motion · %s px corners · %s panel %s px · %s text" % (
+        accent, wallpaper, data.get("animation_speed", "normal"),
+        data.get("corner_radius", "12"), data.get("panel_position", "bottom"),
+        data.get("panel_height", "44"), data.get("font_size", "normal"))
 
 
 def cc_css(accent):
@@ -1562,6 +1695,10 @@ def cc_css(accent):
     .cc-wallpaper:hover { border-color: #22D3EE; background-color: #211a33; }
     .cc-wallpaper.active { border-color: %(accent)s; background-color: #261d3d; }
     .cc-wallpaper-name { font-size: 11px; font-weight: 700; color: #e9e1f8; }
+    .cc-main entry { background-color: #1a1528; background-image: none; color: #f2edff; border: 1px solid #2f2747; border-radius: 10px; padding: 9px 12px; caret-color: #22D3EE; box-shadow: none; }
+    .cc-main entry:focus { border-color: %(accent)s; box-shadow: 0 0 0 1px %(accent)s; }
+    .cc-main entry selection { background-color: %(accent)s; color: #0b0b12; }
+    .cc-main entry image { color: #9d94b8; }
     .cc-font-preview { font-size: 17px; font-weight: 700; color: #f7f4ff; }
     switch { background-color: #2a2340; border-radius: 999px; border: 1px solid #3a3057; }
     switch:checked { background-color: %(accent)s; border-color: %(accent)s; }
@@ -1590,6 +1727,7 @@ def control_centre():
     LAYOUT_FILE = Path("/tmp/vanta-control-centre-layout.tsv")
     PAGE_INFO = {
         "themes": ("Themes", "One-click looks for the whole desktop."),
+        "looks": ("My Looks", "Save the look you have now and switch back with one click."),
         "appearance": ("Appearance", "Accent colour, wallpaper and fonts."),
         "desktop": ("Desktop", "Motion, window corners and the panel."),
         "system": ("Sound and System", "Sounds, login screen and boot branding."),
@@ -1740,6 +1878,7 @@ def control_centre():
 
             for key, label, glyph in [
                 ("themes", "Themes", "◈"),
+                ("looks", "My Looks", "★"),
                 ("appearance", "Appearance", "◐"),
                 ("desktop", "Desktop", "▦"),
                 ("system", "Sound & System", "♪"),
@@ -1789,6 +1928,7 @@ def control_centre():
             self.stack = Gtk.Stack()
             self.stack.set_vexpand(True)
             self.stack.add_named(self.build_themes_page(), "themes")
+            self.stack.add_named(self.build_looks_page(), "looks")
             self.stack.add_named(self.build_appearance_page(), "appearance")
             self.stack.add_named(self.build_desktop_page(), "desktop")
             self.stack.add_named(self.build_system_page(), "system")
@@ -1848,6 +1988,45 @@ def control_centre():
             page.pack_start(card, False, False, 0)
             return page
 
+        def build_looks_page(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card = self.card("This look right now", "Set the desktop the way you like it on the other pages, then give it a name below. A saved look keeps the accent, wallpaper preset or your own picture, motion, window corners, panel, font, sound and branding.")
+            self.looks_current = Gtk.Label(label="", xalign=0)
+            self.looks_current.get_style_context().add_class("cc-value")
+            self.looks_current.set_line_wrap(True)
+            self.looks_current.set_max_width_chars(72)
+            self.reg("looks_current", self.looks_current)
+            card.pack_start(self.looks_current, False, False, 0)
+            page.pack_start(card, False, False, 0)
+
+            card = self.card("Save this look", "Type a name (28 characters or fewer) and press Save current look. Saving the same name again updates it. Violet, Cyan and Midnight are kept for the one-click themes.")
+            save_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            self.look_entry = Gtk.Entry()
+            self.look_entry.set_placeholder_text("Name your look, for example Midnight blue")
+            self.look_entry.set_hexpand(True)
+            self.look_entry.connect("activate", self.on_look_save)
+            self.reg("look_name", self.look_entry)
+            save_btn = Gtk.Button(label="Save current look")
+            save_btn.get_style_context().add_class("cc-primary")
+            save_btn.set_relief(Gtk.ReliefStyle.NONE)
+            save_btn.connect("clicked", self.on_look_save)
+            self.reg("look_save", save_btn)
+            save_row.pack_start(self.look_entry, True, True, 0)
+            save_row.pack_start(save_btn, False, False, 0)
+            card.pack_start(save_row, False, False, 0)
+            page.pack_start(card, False, False, 0)
+
+            card = self.card("Saved looks", "Click a saved look to apply it straight away. Remove takes it off the list; the desktop stays as it is.")
+            self.looks_empty = Gtk.Label(label="", xalign=0)
+            self.looks_empty.get_style_context().add_class("cc-desc")
+            self.looks_empty.set_line_wrap(True)
+            self.looks_empty.set_max_width_chars(72)
+            card.pack_start(self.looks_empty, False, False, 0)
+            self.looks_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.pack_start(self.looks_list, False, False, 0)
+            page.pack_start(card, False, False, 0)
+            return page
+
         def build_appearance_page(self):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
             card = self.card("Accent colour", "Choose the highlight colour used for selections, focus and Vanta apps.")
@@ -1874,14 +2053,19 @@ def control_centre():
                 btn.get_style_context().add_class("cc-wallpaper")
                 btn.set_relief(Gtk.ReliefStyle.NONE)
                 inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-                img = Gtk.Image()
                 try:
                     pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(BG / wall_name), 122, 68, False)
+                    img = Gtk.Image()
                     img.set_from_pixbuf(pb)
+                    img.set_size_request(122, 68)
+                    inner.pack_start(img, False, False, 0)
                 except Exception:
-                    pass
-                img.set_size_request(122, 68)
-                inner.pack_start(img, False, False, 0)
+                    # No preview picture (missing file or no image reader):
+                    # show a plain placeholder instead of a broken icon.
+                    fallback = Gtk.Label(label=name)
+                    fallback.get_style_context().add_class("cc-desc")
+                    fallback.set_size_request(122, 68)
+                    inner.pack_start(fallback, False, False, 0)
                 lab = Gtk.Label(label=name)
                 lab.get_style_context().add_class("cc-wallpaper-name")
                 inner.pack_start(lab, False, False, 0)
@@ -2090,6 +2274,44 @@ def control_centre():
             if self.loading:
                 return
             self.apply_key(key, "on" if sw.get_active() else "off", key.replace("_", " "))
+
+        def on_look_save(self, *a):
+            if self.loading:
+                return
+            name = self.look_entry.get_text()
+            self._busy("Saving your look...")
+            try:
+                msg = save_look(load_config(), name)
+                self.refresh_ui()
+                self.look_entry.set_text("")
+                self.set_status(msg)
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not save the look: %s" % exc)
+
+        def on_look_apply(self, btn, name):
+            if self.loading:
+                return
+            self._busy("Applying your look %s..." % name)
+            try:
+                msg = apply_saved_look(load_config(), name)
+                self.refresh_ui()
+                self.set_status(msg)
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not apply the look: %s" % exc)
+
+        def on_look_remove(self, btn, name):
+            if self.loading:
+                return
+            self._busy("Removing your look %s..." % name)
+            try:
+                msg = remove_saved_look(name)
+                self.refresh_ui()
+                self.set_status(msg)
+            except Exception as exc:
+                self.refresh_ui()
+                self.set_status("Could not remove the look: %s" % exc)
 
         def on_step(self, btn, key, delta):
             if self.loading:
@@ -2319,9 +2541,68 @@ def control_centre():
                        cfg.get("panel_position"), cfg.get("panel_height"),
                        cfg.get("font_size"), cfg.get("sound_volume"),
                        "on" if cfg.get("branding") == "on" else "off"))
+                self.looks_current.set_text(
+                    "%s · accent %s · wallpaper %s · motion %s · corners %s px · panel %s %s px · font %s %s · sound %s%% · branding %s"
+                    % (name, accent,
+                       ("your picture" if wp_file else (cfg.get("wallpaper_preset") or "custom")),
+                       cfg.get("animation_speed"), cfg.get("corner_radius"),
+                       cfg.get("panel_position"), cfg.get("panel_height"),
+                       cfg.get("font_size"), family, cfg.get("sound_volume"),
+                       "on" if cfg.get("branding") == "on" else "off"))
+                self.refresh_saved_looks()
             finally:
                 self.loading = False
             self.schedule_layout()
+
+        def refresh_saved_looks(self):
+            for child in list(self.looks_list.get_children()):
+                self.looks_list.remove(child)
+                child.destroy()
+            for key in list(self.layout_widgets):
+                if key.startswith("look_saved_") or key.startswith("look_remove_"):
+                    self.layout_widgets.pop(key, None)
+            looks = load_saved_looks()
+            if not looks:
+                self.looks_empty.set_text("No saved looks yet. Set the desktop the way you like it, type a name above and press Save current look.")
+                self.looks_empty.show()
+                return
+            self.looks_empty.hide()
+            used = set()
+            for name, data in looks:
+                slug = look_slug(name)
+                base = slug
+                n = 2
+                while slug in used:
+                    slug = "%s-%d" % (base, n)
+                    n += 1
+                used.add(slug)
+                hb = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                b = Gtk.Button()
+                b.get_style_context().add_class("cc-wallpaper")
+                b.set_relief(Gtk.ReliefStyle.NONE)
+                b.set_hexpand(True)
+                inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                nl = Gtk.Label(label=name, xalign=0)
+                nl.get_style_context().add_class("cc-row-label")
+                sl = Gtk.Label(label=look_summary(data), xalign=0)
+                sl.get_style_context().add_class("cc-desc")
+                sl.set_line_wrap(True)
+                sl.set_max_width_chars(64)
+                inner.pack_start(nl, False, False, 0)
+                inner.pack_start(sl, False, False, 0)
+                b.add(inner)
+                b.connect("clicked", self.on_look_apply, name)
+                self.reg("look_saved_" + slug, b)
+                rm = Gtk.Button(label="Remove")
+                rm.get_style_context().add_class("cc-choice")
+                rm.set_relief(Gtk.ReliefStyle.NONE)
+                rm.set_valign(Gtk.Align.CENTER)
+                rm.connect("clicked", self.on_look_remove, name)
+                self.reg("look_remove_" + slug, rm)
+                hb.pack_start(b, True, True, 0)
+                hb.pack_start(rm, False, False, 0)
+                self.looks_list.pack_start(hb, False, False, 0)
+                hb.show_all()
 
     win = ControlCentre()
     Gtk.main()
@@ -2607,6 +2888,40 @@ def main(argv):
         for f in installed_fonts():
             print(f)
         return 0
+    if cmd == "looks":
+        for look_name, data in load_saved_looks():
+            print("%s|%s" % (look_name, look_summary(data)))
+        return 0
+    if cmd == "save-look":
+        if len(argv) < 3:
+            print("usage: vanta-look save-look <name>", file=sys.stderr)
+            return 1
+        try:
+            print(save_look(load_config(), argv[2]))
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if cmd == "apply-look":
+        if len(argv) < 3:
+            print("usage: vanta-look apply-look <name>", file=sys.stderr)
+            return 1
+        try:
+            print(apply_saved_look(load_config(), argv[2]))
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+    if cmd == "remove-look":
+        if len(argv) < 3:
+            print("usage: vanta-look remove-look <name>", file=sys.stderr)
+            return 1
+        try:
+            print(remove_saved_look(argv[2]))
+            return 0
+        except Exception as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
     if cmd == "describe":
         for k in sorted(DESCRIPTIONS):
             print("%s|%s" % (k, DESCRIPTIONS[k]))

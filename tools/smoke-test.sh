@@ -92,6 +92,14 @@ grep -q 'Choose font\.\.\.' vanta/config/includes.chroot/usr/local/bin/vanta-loo
   || feature_bad="$feature_bad font-picker"
 grep -q 'wallpaper_choose' vanta/config/includes.chroot/usr/local/bin/vanta-desktop-regression-test \
   || feature_bad="$feature_bad picker-regression"
+grep -q 'save-look' vanta/config/includes.chroot/usr/local/bin/vanta-look \
+  || feature_bad="$feature_bad saved-looks-command"
+grep -q 'look_save' vanta/config/includes.chroot/usr/local/bin/vanta-look \
+  || feature_bad="$feature_bad saved-looks-window"
+grep -q 'control-centre-look-save' vanta/config/includes.chroot/usr/local/bin/vanta-control-centre-test \
+  || feature_bad="$feature_bad saved-looks-test"
+grep -q 'control-centre-look-apply' tools/install-test.sh \
+  || feature_bad="$feature_bad saved-looks-gate"
 grep -q 'report.txt' tools/boot-test.sh || feature_bad="$feature_bad live-boot-test"
 if [ -z "$feature_bad" ]; then
   ok "desktop-features" "accent scheme, wallpaper and picker code and regression coverage are present"

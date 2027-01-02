@@ -45,7 +45,7 @@ Windows 11 step-by-step guide with screenshots: [docs/INSTALL-FROM-WINDOWS.md](d
 | Live desktop | Boots to the Vanta desktop in QEMU (BIOS and UEFI). The live self-test checks the desktop, lock screen, login screen and audio capture. |
 | First-run welcome | Implemented and checked by `reg-welcome` in the installed QEMU test. The window is skipped when the test host share is attached and tested directly instead. |
 | Vanta Look | Four presets, a custom accent and a reset. A custom accent keeps the `VantaCustom` scheme name after reboot. |
-| Vanta Control Centre | One window for themes, accent, wallpaper, fonts, panel, sound and branding. The Appearance page has a real image picker and a searchable font picker. |
+| Vanta Control Centre | One window for themes, saved looks, accent, wallpaper, fonts, panel, sound and branding. The My Looks page saves the current look under a name and applies it again in one click. The Appearance page has a real image picker and a searchable font picker. |
 | Everyday tools | Dolphin, Spectacle with region picker, Qlipper, media keys, Bluetooth/Wi-Fi panels, battery, brightness, Vanta Night Light with a schedule and Vanta Update. |
 | Windows apps | Vanta Apps installs and opens common Windows apps in the test VM. See [docs/WINDOWS-APPS.md](docs/WINDOWS-APPS.md). |
 | Installer | The automatic install test installs Vanta to a virtual disk with Calamares in BIOS and UEFI, then runs installed and reboot tests on the disk. |

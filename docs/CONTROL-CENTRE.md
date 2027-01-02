@@ -2,7 +2,7 @@
 
 The Vanta Control Centre is a real window in the application menu under **Settings** (also in **System Settings**). Open the menu and click **Vanta Control Centre**. It does not open a terminal and needs no typed commands.
 
-It is a GTK 3 window with four pages: **Themes**, **Appearance**, **Desktop**, and **Sound & System**. A **Reset to defaults** button sits in the sidebar on every page. All changes go through the same `vanta-look` backend, `~/.config/vanta/look.conf`, and login restore hook that Vanta Look uses. There is one source of truth.
+It is a GTK 3 window with five pages: **Themes**, **My Looks**, **Appearance**, **Desktop**, and **Sound & System**. A **Reset to defaults** button sits in the sidebar on every page. All changes go through the same `vanta-look` backend, `~/.config/vanta/look.conf`, and login restore hook that Vanta Look uses. There is one source of truth.
 
 The menu entry is `/usr/share/applications/vanta-control-centre.desktop`, the command is `/usr/local/bin/vanta-look control-centre`, and the icon is `/usr/share/pixmaps/vanta-control-centre.svg`.
 
@@ -27,6 +27,7 @@ The menu entry is `/usr/share/applications/vanta-control-centre.desktop`, the co
 | Sound volume 0–100 (steps of 5) | Sound & System | `look.conf` `sound_volume`; applies to the next sound and to the login sound | Immediate | Yes |
 | Vanta branding on/off | Sound & System | Root helper updates SDDM login theme and Plymouth boot theme; rebuilds the initramfs only when the boot theme changes | A few seconds (initramfs rebuild can take longer on a slow disk) | Yes. Reboot test checks the login screen uses the non-Vanta theme |
 | Reset to defaults | Sidebar, every page | Restores every `look.conf` key, Vanta Dark colours, default wallpaper, animation, corners, bottom 44 px panel, normal font, sounds on at 70, Vanta branding and login/boot theme | A few seconds when the boot theme changes | Yes |
+| My Looks: save, apply, remove | My Looks | Saves the whole current look under a name you type, applies a saved look live with one click, or removes it from the list without touching the desktop | Immediate; one click on a saved look applies every setting | Yes. Saved looks stay in `~/.config/vanta/looks.conf`; applying one writes the result to `look.conf` |
 
 If the panel is hidden, open the application menu again (or press Alt+Space and search for Vanta Control Centre) and switch **Show panel** back on. The app explains this on the Desktop page.
 
@@ -40,15 +41,25 @@ If the panel is hidden, open the application menu again (or press Alt+Space and 
 
 The active theme is highlighted when the current settings match it. If you change one detail, the Current look card says **Custom** and lists the real values.
 
+## My Looks (saved looks)
+
+The **My Looks** page saves the desktop exactly as it is now and brings it back later with one click. It stores the accent colour, wallpaper preset or your own picture, motion, window corners, panel side, thickness, floating and auto-hide, panel visibility, text size, font family, sounds, volume and branding.
+
+- **Save:** type a name (28 characters or fewer) and press **Save current look**, or press Enter in the box. Saving the same name again updates it. The names Violet, Cyan and Midnight belong to the one-click themes and are refused with a plain message.
+- **Apply:** a saved look appears as a card in **Saved looks** with a short summary. Click the card and every saved setting is applied live and saved in `look.conf`, in the same order as a one-click theme.
+- **Remove:** **Remove** deletes the look from the list. The desktop stays on the look you have now.
+- **Where it is kept:** `~/.config/vanta/looks.conf`, one section per look. **Reset to defaults** does not delete your saved looks.
+- **Same backend:** the page calls the same functions as the command line. In a terminal the same looks can be managed with `vanta-look looks`, `vanta-look save-look <name>`, `vanta-look apply-look <name>` and `vanta-look remove-look <name>`.
+
 ## What the VM test proves
 
 `/usr/local/bin/vanta-control-centre-test` runs on the installed system only, after the Windows app test. It resets to the defaults, then drives the real window from the menu entry with `xdotool` clicks. The window writes the mapped click centres of its visible controls to `/tmp/vanta-control-centre-layout.tsv`, so the test clicks the real widgets; it does not call the backend directly for the changes.
 
-The test checks 22 items and writes PASS / FAIL / INFO lines to `report.txt`:
+The test checks 25 items and writes PASS / FAIL / INFO lines to `report.txt`:
 
-`control-centre-menu`, `-open`, `-theme-cyan`, `-theme-midnight`, `-theme-violet`, `-accent`, `-wallpaper`, `-wallpaper-custom`, `-wallpaper-custom-bad`, `-font-size`, `-font-family`, `-animation`, `-corner-radius`, `-panel-side`, `-panel-size`, `-panel-autohide`, `-panel-visible`, `-sound-enabled`, `-sound-volume`, `-branding`, `-reset`, `-picked`.
+`control-centre-menu`, `-open`, `-theme-cyan`, `-theme-midnight`, `-theme-violet`, `-look-save`, `-look-apply`, `-look-remove`, `-accent`, `-wallpaper`, `-wallpaper-custom`, `-wallpaper-custom-bad`, `-font-size`, `-font-family`, `-animation`, `-corner-radius`, `-panel-side`, `-panel-size`, `-panel-autohide`, `-panel-visible`, `-sound-enabled`, `-sound-volume`, `-branding`, `-reset`, `-picked`.
 
-The installed report in run 51910172534 passed 155 checks with 0 failures, including all 22 Control Centre checks. It also writes the timings:
+The installed report in run 51910172534 passed 155 checks with 0 failures, including all 22 Control Centre checks at that time. The current test has 25 Control Centre checks. It also writes the timings:
 
 - Opening from the menu entry (window visible): **979 ms on BIOS and 675 ms on UEFI** (target under 3000 ms; no terminal window). Reopening the same window after a reboot took 2196 ms on BIOS and 1032 ms on UEFI.
 - Theme clicks: Cyan 3644 ms, Midnight 3253 ms, Violet 3151 ms (UEFI: 3019 / 2819 / 2813 ms) (click to saved and applied).
@@ -56,7 +67,11 @@ The installed report in run 51910172534 passed 155 checks with 0 failures, inclu
 - Panel side click to live Plasma state: 788 ms on BIOS, 483 ms on UEFI.
 - Other controls: the window changes and the KDE/system state updates before the next check; timings are saved in `report.txt` as `INFO|control-centre-timing-*` lines.
 
-The test takes before and after screenshots for every control and theme preset, plus the wallpaper file chooser, the custom wallpaper result and error, and the font picker dialog. All 46 screenshots are in this folder with the `req-cc-` prefix. It also writes `control-centre-picked.txt` for the reboot phase.
+The test takes before and after screenshots for every control and theme preset, plus the wallpaper file chooser, the custom wallpaper result and error, the font picker dialog and the My Looks page (`req-cc-looks-before.png`, `req-cc-look-saved.png`, `req-cc-look-applied.png`, `req-cc-look-removed.png`). The screenshots use the `req-cc-` prefix; those from the last installed run are in `docs/control-centre/`. It also writes `control-centre-picked.txt` for the reboot phase.
+
+### Saved looks in the test
+
+The test types `Ocean Night` into the name box on the My Looks page and clicks **Save current look**. It checks that `looks.conf` has the Violet look, that `vanta-look looks` lists it with its summary, and that the saved look and Remove buttons are in the window layout. It then clicks the Cyan theme, goes back to My Looks and clicks the saved look once: `look.conf`, `kdeglobals`, `kwinrc` and the live desktop wallpaper must all be back to Violet with Vanta Dark. Last it clicks **Remove** and checks the look is gone from `looks.conf` and `vanta-look looks` while the desktop stays as it is.
 
 ### The new pickers
 

@@ -439,6 +439,72 @@ info "control-centre-timing-theme-violet" "Violet theme click to saved and appli
 req_shot cc-theme-violet-after >/dev/null 2>&1 || true
 theme_check violet violet vanta-dark VantaDark normal 1 12 normal 'VANTA_PANEL|bottom|44|false|none' 70
 
+# ---------- My Looks page: save, apply and remove a named look ----------
+looks_has() { asrun /usr/local/bin/vanta-look looks 2>/dev/null | grep -q "^$1|"; }
+goto_page looks || fail "control-centre-nav-looks" "could not switch to My Looks page"
+sleep 0.4
+req_shot cc-looks-before >/dev/null 2>&1 || true
+# Save the current Violet look under a name typed into the window.
+click_ctl looks look_name || true
+sleep 0.3
+asrun /usr/bin/timeout 10 xdotool key ctrl+a >/dev/null 2>&1 || true
+asrun /usr/bin/timeout 10 xdotool type --delay 25 --clearmodifiers "Ocean Night" >/dev/null 2>&1 || true
+sleep 0.3
+click_wait looks look_save || true
+i=0; while [ "$i" -lt 200 ]; do looks_has "Ocean Night" && break; sleep 0.1; i=$((i + 1)); done
+looks_conf="$LIVE_HOME/.config/vanta/looks.conf"
+saved_line=$(asrun /usr/local/bin/vanta-look looks 2>/dev/null | grep '^Ocean Night|' | head -n 1)
+saved_ok=0
+if [ -n "$saved_line" ] && [ "$(cfg "$looks_conf" "Ocean Night" accent)" = violet ] && [ "$(cfg "$looks_conf" "Ocean Night" corner_radius)" = 12 ] && layout_wait looks look_saved_ocean-night && layout_wait looks look_remove_ocean-night; then
+  saved_ok=1
+fi
+req_shot cc-look-saved >/dev/null 2>&1 || true
+if [ "$saved_ok" = 1 ]; then
+  pass "control-centre-look-save" "typed 'Ocean Night' in the window and clicked Save current look: looks.conf saved the Violet look, 'vanta-look looks' lists '$saved_line', and the saved look and Remove buttons show on the My Looks page (screenshot cc-look-saved)"
+else
+  fail "control-centre-look-save" "looks='${saved_line:-missing}' accent=$(cfg "$looks_conf" "Ocean Night" accent) radius=$(cfg "$looks_conf" "Ocean Night" corner_radius) layout=$(grep -c 'look_saved_ocean-night' "$LAYOUT" 2>/dev/null)"
+fi
+# Pick another theme, then apply the saved look in one click.
+goto_page themes || true
+sleep 0.3
+theme_click_wait cyan
+wait_val accent cyan 300 || true
+goto_page looks || true
+sleep 0.4
+click_wait looks look_saved_ocean-night || true
+i=0; while [ "$i" -lt 300 ]; do
+  [ "$(look_get accent)" = violet ] && [ "$(look_get animation_speed)" = normal ] && [ "$(look_get panel_position)" = bottom ] && break
+  sleep 0.1
+  i=$((i + 1))
+done
+req_shot cc-look-applied >/dev/null 2>&1 || true
+apply_bad=""
+[ "$(look_get accent)" = violet ] || apply_bad="$apply_bad accent=$(look_get accent)"
+[ "$(look_get wallpaper_preset)" = vanta-dark ] || apply_bad="$apply_bad wp=$(look_get wallpaper_preset)"
+[ "$(look_get animation_speed)" = normal ] || apply_bad="$apply_bad anim=$(look_get animation_speed)"
+[ "$(look_get corner_radius)" = 12 ] || apply_bad="$apply_bad radius=$(look_get corner_radius)"
+[ "$(look_get panel_position)" = bottom ] || apply_bad="$apply_bad panel=$(look_get panel_position)"
+[ "$(look_get sound_volume)" = 70 ] || apply_bad="$apply_bad vol=$(look_get sound_volume)"
+[ "$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)" = VantaDark ] || apply_bad="$apply_bad scheme=$(cfg "$LIVE_HOME/.config/kdeglobals" General ColorScheme)"
+[ "$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)" = 139,92,246 ] || apply_bad="$apply_bad rgb=$(cfg "$LIVE_HOME/.config/kdeglobals" General AccentColor)"
+case "$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" in 12) : ;; *) apply_bad="$apply_bad kwinrc=$(cfg "$LIVE_HOME/.config/kwinrc" Round-Corners Size)" ;; esac
+live_wp=$(grep '^Image=' "$APPSRC" 2>/dev/null | tail -n 1 | sed 's/^Image=//')
+case "$live_wp" in *vanta-wallpaper.png*) : ;; *) apply_bad="$apply_bad live_wp='$live_wp'" ;; esac
+if [ -z "$apply_bad" ]; then
+  pass "control-centre-look-apply" "clicked Cyan, then clicked the saved look 'Ocean Night' in one click: accent, Vanta Dark wallpaper, normal motion, 12 px corners, bottom panel and sound 70 came back in look.conf, kdeglobals, kwinrc and the live desktop (screenshots cc-look-applied)"
+else
+  fail "control-centre-look-apply" "saved look not applied:$apply_bad"
+fi
+# Remove the saved look; the desktop stays as it is.
+click_wait looks look_remove_ocean-night || true
+i=0; while [ "$i" -lt 200 ]; do looks_has "Ocean Night" || break; sleep 0.1; i=$((i + 1)); done
+req_shot cc-look-removed >/dev/null 2>&1 || true
+if ! looks_has "Ocean Night" && ! grep -q '^\[Ocean Night\]' "$looks_conf" 2>/dev/null && [ "$(look_get accent)" = violet ]; then
+  pass "control-centre-look-remove" "clicked Remove on the saved look: 'Ocean Night' is gone from looks.conf and 'vanta-look looks', and the desktop stayed on Violet (screenshot cc-look-removed)"
+else
+  fail "control-centre-look-remove" "still listed=$(asrun /usr/local/bin/vanta-look looks 2>/dev/null | tr '\n' ' ') conf=$(grep -c '^\[Ocean Night\]' "$looks_conf" 2>/dev/null) accent=$(look_get accent)"
+fi
+
 # ---------- Appearance page ----------
 goto_page appearance || fail "control-centre-nav-appearance" "could not switch to Appearance page"
 sleep 0.4

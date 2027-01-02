@@ -394,6 +394,7 @@ for f in req-desktop.png req-scene-menu.png req-scene-welcome.png req-scene-cont
   req-cc-theme-cyan-before.png req-cc-theme-cyan-after.png \
   req-cc-theme-midnight-before.png req-cc-theme-midnight-after.png \
   req-cc-theme-violet-before.png req-cc-theme-violet-after.png \
+  req-cc-looks-before.png req-cc-look-saved.png req-cc-look-applied.png req-cc-look-removed.png \
   req-cc-accent-before.png req-cc-accent-after.png \
   req-cc-picker-wallpaper-dialog.png req-cc-wallpaper-custom-before.png req-cc-wallpaper-custom-after.png req-cc-wallpaper-custom-error.png \
   req-cc-wallpaper-before.png req-cc-wallpaper-after.png \
@@ -443,7 +444,8 @@ for c in look-descriptions look-sound-off look-sound-play look-animation look-co
   grep -q "^PASS|$c|" "$OUT/second/share/report.txt" || { echo "Missing Vanta Look setting check: $c"; exit 1; }
 done
 for c in control-centre-menu control-centre-open control-centre-theme-cyan control-centre-theme-midnight \
-  control-centre-theme-violet control-centre-accent control-centre-wallpaper control-centre-wallpaper-custom \
+  control-centre-theme-violet control-centre-look-save control-centre-look-apply control-centre-look-remove \
+  control-centre-accent control-centre-wallpaper control-centre-wallpaper-custom \
   control-centre-wallpaper-custom-bad control-centre-font-size \
   control-centre-font-family control-centre-animation control-centre-corner-radius control-centre-panel-side \
   control-centre-panel-size control-centre-panel-autohide control-centre-panel-visible \

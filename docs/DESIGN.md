@@ -61,9 +61,10 @@ The window and the command line use the same backend. After a setting is changed
 
 ## Vanta Control Centre
 
-The **Vanta Control Centre** is a second, simpler front end for the same `vanta-look` backend. It is in the application menu under **Settings** (and **System Settings**) as `/usr/share/applications/vanta-control-centre.desktop`. It opens a fixed 940x660 GTK 3 window with a dark Vanta sidebar and four pages: Themes, Appearance, Desktop, and Sound & System. It has a Reset button in the sidebar.
+The **Vanta Control Centre** is a second, simpler front end for the same `vanta-look` backend. It is in the application menu under **Settings** (and **System Settings**) as `/usr/share/applications/vanta-control-centre.desktop`. It opens a fixed 940x660 GTK 3 window with a dark Vanta sidebar and five pages: Themes, My Looks, Appearance, Desktop, and Sound & System. It has a Reset button in the sidebar.
 
 - **Themes:** Violet (default), Cyan and Midnight one-click presets. Each sets accent, wallpaper preset, animation, corner radius, panel side/size/floating/auto-hide/visibility, font size, sound volume and branding together.
+- **My Looks:** saves the whole current look under a name you type in `~/.config/vanta/looks.conf`, lists saved looks with a short summary, applies one live with a single click and removes one from the list. It uses the same apply code as the one-click themes. The same looks work from the command line (`vanta-look looks`, `save-look`, `apply-look`, `remove-look`).
 - **Appearance:** accent swatches plus custom colour, four wallpaper presets, text size and font family.
 - **Desktop:** animation speed, corner radius and corners switch, panel side, panel thickness, auto-hide and show panel.
 - **Sound & System:** Vanta sounds on/off, volume in steps of 5, play test sound, and login/boot branding on/off.
