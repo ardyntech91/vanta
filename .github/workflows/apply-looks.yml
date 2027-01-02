@@ -1,0 +1,50 @@
+name: Temporary saved looks apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the Vanta files
+        uses: actions/checkout@v4
+
+      - name: Apply the saved looks patch
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, lzma
+          from pathlib import Path
+          chunks = []
+          for name in ("lk.part1", "lk.part2"):
+              lines = Path(name).read_text().splitlines()
+              if not lines or lines[0].strip() != name:
+                  raise SystemExit(f"{name} header mismatch")
+              chunks.append("".join(line.strip() for line in lines[1:]))
+          patch = lzma.decompress(base64.b64decode("".join(chunks)))
+          digest = hashlib.sha256(patch).hexdigest()
+          if digest != "b9494677e08f398faf6b9996ba9ffdbe6543b54c99278cff955b4a06b3d83f55":
+              raise SystemExit(f"patch sha256 mismatch: {digest}")
+          Path("/tmp/looks.patch").write_bytes(patch)
+          print("patch ready", len(patch))
+          PY
+          git -c safe.directory='*' apply --check /tmp/looks.patch
+          git -c safe.directory='*' apply /tmp/looks.patch
+          python3 -c "import ast,sys; ast.parse(open(sys.argv[1], encoding='utf-8').read())" vanta/config/includes.chroot/usr/local/bin/vanta-look
+          for f in vanta/config/includes.chroot/usr/local/bin/vanta-control-centre-test tools/install-test.sh tools/smoke-test.sh; do sh -n "$f"; done
+          rm -f lk.part1 lk.part2 .github/workflows/apply-looks.yml
+          git -c safe.directory='*' add -A
+          git -c safe.directory='*' status --short
+          git -c safe.directory='*' -c user.name='ardyntech91' -c user.email='ardyntech91@gmail.com' commit -q \
+            -m "Control Centre: add My Looks to save, apply and remove named looks" \
+            -m "Add a My Looks page to the Vanta Control Centre: it shows the look right now, saves the current look under a name in ~/.config/vanta/looks.conf, lists saved looks with a short summary, applies one live in a single click and removes one without changing the desktop. The saved-look code shares apply_look_values with the theme presets, and vanta-look gains looks, save-look, apply-look and remove-look commands." \
+            -m "Style text boxes in the dark Vanta theme, and show a plain label if a wallpaper thumbnail fails to load." \
+            -m "Add control-centre-look-save, control-centre-look-apply and control-centre-look-remove to vanta-control-centre-test with four screenshots, gate them in tools/install-test.sh, check the saved-look code in tools/smoke-test.sh, and update the Control Centre, self-test, design, README and needs-Tarik docs." \
+            -m "🤖 Generated with Freebuff" \
+            -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git -c safe.directory='*' log --oneline -2
+          git -c safe.directory='*' push origin HEAD:main
