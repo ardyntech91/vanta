@@ -6,7 +6,7 @@ This guide covers the production checklist for the Vanta project and site. It re
 
 - **No secrets in the repo.** `tools/check-secrets.sh` scans every tracked file for GitHub tokens, AWS keys, Slack tokens, private keys and assigned passwords. It also reviews every workflow: explicit top-level `permissions:`, only `secrets.GITHUB_TOKEN`, no `pull_request_target` and no `write-all`.
 - **No secret has leaked.** The scan on `main` finds nothing. There is no token to rotate. If a secret is ever pasted into a file, remove it, rotate it at the provider, and add a note here.
-- **Least privilege.** `build-iso.yml` gives `contents: read` and `actions: read` at top level. Only the `release` job adds `contents: write`. The manual helper workflows `demo-video.yml` and `save-winapp-screenshots.yml` keep `contents: write` because they commit media on request; they are `workflow_dispatch` only. `ci.yml` has `contents: read`. `alert-on-failure.yml` has `contents: read`, `actions: read` and `issues: write` in one job. `uptime.yml` has `contents: read`.
+- **Least privilege.** `build-iso.yml` gives `contents: read` and `actions: read` at top level. Only the `release` job adds `contents: write`. The manual helper workflows `demo-video.yml` and `save-winapp-screenshots.yml` keep `contents: write` because they commit media on request; they are `workflow_dispatch` only. `ci.yml` has `contents: read`. `alert-on-failure.yml` has `contents: read`, `actions: read` and `issues: write` in one job. `uptime.yml` has `contents: read`. `pages.yml` has `contents: read`, `pages: write` and `id-token: write`.
 - **Checkout hardening.** Jobs that only read code use `persist-credentials: false` where they checkout. Jobs that push keep the token only for that job.
 - **Needs Tarik:** confirm whether GitHub secret scanning and push protection should be enabled on the repository (Settings → Code security). Those settings need a repository admin login.
 
@@ -17,8 +17,9 @@ This guide covers the production checklist for the Vanta project and site. It re
 - **Smoke tests** live in `tools/smoke-test.sh`. They check syntax of every shell and Python script and the desktop test contract.
 - **Desktop regression test** lives in `vanta-desktop-regression-test`. It runs in the installed QEMU VM after the Control Centre test and checks app launch, accent scheme, wallpaper and Control Centre pickers. `tools/install-test.sh` gates all four checks.
 - **Alerting for CI failures.** `.github/workflows/alert-on-failure.yml` runs when `CI`, `Build Vanta live ISO` or `Site uptime` finishes with failure. It opens or comments on a GitHub issue with the label `ci-alert`. No paid service is needed; GitHub sends the usual issue notifications.
-- **Uptime monitoring.** `.github/workflows/uptime.yml` runs every 6 hours and by hand. It checks the six Vanta 1.0 (`v1.0`) release assets, checks that `v1.0` is the latest release, and reads the first byte of each download link. If the repository variable `VANTA_SITE_URL` is set, it also checks the home page, the download links on the home page, `robots.txt`, `sitemap.xml`, privacy, terms and the OG image. A failure fails the workflow, which then raises a `ci-alert` issue.
-- **Site and uptime:** the site is live and `VANTA_SITE_URL` is set, so the site part of uptime runs. The workflow creates the `ci-alert` label if it is missing.
+- **Uptime monitoring.** `.github/workflows/uptime.yml` runs every 6 hours and by hand. It checks the six `v1.0-test` release assets and reads the first byte of each download link. If the repository variable `VANTA_SITE_URL` is set, it also checks the home page, `robots.txt`, `sitemap.xml`, privacy, terms and the OG image. A failure fails the workflow, which then raises a `ci-alert` issue.
+- **Current state:** the site is live at https://ardyntech91.github.io/vanta/ and the repository variable `VANTA_SITE_URL` is set. The manual `Site uptime` run 52337139899 checked the live pages and release assets and passed.
+- **Needs Tarik:** confirm the alert issue label exists or let the workflow create it (it creates it if missing).
 
 ## 3. Site reliability and checks
 
